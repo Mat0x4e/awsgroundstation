@@ -47,7 +47,7 @@ fails.
     heartbeat advance; Python 3.9 compatibility (`python3.9 -m py_compile` or the repo's linter
     target).
     - _Requirements: R4.1, R4.10, R4.11, R13.2_
-  - [ ] 1.3 Contact following and segments: IMDSv2 token + `tags/instance/SyncContactId` every 5 s
+  - [x] 1.3 Contact following and segments: IMDSv2 token + `tags/instance/SyncContactId` every 5 s
     and at start (base URL injectable for tests); id regex `^[A-Za-z0-9-]{1,64}$`; segment
     `spool/<id>/` or `spool/unassigned-<UTC compact>/`; lazy file creation (`combined.cadu`,
     `raw_capture.bin`); `segment.json` rewritten every 30 s and at close; `.closed` / `.uploaded`

@@ -642,3 +642,323 @@ class TestServiceRunner:
 class TestServicePython39:
     def test_script_parses_with_python39_grammar(self):
         ast.parse(LISTENER_SOURCE.read_text(), feature_version=(3, 9))
+
+
+# ---------------------------------------------------------------------------
+# Task 1.3 -- contact following, segments, prune
+# ---------------------------------------------------------------------------
+
+import argparse  # noqa: E402
+import os  # noqa: E402
+from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
+
+
+class _FakeImds:
+    """Minimal IMDSv2: PUT token, GET tag with token header (401 without)."""
+
+    TOKEN = "tok-123"
+
+    def __init__(self):
+        self.tag = None  # None -> 404
+        self.requests = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_PUT(self):
+                outer.requests.append(("PUT", self.path, {k.lower(): v for k, v in self.headers.items()}))
+                if self.path != "/latest/api/token":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(outer.TOKEN.encode())
+
+            def do_GET(self):
+                outer.requests.append(("GET", self.path, {k.lower(): v for k, v in self.headers.items()}))
+                if self.headers.get("X-aws-ec2-metadata-token") != outer.TOKEN:
+                    self.send_error(401)
+                    return
+                if self.path != "/latest/meta-data/tags/instance/SyncContactId" or outer.tag is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(outer.tag.encode())
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+
+
+@pytest.fixture
+def imds():
+    fake = _FakeImds()
+    yield fake
+    try:
+        fake.close()
+    except Exception:
+        pass
+
+
+def _pkt(n):
+    """A distinct valid 7-word packet per n."""
+    payload = n.to_bytes(4, "big")
+    return _build(1, 1, 0, 1, 1, payload)
+
+
+def _listener(tmp_path, imds_fake, **kw):
+    params = dict(
+        imds=listener_mod.ImdsClient(imds_fake.url, timeout=1.0),
+        tag_interval=0.0,
+        status_interval=0.0,
+        meta_interval=0.0,
+    )
+    params.update(kw)
+    return listener_mod.ServiceListener(
+        "127.0.0.1", 50000, tmp_path / "spool", tmp_path / "run", **params
+    )
+
+
+class TestImdsClient:
+    def test_reads_tag_with_imdsv2_token(self, imds):
+        imds.tag = "dryrun-0001"
+        assert listener_mod.ImdsClient(imds.url).get_tag() == ("ok", "dryrun-0001")
+        put = [r for r in imds.requests if r[0] == "PUT"][0]
+        assert put[2].get("x-aws-ec2-metadata-token-ttl-seconds") == "60"
+        get = [r for r in imds.requests if r[0] == "GET"][0]
+        assert get[2]["x-aws-ec2-metadata-token"] == imds.TOKEN
+
+    def test_absent_tag_is_404(self, imds):
+        assert listener_mod.ImdsClient(imds.url).get_tag() == ("absent", None)
+
+    def test_unreachable_is_error(self):
+        port = _free_port()
+        assert listener_mod.ImdsClient("http://127.0.0.1:%d" % port, timeout=0.5).get_tag() == (
+            "error",
+            None,
+        )
+
+    @pytest.mark.parametrize(
+        "value,ok",
+        [
+            ("ccc4fe43-eb79-4ac3-9ebe-80d44330908a", True),
+            ("dryrun-0001", True),
+            ("a" * 64, True),
+            ("a" * 65, False),
+            ("", False),
+            ("bad id", False),
+            ("../etc", False),
+            ("abc\n", False),
+            ("ünï", False),
+        ],
+    )
+    def test_contact_id_regex(self, value, ok):
+        assert listener_mod.valid_contact_id(value) is ok
+
+
+class TestSegments:
+    def test_files_created_lazily(self, tmp_path, imds):
+        imds.tag = "c-1"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        assert not (tmp_path / "spool").exists(), "nothing on disk before the first datagram"
+        L.on_datagram(_pkt(1))
+        seg = tmp_path / "spool" / "c-1"
+        assert {p.name for p in seg.iterdir()} == {"combined.cadu", "raw_capture.bin", "segment.json"}
+        meta = json.loads((seg / "segment.json").read_text())
+        assert meta["contact_id"] == "c-1" and meta["contact_source"] == "tag"
+        assert meta["closed_at"] is None
+        L.shutdown()
+        assert (seg / "raw_capture.bin").read_bytes() == _pkt(1)
+        assert (seg / "combined.cadu").read_bytes() == (1).to_bytes(4, "big")
+
+    def test_tag_switch_loses_no_datagram(self, tmp_path, imds):
+        imds.tag = "c-A"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        for n in (1, 2, 3):
+            L.on_datagram(_pkt(n))
+        imds.tag = "c-B"
+        L.tick()  # polls the tag, closes A
+        for n in (4, 5):
+            L.on_datagram(_pkt(n))
+        L.shutdown()
+        spool = tmp_path / "spool"
+        assert (spool / "c-A" / "raw_capture.bin").read_bytes() == b"".join(_pkt(n) for n in (1, 2, 3))
+        assert (spool / "c-B" / "raw_capture.bin").read_bytes() == b"".join(_pkt(n) for n in (4, 5))
+        a = json.loads((spool / "c-A" / "segment.json").read_text())
+        b = json.loads((spool / "c-B" / "segment.json").read_text())
+        assert (a["packets"], b["packets"]) == (3, 2)
+        assert a["closed_at"] is not None and (spool / "c-A" / ".closed").exists()
+        assert (spool / "c-B" / ".closed").exists()  # closed by shutdown
+        assert L.counters.packets == 5
+
+    @pytest.mark.parametrize("tag", [None, "bad id!", "a" * 65, "../x"])
+    def test_unassigned_when_tag_absent_or_invalid(self, tmp_path, imds, tag):
+        imds.tag = tag
+        L = _listener(tmp_path, imds)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        L.shutdown()
+        dirs = [p for p in (tmp_path / "spool").iterdir()]
+        assert len(dirs) == 1 and dirs[0].name.startswith("unassigned-")
+        assert (tmp_path / "spool" / "x").exists() is False
+        meta = json.loads((dirs[0] / "segment.json").read_text())
+        assert meta["contact_id"] is None and meta["contact_source"] == "none"
+
+    def test_uploaded_id_is_refused(self, tmp_path, imds):
+        done = tmp_path / "spool" / "c-done"
+        done.mkdir(parents=True)
+        (done / ".uploaded").touch()
+        imds.tag = "c-done"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        st = L.status()
+        L.shutdown()
+        assert {p.name for p in done.iterdir()} == {".uploaded"}, "uploaded segment must stay untouched"
+        names = [p.name for p in (tmp_path / "spool").iterdir() if p.name != "c-done"]
+        assert len(names) == 1 and names[0].startswith("unassigned-")
+        assert st["contact_source"] == "uploaded" and st["contact_id"] is None
+
+    def test_tag_becoming_uploaded_mid_segment_switches(self, tmp_path, imds):
+        imds.tag = "c-up"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        (tmp_path / "spool" / "c-up" / ".uploaded").touch()
+        L.tick()
+        L.on_datagram(_pkt(2))
+        L.shutdown()
+        assert (tmp_path / "spool" / "c-up" / "raw_capture.bin").read_bytes() == _pkt(1)
+
+    def test_closed_segment_is_reopened_and_counters_continue(self, tmp_path, imds):
+        imds.tag = "c-r"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        L.on_datagram(_pkt(2))
+        assert L.close_segment() is not None
+        assert (tmp_path / "spool" / "c-r" / ".closed").exists()
+        L.on_datagram(_pkt(3))
+        L.shutdown()
+        seg = tmp_path / "spool" / "c-r"
+        assert seg.joinpath("raw_capture.bin").read_bytes() == b"".join(_pkt(n) for n in (1, 2, 3))
+        assert json.loads(seg.joinpath("segment.json").read_text())["packets"] == 3
+
+    def test_imds_error_keeps_last_known_tag(self, tmp_path, imds):
+        imds.tag = "c-k"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        imds.close()
+        L.tick()  # IMDS now unreachable
+        L.on_datagram(_pkt(2))
+        L.shutdown()
+        assert (tmp_path / "spool" / "c-k" / "raw_capture.bin").read_bytes() == _pkt(1) + _pkt(2)
+
+    def test_segment_json_rewritten_while_open(self, tmp_path, imds):
+        imds.tag = "c-m"
+        clock = {"t": 1000.0}
+        L = _listener(tmp_path, imds, mono=lambda: clock["t"], meta_interval=30.0,
+                      tag_interval=1e9, status_interval=1e9)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        L.on_datagram(_pkt(2))
+        meta = tmp_path / "spool" / "c-m" / "segment.json"
+        assert json.loads(meta.read_text())["packets"] == 0  # only the open-time write
+        clock["t"] += 29.0
+        L.tick()
+        assert json.loads(meta.read_text())["packets"] == 0, "not rewritten before 30 s"
+        clock["t"] += 2.0
+        L.tick()
+        data = json.loads(meta.read_text())
+        assert data["packets"] == 2 and data["closed_at"] is None
+        L.shutdown()
+
+    def test_status_reports_tag_and_segment(self, tmp_path, imds):
+        imds.tag = "c-s"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        assert (L.status()["contact_id"], L.status()["contact_source"], L.status()["segment"]) == (
+            "c-s", "tag", None)
+        L.on_datagram(_pkt(1))
+        assert L.status()["segment"] == "c-s"
+        L.shutdown()
+
+
+class TestSpoolPrune:
+    def _seg(self, root, name, age_days, now):
+        d = root / name
+        d.mkdir(parents=True)
+        f = d / "raw_capture.bin"
+        f.write_bytes(b"x")
+        t = now - age_days * 86400
+        os.utime(str(f), (t, t))
+        os.utime(str(d), (t, t))
+        return d
+
+    def test_prunes_only_segments_older_than_14_days(self, tmp_path):
+        now = time.time()
+        spool = tmp_path / "spool"
+        self._seg(spool, "old", 15, now)
+        self._seg(spool, "fresh", 13, now)
+        mixed = self._seg(spool, "mixed", 20, now)
+        (mixed / "segment.json").write_text("{}")  # recent file keeps the segment
+        pruned = listener_mod.prune_spool(spool, now)
+        assert pruned == ["old"]
+        assert sorted(p.name for p in spool.iterdir()) == ["fresh", "mixed"]
+
+    def test_missing_spool_is_fine(self, tmp_path):
+        assert listener_mod.prune_spool(tmp_path / "nope", time.time()) == []
+
+    def test_run_service_prunes_at_startup_and_wires_imds(self, tmp_path, imds, monkeypatch):
+        now = time.time()
+        spool = tmp_path / "spool"
+        self._seg(spool, "ancient", 30, now)
+        seen = {}
+
+        def fake_serve(self):
+            seen["listener"] = self.listener
+            self.sock.close()
+
+        monkeypatch.setattr(listener_mod.ServiceRunner, "serve", fake_serve)
+        args = argparse.Namespace(
+            bind="127.0.0.1", port=_free_port(), spool=str(spool),
+            status_dir=str(tmp_path / "run"), data_types="0,1,2,3", imds_base=imds.url,
+        )
+        assert listener_mod.run_service(args, install_signals=False) == 0
+        assert not (spool / "ancient").exists()
+        assert seen["listener"].imds.base_url == imds.url
+
+
+class TestServiceFollowsTagEndToEnd:
+    def test_real_socket_switches_segment_on_tag_change(self, tmp_path, imds):
+        imds.tag = "dryrun-0001"
+        svc = _Service(
+            tmp_path,
+            imds=listener_mod.ImdsClient(imds.url),
+            tag_interval=0.05,
+            meta_interval=0.05,
+        ).start()
+        try:
+            svc.send(_pkt(1))
+            _wait_for(lambda: (_read_status(svc.status_dir) or {}).get("segment") == "dryrun-0001")
+            imds.tag = "dryrun-0002"
+            _wait_for(lambda: (_read_status(svc.status_dir) or {}).get("contact_id") == "dryrun-0002")
+            svc.send(_pkt(2))
+            _wait_for(lambda: (_read_status(svc.status_dir) or {}).get("segment") == "dryrun-0002")
+        finally:
+            svc.stop()
+        spool = svc.spool
+        assert (spool / "dryrun-0001" / "raw_capture.bin").read_bytes() == _pkt(1)
+        assert (spool / "dryrun-0002" / "raw_capture.bin").read_bytes() == _pkt(2)

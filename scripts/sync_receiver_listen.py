@@ -57,10 +57,14 @@ import contextlib
 import json
 import logging
 import os
+import re
+import shutil
 import signal
 import socket
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Optional
 
@@ -215,6 +219,14 @@ class Counters:
         else:
             self.drops[result.kind] += 1
 
+    def load(self, d: dict) -> None:
+        """Restore counters from a previous segment.json (segment reopened)."""
+        for name in ("packets", "bytes", "frames", "bytes_written", "context", "padded"):
+            setattr(self, name, int(d.get(name, 0)))
+        for r in DROP_REASONS:
+            self.drops[r] = int(d.get("drops", {}).get(r, 0))
+        self.header_stats = {k: int(v) for k, v in d.get("header_stats", {}).items()}
+
     def to_dict(self) -> dict:
         return {
             "packets": self.packets,
@@ -266,8 +278,151 @@ def _atomic_write_json(path, obj) -> None:
     os.replace(str(tmp), str(path))
 
 
+CONTACT_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
+IMDS_BASE_DEFAULT = "http://169.254.169.254"
+IMDS_TAG_PATH = "/latest/meta-data/tags/instance/SyncContactId"
+TAG_POLL_SECONDS = 5.0
+SEGMENT_META_SECONDS = 30.0
+SPOOL_MAX_AGE_SECONDS = 14 * 24 * 3600
+UNASSIGNED = "unassigned"
+
+
+def valid_contact_id(value) -> bool:
+    return isinstance(value, str) and CONTACT_ID_RE.fullmatch(value) is not None
+
+
+class ImdsClient:
+    """IMDSv2 reader for the SyncContactId instance tag (no credentials touched)."""
+
+    def __init__(self, base_url=IMDS_BASE_DEFAULT, timeout=1.0):
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    def get_tag(self):
+        """Return ("ok", value), ("absent", None) or ("error", None)."""
+        try:
+            req = urllib.request.Request(
+                self.base_url + "/latest/api/token",
+                method="PUT",
+                headers={"X-aws-ec2-metadata-token-ttl-seconds": "60"},
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                token = resp.read().decode("ascii")
+            req = urllib.request.Request(
+                self.base_url + IMDS_TAG_PATH,
+                headers={"X-aws-ec2-metadata-token": token},
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return "ok", resp.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return "absent", None
+            return "error", None
+        except (OSError, ValueError):
+            return "error", None
+
+
+def prune_spool(spool, now, max_age_seconds=SPOOL_MAX_AGE_SECONDS) -> list:
+    """Delete spool segment directories whose newest mtime is older than max age.
+
+    Run at listener start-up (R6.6, decision G1). Returns the pruned names.
+    """
+    pruned = []
+    spool = Path(spool)
+    if not spool.is_dir():
+        return pruned
+    for seg in sorted(spool.iterdir()):
+        if not seg.is_dir():
+            continue
+        newest = seg.stat().st_mtime
+        for f in seg.iterdir():
+            newest = max(newest, f.stat().st_mtime)
+        if now - newest > max_age_seconds:
+            shutil.rmtree(str(seg))
+            pruned.append(seg.name)
+            logger.info(json.dumps({"action": "segment_pruned", "segment": seg.name}))
+    return pruned
+
+
+class Segment:
+    """One spool/<name>/ directory. Nothing touches disk until the first datagram."""
+
+    def __init__(self, root, name, key, contact_id, source, clock):
+        self.dir = Path(root) / name
+        self.name = name
+        self.key = key
+        self.contact_id = contact_id
+        self.source = source
+        self.clock = clock
+        self.counters = Counters()
+        self.opened = False
+        self.reopened = False
+        self.opened_at = None
+        self.closed_at = None
+        self._cadu = None
+        self._raw = None
+
+    def _open(self):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        meta = self.dir / "segment.json"
+        if meta.exists():
+            try:
+                prev = json.loads(meta.read_text())
+                self.counters.load(prev)
+                self.opened_at = prev.get("opened_at")
+                self.reopened = True
+            except ValueError:
+                pass
+        if self.opened_at is None:
+            self.opened_at = _utc_iso(self.clock())
+        closed = self.dir / ".closed"
+        if closed.exists():
+            closed.unlink()
+            self.reopened = True
+        self._cadu = open(str(self.dir / "combined.cadu"), "ab")
+        self._raw = open(str(self.dir / "raw_capture.bin"), "ab")
+        self.opened = True
+        self.write_meta()
+
+    def write(self, data: bytes, result: PacketResult) -> None:
+        if not self.opened:
+            self._open()
+        self._raw.write(data)
+        if result.kind == "frame":
+            self._cadu.write(result.payload)
+        self.counters.record(data, result)
+
+    def write_meta(self) -> None:
+        if not self.opened:
+            return
+        self._cadu.flush()
+        self._raw.flush()
+        meta = {
+            "segment": self.name,
+            "contact_id": self.contact_id,
+            "contact_source": self.source,
+            "opened_at": self.opened_at,
+            "closed_at": _utc_iso(self.closed_at) if self.closed_at else None,
+            "reopened": self.reopened,
+        }
+        meta.update(self.counters.to_dict())
+        _atomic_write_json(self.dir / "segment.json", meta)
+
+    def close(self) -> bool:
+        """Flush and close; write the final segment.json and the .closed marker."""
+        if not self.opened:
+            return False
+        self.closed_at = self.clock()
+        self.write_meta()
+        self._cadu.close()
+        self._raw.close()
+        (self.dir / ".closed").touch()
+        self.opened = False
+        return True
+
+
 class ServiceListener:
-    """State of the service-mode listener: counters, status file, ticks.
+    """State of the service-mode listener: contact following, segments, status.
 
     Socket handling lives in ServiceRunner; this class is driven by
     on_datagram() and tick() so tests can exercise it without timing.
@@ -283,6 +438,9 @@ class ServiceListener:
         clock=time.time,
         mono=time.monotonic,
         status_interval=STATUS_INTERVAL_SECONDS,
+        imds=None,
+        tag_interval=TAG_POLL_SECONDS,
+        meta_interval=SEGMENT_META_SECONDS,
     ):
         self.bind = bind
         self.port = port
@@ -292,27 +450,87 @@ class ServiceListener:
         self.clock = clock
         self.mono = mono
         self.status_interval = status_interval
+        self.imds = imds
+        self.tag_interval = tag_interval
+        self.meta_interval = meta_interval
         self.counters = Counters()
         self.bound = False
         self.rcvbuf = 0
         self.started_at = clock()
-        self.contact_id = None
-        self.contact_source = "none"
-        self.segment_name = None
+        self.tag_value = None  # last good IMDS answer (None = absent)
+        self._bad_tag_logged = None
+        self.segment = None
         self._next_status = 0.0
+        self._next_tag = 0.0
+        self._next_meta = 0.0
+
+    # -- contact following -------------------------------------------------
+
+    def target(self):
+        """(key, contact_id, source) for the segment the next datagram belongs to."""
+        tag = self.tag_value
+        if valid_contact_id(tag):
+            if (self.spool / tag / ".uploaded").exists():
+                return UNASSIGNED, None, "uploaded"
+            return tag, tag, "tag"
+        return UNASSIGNED, None, "none"
+
+    def poll_tag(self) -> None:
+        """Read the tag; on a change of target close the current segment."""
+        if self.imds is None:
+            return
+        state, value = self.imds.get_tag()
+        if state == "ok":
+            self.tag_value = value
+            if not valid_contact_id(value) and self._bad_tag_logged != value:
+                self._bad_tag_logged = value
+                logger.warning(json.dumps({"action": "invalid_contact_tag", "value": value[:80]}))
+        elif state == "absent":
+            self.tag_value = None
+        # "error": keep the last known value (IMDS hiccup must not split a segment)
+        self._reconcile()
+
+    def _reconcile(self) -> None:
+        key = self.target()[0]
+        if self.segment is not None and self.segment.key != key:
+            logger.info(
+                json.dumps(
+                    {"action": "segment_switch", "from": self.segment.name, "to_key": key}
+                )
+            )
+            self.close_segment()
+
+    def close_segment(self):
+        seg, self.segment = self.segment, None
+        if seg is not None and seg.close():
+            return seg
+        return None
+
+    def _ensure_segment(self) -> Segment:
+        if self.segment is None:
+            key, contact_id, source = self.target()
+            if key == UNASSIGNED:
+                name = "unassigned-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(self.clock()))
+            else:
+                name = key
+            self.segment = Segment(self.spool, name, key, contact_id, source, self.clock)
+        return self.segment
+
+    # -- status ------------------------------------------------------------
 
     def status(self) -> dict:
         c = self.counters.to_dict()
         header_stats = c.pop("header_stats")
+        _key, contact_id, source = self.target()
         return {
             "bound": self.bound,
             "bind": "%s:%d" % (self.bind, self.port),
             "rcvbuf": self.rcvbuf,
             "started_at": _utc_iso(self.started_at),
             "heartbeat": self.clock(),
-            "contact_id": self.contact_id,
-            "contact_source": self.contact_source,
-            "segment": self.segment_name,
+            "contact_id": contact_id,
+            "contact_source": source,
+            "segment": self.segment.name if self.segment is not None else None,
             "counters": c,
             "header_stats": header_stats,
         }
@@ -324,15 +542,30 @@ class ServiceListener:
         except OSError as e:
             logger.warning(json.dumps({"action": "status_write_error", "error": str(e)}))
 
+    # -- receive path ------------------------------------------------------
+
     def on_datagram(self, data: bytes) -> None:
         result = parse_packet(data, self.data_types)
         self.counters.record(data, result)
+        self._ensure_segment().write(data, result)
 
     def tick(self) -> None:
         now = self.mono()
+        if now >= self._next_tag:
+            self.poll_tag()
+            self._next_tag = now + self.tag_interval
         if now >= self._next_status:
             self.write_status()
             self._next_status = now + self.status_interval
+        if now >= self._next_meta:
+            if self.segment is not None:
+                self.segment.write_meta()
+            self._next_meta = now + self.meta_interval
+
+    def shutdown(self) -> None:
+        self.close_segment()
+        self.bound = False
+        self.write_status()
 
 
 class ServiceRunner:
@@ -397,8 +630,7 @@ class ServiceRunner:
                 logger.error(json.dumps({"action": "recv_error", "error": str(e)}))
                 continue
             L.on_datagram(data)
-        L.bound = False
-        L.write_status()
+        L.shutdown()
         self.sock.close()
 
 
@@ -408,8 +640,17 @@ def run_service(args, install_signals: bool = True) -> int:
         logger.error(json.dumps({"action": "bind_refused", "error": err}))
         return 2
     data_types = tuple(int(x) for x in args.data_types.split(",") if x.strip())
+    try:
+        prune_spool(args.spool, time.time())
+    except OSError as e:  # never let housekeeping block capture
+        logger.warning(json.dumps({"action": "prune_error", "error": str(e)}))
     listener = ServiceListener(
-        args.bind, args.port, args.spool, args.status_dir, data_types=data_types
+        args.bind,
+        args.port,
+        args.spool,
+        args.status_dir,
+        data_types=data_types,
+        imds=ImdsClient(args.imds_base),
     )
     runner = ServiceRunner(listener)
     if not runner.open_socket():
@@ -430,6 +671,7 @@ def main():
     parser.add_argument("--port", type=int, default=50000, help="Service LAN port")
     parser.add_argument("--spool", default="/var/lib/sync_receiver/spool")
     parser.add_argument("--status-dir", default=STATUS_DIR_DEFAULT)
+    parser.add_argument("--imds-base", default=IMDS_BASE_DEFAULT, help="IMDS base URL (tests)")
     parser.add_argument(
         "--raw-passthrough",
         action="store_true",

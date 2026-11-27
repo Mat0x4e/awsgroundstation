@@ -463,3 +463,182 @@ class TestHeaderParser:
         payload = bytes(range(1, 17))
         out, _, _ = _run_main(tmp_path, packets=[_build(1, 0, 0, 1, 1, payload)])
         assert out.read_bytes() == payload
+
+
+# ---------------------------------------------------------------------------
+# Task 1.2 -- service mode
+# ---------------------------------------------------------------------------
+
+import json  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+
+def _free_port():
+    """A UDP port that is free on 127.0.0.1 (explicit loopback: WinError 10049)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def _wait_for(predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.02)
+    raise AssertionError("condition not met within %.1fs" % timeout)
+
+
+def _read_status(status_dir):
+    path = Path(status_dir) / "status.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text())
+    except ValueError:
+        return None
+
+
+class _Service:
+    """A real ServiceRunner on 127.0.0.1 driven in a thread."""
+
+    def __init__(self, tmp_path, **listener_kwargs):
+        self.port = _free_port()
+        self.status_dir = tmp_path / "run"
+        self.spool = tmp_path / "spool"
+        kwargs = dict(status_interval=0.05)
+        kwargs.update(listener_kwargs)
+        self.listener = listener_mod.ServiceListener(
+            "127.0.0.1", self.port, self.spool, self.status_dir, **kwargs
+        )
+        self.runner = listener_mod.ServiceRunner(self.listener, recv_timeout=0.05)
+        assert self.runner.open_socket()
+        self.thread = threading.Thread(target=self.runner.serve, daemon=True)
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def send(self, data):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.sendto(data, ("127.0.0.1", self.port))
+        s.close()
+
+    def stop(self):
+        self.runner.request_stop()
+        self.thread.join(timeout=5)
+        assert not self.thread.is_alive()
+
+
+class TestServiceBindPolicy:
+    @pytest.mark.parametrize("bind", ["0.0.0.0", "", "::"])
+    def test_wildcard_bind_refused(self, bind):
+        assert listener_mod.validate_service_bind(bind, 50000)
+
+    def test_wan_port_refused(self):
+        assert listener_mod.validate_service_bind("127.0.0.1", 55888)
+
+    def test_loopback_lan_port_accepted(self):
+        assert listener_mod.validate_service_bind("127.0.0.1", 50000) is None
+
+    def test_cli_refuses_wildcard_without_binding(self, tmp_path):
+        argv = ["x", "--service", "--bind", "0.0.0.0", "--port", "50000",
+                "--spool", str(tmp_path / "s"), "--status-dir", str(tmp_path / "r")]
+        with patch.object(sys, "argv", argv), patch("socket.socket") as sock:
+            with pytest.raises(SystemExit) as exc:
+                listener_mod.main()
+        assert exc.value.code == 2
+        sock.assert_not_called()
+
+    def test_cli_refuses_wan_port(self, tmp_path):
+        argv = ["x", "--service", "--bind", "127.0.0.1", "--port", "55888",
+                "--spool", str(tmp_path / "s"), "--status-dir", str(tmp_path / "r")]
+        with patch.object(sys, "argv", argv), patch("socket.socket") as sock:
+            with pytest.raises(SystemExit) as exc:
+                listener_mod.main()
+        assert exc.value.code == 2
+        sock.assert_not_called()
+
+
+class TestServiceRunner:
+    def test_bind_failure_reports_not_ready(self, tmp_path):
+        blocker = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        blocker.bind(("127.0.0.1", 0))
+        port = blocker.getsockname()[1]
+        try:
+            argv = ["x", "--service", "--bind", "127.0.0.1", "--port", str(port),
+                    "--spool", str(tmp_path / "s"), "--status-dir", str(tmp_path / "r")]
+            with patch.object(sys, "argv", argv):
+                with pytest.raises(SystemExit) as exc:
+                    listener_mod.main()
+        finally:
+            blocker.close()
+        assert exc.value.code == 1
+        status = _read_status(tmp_path / "r")
+        assert status["bound"] is False
+        assert status["bind"] == "127.0.0.1:%d" % port
+
+    def test_status_fields_after_bind(self, tmp_path):
+        svc = _Service(tmp_path).start()
+        try:
+            status = _wait_for(lambda: _read_status(svc.status_dir))
+        finally:
+            svc.stop()
+        for key in ("bound", "bind", "rcvbuf", "started_at", "heartbeat", "contact_id",
+                    "contact_source", "segment", "counters", "header_stats"):
+            assert key in status, key
+        assert status["bound"] is True
+        assert status["bind"] == "127.0.0.1:%d" % svc.port
+        assert status["rcvbuf"] > 0
+        assert status["contact_source"] == "none"
+        assert set(status["counters"]["drops"]) == {
+            "unsupported", "malformed", "empty", "truncated"
+        }
+
+    def test_granted_rcvbuf_is_logged(self, tmp_path, caplog):
+        with caplog.at_level("INFO", logger="sync_receiver_listen"):
+            svc = _Service(tmp_path)
+        svc.runner.sock.close()
+        lines = [json.loads(r.getMessage()) for r in caplog.records
+                 if '"listener_bound"' in r.getMessage()]
+        assert len(lines) == 1
+        assert lines[0]["rcvbuf_requested"] == 16 * 1024 * 1024
+        assert lines[0]["rcvbuf_granted"] == svc.listener.rcvbuf > 0
+
+    def test_heartbeat_advances(self, tmp_path):
+        svc = _Service(tmp_path).start()
+        try:
+            first = _wait_for(lambda: _read_status(svc.status_dir))["heartbeat"]
+            _wait_for(lambda: _read_status(svc.status_dir)["heartbeat"] > first)
+        finally:
+            svc.stop()
+
+    def test_counters_follow_real_datagrams(self, tmp_path):
+        svc = _Service(tmp_path).start()
+        try:
+            svc.send(_VITA49_PKT)
+            svc.send(_NON_SIGNAL_PKT)
+            svc.send(b"\x10\x00")
+            status = _wait_for(
+                lambda: (s := _read_status(svc.status_dir)) and s["counters"]["packets"] == 3 and s
+            )
+        finally:
+            svc.stop()
+        c = status["counters"]
+        assert (c["frames"], c["context"], c["drops"]["malformed"]) == (1, 1, 1)
+        assert status["header_stats"]["type=1,C=1,T=0,TSI=1,TSF=1"] == 1
+
+    def test_stop_marks_unbound(self, tmp_path):
+        svc = _Service(tmp_path).start()
+        _wait_for(lambda: _read_status(svc.status_dir))
+        svc.stop()
+        assert _read_status(svc.status_dir)["bound"] is False
+
+
+class TestServicePython39:
+    def test_script_parses_with_python39_grammar(self):
+        ast.parse(LISTENER_SOURCE.read_text(), feature_version=(3, 9))

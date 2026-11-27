@@ -39,7 +39,7 @@ fails.
     Delegate: `python`. Verify: `pytest tests/test_sync_receiver_listen.py` green; revert check on
     the parser fails the tests.
     - _Requirements: R4.2, R4.3, R4.4, R4.11, R13.1, R13.7_
-  - [ ] 1.2 Service mode: `--service --bind 127.0.0.1 --port --spool`; refuse `0.0.0.0` and the WAN
+  - [x] 1.2 Service mode: `--service --bind 127.0.0.1 --port --spool`; refuse `0.0.0.0` and the WAN
     port (P3); bind failure -> not ready; `SO_RCVBUF` 16 MiB requested and granted value logged;
     single-thread recv loop with 1 s timeout; `/run/sync_receiver/status.json` every 5 s
     (`bound`, `bind`, `rcvbuf`, `started_at`, `heartbeat`, `contact_id`, `contact_source`, `segment`,

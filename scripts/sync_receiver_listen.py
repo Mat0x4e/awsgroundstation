@@ -56,6 +56,7 @@ import argparse
 import contextlib
 import json
 import logging
+import os
 import signal
 import socket
 import sys
@@ -227,10 +228,208 @@ class Counters:
         }
 
 
+# ---------------------------------------------------------------------------
+# Service mode (systemd unit sync-receiver-listener, design 5.2 / 5.4)
+# ---------------------------------------------------------------------------
+
+# The DDX owns the WAN port (Ground Station -> DDX, DTLS). The listener only
+# ever receives the decrypted stream DDX forwards on the LAN port over loopback,
+# so it must never bind the WAN port nor a wildcard address (P3).
+WAN_PORT = 55888
+WILDCARD_BINDS = ("", "0.0.0.0", "::")
+SERVICE_RCVBUF = 16 * 1024 * 1024
+STATUS_DIR_DEFAULT = "/run/sync_receiver"
+STATUS_INTERVAL_SECONDS = 5.0
+RECV_TIMEOUT_SECONDS = 1.0
+
+
+def validate_service_bind(bind: str, port: int) -> Optional[str]:
+    """Return an error string if the service must refuse this bind, else None."""
+    if bind in WILDCARD_BINDS:
+        return "refusing wildcard bind %r (listener is loopback only)" % bind
+    if port == WAN_PORT:
+        return "refusing WAN port %d (owned by the dataflow endpoint application)" % WAN_PORT
+    if not 1 <= port <= 65535:
+        return "port %d out of range" % port
+    return None
+
+
+def _utc_iso(ts: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+
+
+def _atomic_write_json(path, obj) -> None:
+    """Write JSON so a reader never sees a partial file (tmp + rename)."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, sort_keys=True))
+    os.replace(str(tmp), str(path))
+
+
+class ServiceListener:
+    """State of the service-mode listener: counters, status file, ticks.
+
+    Socket handling lives in ServiceRunner; this class is driven by
+    on_datagram() and tick() so tests can exercise it without timing.
+    """
+
+    def __init__(
+        self,
+        bind,
+        port,
+        spool,
+        status_dir,
+        data_types=DEFAULT_DATA_TYPES,
+        clock=time.time,
+        mono=time.monotonic,
+        status_interval=STATUS_INTERVAL_SECONDS,
+    ):
+        self.bind = bind
+        self.port = port
+        self.spool = Path(spool)
+        self.status_dir = Path(status_dir)
+        self.data_types = data_types
+        self.clock = clock
+        self.mono = mono
+        self.status_interval = status_interval
+        self.counters = Counters()
+        self.bound = False
+        self.rcvbuf = 0
+        self.started_at = clock()
+        self.contact_id = None
+        self.contact_source = "none"
+        self.segment_name = None
+        self._next_status = 0.0
+
+    def status(self) -> dict:
+        c = self.counters.to_dict()
+        header_stats = c.pop("header_stats")
+        return {
+            "bound": self.bound,
+            "bind": "%s:%d" % (self.bind, self.port),
+            "rcvbuf": self.rcvbuf,
+            "started_at": _utc_iso(self.started_at),
+            "heartbeat": self.clock(),
+            "contact_id": self.contact_id,
+            "contact_source": self.contact_source,
+            "segment": self.segment_name,
+            "counters": c,
+            "header_stats": header_stats,
+        }
+
+    def write_status(self) -> None:
+        try:
+            self.status_dir.mkdir(parents=True, exist_ok=True)
+            _atomic_write_json(self.status_dir / "status.json", self.status())
+        except OSError as e:
+            logger.warning(json.dumps({"action": "status_write_error", "error": str(e)}))
+
+    def on_datagram(self, data: bytes) -> None:
+        result = parse_packet(data, self.data_types)
+        self.counters.record(data, result)
+
+    def tick(self) -> None:
+        now = self.mono()
+        if now >= self._next_status:
+            self.write_status()
+            self._next_status = now + self.status_interval
+
+
+class ServiceRunner:
+    """Owns the UDP socket and the single-threaded receive loop."""
+
+    def __init__(self, listener, recv_timeout=RECV_TIMEOUT_SECONDS):
+        self.listener = listener
+        self.recv_timeout = recv_timeout
+        self.sock = None
+        self._stop = False
+
+    def request_stop(self) -> None:
+        self._stop = True
+
+    def open_socket(self) -> bool:
+        """Bind the loopback socket. On failure write bound=false and return False."""
+        L = self.listener
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, SERVICE_RCVBUF)
+        except OSError as e:
+            logger.warning(json.dumps({"action": "rcvbuf_request_error", "error": str(e)}))
+        L.rcvbuf = sock.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+        try:
+            sock.bind((L.bind, L.port))
+        except OSError as e:
+            sock.close()
+            L.bound = False
+            logger.error(
+                json.dumps(
+                    {"action": "bind_failed", "bind": L.bind, "port": L.port, "error": str(e)}
+                )
+            )
+            L.write_status()
+            return False
+        sock.settimeout(self.recv_timeout)
+        self.sock = sock
+        L.bound = True
+        logger.info(
+            json.dumps(
+                {
+                    "action": "listener_bound",
+                    "bind": L.bind,
+                    "port": L.port,
+                    "rcvbuf_requested": SERVICE_RCVBUF,
+                    "rcvbuf_granted": L.rcvbuf,
+                }
+            )
+        )
+        L.write_status()
+        return True
+
+    def serve(self) -> None:
+        L = self.listener
+        while not self._stop:
+            L.tick()
+            try:
+                data, _addr = self.sock.recvfrom(RECV_BUFFER_SIZE)
+            except socket.timeout:
+                continue
+            except OSError as e:
+                logger.error(json.dumps({"action": "recv_error", "error": str(e)}))
+                continue
+            L.on_datagram(data)
+        L.bound = False
+        L.write_status()
+        self.sock.close()
+
+
+def run_service(args, install_signals: bool = True) -> int:
+    err = validate_service_bind(args.bind, args.port)
+    if err:
+        logger.error(json.dumps({"action": "bind_refused", "error": err}))
+        return 2
+    data_types = tuple(int(x) for x in args.data_types.split(",") if x.strip())
+    listener = ServiceListener(
+        args.bind, args.port, args.spool, args.status_dir, data_types=data_types
+    )
+    runner = ServiceRunner(listener)
+    if not runner.open_socket():
+        return 1
+    if install_signals:
+        signal.signal(signal.SIGTERM, lambda *_: runner.request_stop())
+        signal.signal(signal.SIGINT, lambda *_: runner.request_stop())
+    runner.serve()
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port", type=int)
-    parser.add_argument("output_file")
+    parser.add_argument("legacy_port", nargs="?", type=int, metavar="port")
+    parser.add_argument("output_file", nargs="?")
+    parser.add_argument("--service", action="store_true", help="Run as the systemd service")
+    parser.add_argument("--bind", default="127.0.0.1", help="Service bind address (loopback)")
+    parser.add_argument("--port", type=int, default=50000, help="Service LAN port")
+    parser.add_argument("--spool", default="/var/lib/sync_receiver/spool")
+    parser.add_argument("--status-dir", default=STATUS_DIR_DEFAULT)
     parser.add_argument(
         "--raw-passthrough",
         action="store_true",
@@ -252,6 +451,10 @@ def main():
         help="Comma-separated VITA-49 packet types treated as data (default 0,1,2,3)",
     )
     args = parser.parse_args()
+    if args.service:
+        sys.exit(run_service(args))
+    if args.legacy_port is None or args.output_file is None:
+        parser.error("port and output_file are required unless --service is given")
     data_types = tuple(int(x) for x in args.data_types.split(",") if x.strip())
 
     signal.signal(signal.SIGTERM, _handle_signal)
@@ -259,7 +462,7 @@ def main():
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 16 * 1024 * 1024)
-    sock.bind(("0.0.0.0", args.port))
+    sock.bind(("0.0.0.0", args.legacy_port))
     sock.settimeout(1.0)  # so the loop can notice _shutdown even with no traffic
 
     # Write the ready marker immediately after bind.
@@ -269,13 +472,13 @@ def main():
         Path(READY_MARKER).touch()
     except OSError as e:
         logger.warning(json.dumps({"action": "ready_marker_error", "error": str(e)}))
-    logger.info(json.dumps({"action": "listener_bound", "port": args.port}))
+    logger.info(json.dumps({"action": "listener_bound", "port": args.legacy_port}))
 
     logger.info(
         json.dumps(
             {
                 "action": "listener_started",
-                "port": args.port,
+                "port": args.legacy_port,
                 "output_file": args.output_file,
                 "raw_passthrough": args.raw_passthrough,
                 "raw_tee": args.raw_tee,
@@ -325,7 +528,7 @@ def main():
                     logger.warning(
                         json.dumps({"action": "receiving_marker_error", "error": str(e)})
                     )
-                logger.info(json.dumps({"action": "first_packet_received", "port": args.port}))
+                logger.info(json.dumps({"action": "first_packet_received", "port": args.legacy_port}))
 
             now = time.monotonic()
             if now - last_stats_log >= STATS_LOG_INTERVAL_SECONDS:

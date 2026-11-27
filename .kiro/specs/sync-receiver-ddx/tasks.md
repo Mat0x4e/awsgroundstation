@@ -30,7 +30,7 @@ fails.
 ## Stage A - Pure Python / bash and tests (nothing deployed)
 
 - [ ] 1. **Listener service mode (`scripts/sync_receiver_listen.py`)**
-  - [ ] 1.1 VITA-49 header parser derived from flags (replaces the fixed 28-byte header): formula of
+  - [x] 1.1 VITA-49 header parser derived from flags (replaces the fixed 28-byte header): formula of
     design 5.4, drop counters per reason (`unsupported`, `malformed`, `empty`, `truncated`, `padded`),
     context packets (types 4/5) counted not written, `header_stats`, `--data-types` (default 0-3),
     raw tee receives every datagram (P2). Tests in `tests/test_sync_receiver_listen.py`: Hypothesis

@@ -34,8 +34,10 @@ import scripts.sync_receiver_listen as listener_mod
 _HEADER_WORDS = 7
 _FRAME_PAYLOAD = b"\xDE\xAD\xBE\xEF"
 _PKT_SIZE_WORDS = _HEADER_WORDS + 1  # 8 words
+# C=1 (class id), TSI=1, TSF=1 -> 1 + 1 (stream id) + 2 + 1 + 2 = 7 header words.
+_FLAGS_7WORD = (1 << 27) | (1 << 22) | (1 << 20)
 _VITA49_PKT = (
-    ((0x1 << 28) | _PKT_SIZE_WORDS).to_bytes(4, "big")
+    ((0x1 << 28) | _FLAGS_7WORD | _PKT_SIZE_WORDS).to_bytes(4, "big")
     + b"\x00" * ((_HEADER_WORDS - 1) * 4)
     + _FRAME_PAYLOAD
 )
@@ -299,3 +301,165 @@ class TestPython39Compatibility:
             pytest.skip("PEP 604 evaluation only fails on Python < 3.10")
         with pytest.raises(TypeError):
             exec("def f() -> bytes | None:\n    return None\n", {})
+
+
+# ---------------------------------------------------------------------------
+# Task 1.1 -- VITA-49 header parser derived from the flag bits
+# ---------------------------------------------------------------------------
+
+from hypothesis import given, settings, strategies as st  # noqa: E402
+
+
+def _build(pkt_type, c, t, tsi, tsf, payload, *, size_override=None, pad=b""):
+    """Build a datagram for the given flags; independent of header_words_for.
+
+    Header words are counted here by hand: header word, +1 stream id for
+    types 1/3, +2 class id, +1 TSI word, +2 TSF words.
+    """
+    n_hdr = 1
+    if pkt_type in (1, 3):
+        n_hdr += 1
+    if c:
+        n_hdr += 2
+    if tsi:
+        n_hdr += 1
+    if tsf:
+        n_hdr += 2
+    assert len(payload) % 4 == 0
+    size_words = n_hdr + len(payload) // 4 + (1 if t else 0)
+    if size_override is not None:
+        size_words = size_override
+    word0 = (
+        (pkt_type << 28) | (c << 27) | (t << 26) | (tsi << 22) | (tsf << 20) | size_words
+    )
+    body = b"\x11" * ((n_hdr - 1) * 4) + payload + (b"\x22\x22\x22\x22" if t else b"")
+    return word0.to_bytes(4, "big") + body + pad
+
+
+class TestHeaderParser:
+    @settings(max_examples=200, deadline=None)
+    @given(
+        pkt_type=st.integers(0, 3),
+        c=st.integers(0, 1),
+        t=st.integers(0, 1),
+        tsi=st.integers(0, 3),
+        tsf=st.integers(0, 3),
+        words=st.integers(1, 40),
+        seed=st.binary(min_size=4, max_size=4),
+    )
+    def test_payload_recovered_for_any_flag_combination(
+        self, pkt_type, c, t, tsi, tsf, words, seed
+    ):
+        payload = (seed * words)[: words * 4]
+        res = listener_mod.parse_packet(_build(pkt_type, c, t, tsi, tsf, payload))
+        assert res.kind == "frame"
+        assert res.payload == payload
+        assert res.key == (pkt_type, c, t, tsi, tsf)
+
+    @pytest.mark.parametrize(
+        "pkt_type,c,t,tsi,tsf,offset",
+        [
+            (1, 1, 0, 1, 1, 28),  # the old fixed 7-word case
+            (1, 0, 0, 1, 1, 20),  # no class id
+            (0, 0, 0, 0, 0, 4),  # bare header, no stream id
+            (3, 1, 0, 0, 0, 16),  # stream id + class id
+            (2, 0, 0, 3, 3, 16),  # TSI word + TSF words, no stream id
+        ],
+    )
+    def test_pinned_payload_offsets(self, pkt_type, c, t, tsi, tsf, offset):
+        payload = b"\xCA\xFE\xBA\xBE\x01\x02\x03\x04"
+        pkt = _build(pkt_type, c, t, tsi, tsf, payload)
+        assert pkt[offset : offset + len(payload)] == payload  # test-builder sanity
+        res = listener_mod.parse_packet(pkt)
+        assert res.kind == "frame"
+        assert res.payload == payload
+
+    def test_pinned_28_byte_case_unchanged(self):
+        res = listener_mod.parse_packet(_VITA49_PKT)
+        assert res.kind == "frame"
+        assert res.payload == _FRAME_PAYLOAD
+
+    def test_no_class_id_variant_is_not_cut_at_offset_28(self):
+        """Old parser sliced at byte 28 regardless of flags; here the payload
+        starts at byte 20, so the 8 bytes before offset 28 must be included."""
+        payload = bytes(range(1, 17))
+        pkt = _build(1, 0, 0, 1, 1, payload)
+        assert listener_mod.extract_frame_payload(pkt) == payload
+
+    def test_trailer_is_excluded_from_payload(self):
+        payload = b"\x01\x02\x03\x04"
+        res = listener_mod.parse_packet(_build(1, 1, 1, 1, 1, payload))
+        assert res.payload == payload
+
+    def test_context_packets_counted_not_written(self):
+        res = listener_mod.parse_packet(_NON_SIGNAL_PKT)
+        assert res.kind == "context"
+        assert res.payload is None
+        c = listener_mod.Counters()
+        c.record(_NON_SIGNAL_PKT, res)
+        assert c.context == 1 and c.frames == 0 and c.bytes_written == 0
+
+    def test_unsupported_type(self):
+        pkt = (0x9 << 28 | 2).to_bytes(4, "big") + b"\x00" * 4
+        assert listener_mod.parse_packet(pkt).kind == "unsupported"
+
+    def test_data_types_option_restricts_types(self):
+        pkt = _build(0, 0, 0, 0, 0, b"\x01\x02\x03\x04")
+        assert listener_mod.parse_packet(pkt, (0, 1, 2, 3)).kind == "frame"
+        assert listener_mod.parse_packet(pkt, (1,)).kind == "unsupported"
+
+    def test_truncated(self):
+        pkt = _build(1, 1, 0, 1, 1, b"\x01\x02\x03\x04" * 4)
+        assert listener_mod.parse_packet(pkt[:-4]).kind == "truncated"
+
+    def test_malformed_size_smaller_than_header(self):
+        pkt = _build(1, 1, 0, 1, 1, b"\x01\x02\x03\x04", size_override=3)
+        assert listener_mod.parse_packet(pkt).kind == "malformed"
+
+    def test_malformed_datagram_shorter_than_one_word(self):
+        assert listener_mod.parse_packet(b"\x10\x00").kind == "malformed"
+
+    def test_empty_payload(self):
+        pkt = _build(1, 1, 0, 1, 1, b"")
+        assert listener_mod.parse_packet(pkt).kind == "empty"
+
+    def test_padded_is_accepted_and_counted(self):
+        payload = b"\xAA\xBB\xCC\xDD"
+        pkt = _build(1, 1, 0, 1, 1, payload, pad=b"\x00" * 8)
+        res = listener_mod.parse_packet(pkt)
+        assert res.kind == "frame" and res.payload == payload and res.padded
+        c = listener_mod.Counters()
+        c.record(pkt, res)
+        assert c.padded == 1 and c.frames == 1
+
+    def test_counters_per_reason_and_header_stats(self):
+        c = listener_mod.Counters()
+        pkts = [
+            _VITA49_PKT,
+            _VITA49_PKT,
+            _NON_SIGNAL_PKT,
+            _build(1, 1, 0, 1, 1, b"")[:],  # empty
+            _build(1, 1, 0, 1, 1, b"\x01\x02\x03\x04")[:-4],  # truncated
+            _build(1, 1, 0, 1, 1, b"\x01\x02\x03\x04", size_override=3),  # malformed
+            (0xA << 28 | 2).to_bytes(4, "big") + b"\x00" * 4,  # unsupported
+        ]
+        for p in pkts:
+            c.record(p, listener_mod.parse_packet(p))
+        d = c.to_dict()
+        assert d["packets"] == 7
+        assert d["frames"] == 2
+        assert d["context"] == 1
+        assert d["drops"] == {"unsupported": 1, "malformed": 1, "empty": 1, "truncated": 1}
+        assert d["header_stats"]["type=1,C=1,T=0,TSI=1,TSF=1"] == 5
+        assert d["header_stats"]["type=4,C=0,T=0,TSI=0,TSF=0"] == 1
+
+    def test_raw_tee_receives_every_datagram_even_dropped_ones(self, tmp_path):
+        tee = tmp_path / "raw.bin"
+        junk = b"\x10\x00"  # malformed
+        _run_main(tmp_path, extra_args=["--raw-tee", str(tee)], packets=[junk, _VITA49_PKT])
+        assert tee.read_bytes() == junk + _VITA49_PKT
+
+    def test_main_parses_no_class_id_stream(self, tmp_path):
+        payload = bytes(range(1, 17))
+        out, _, _ = _run_main(tmp_path, packets=[_build(1, 0, 0, 1, 1, payload)])
+        assert out.read_bytes() == payload

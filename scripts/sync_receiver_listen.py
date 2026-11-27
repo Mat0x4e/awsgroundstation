@@ -28,7 +28,18 @@ it may instead be a header-length variant (the C/T/TSI/TSF flag bits change
 header length by up to 5 words, which vita49_extract.py's fixed 7-word
 assumption does not account for).
 
-Usage:
+SERVICE MODE (current, systemd unit sync-receiver-listener; see
+.kiro/specs/sync-receiver-ddx/design.md 5.4):
+    sync_receiver_listen.py --service --bind 127.0.0.1 --port <LAN> --spool DIR
+        [--status-dir /run/sync_receiver] [--data-types 0,1,2,3]
+Receives the stream the dataflow endpoint application (DDX) forwards on
+loopback, follows the SyncContactId instance tag (IMDSv2) into spool/<id>/
+segments, writes status.json every 5 s, rotates on SIGUSR1 and flushes on
+SIGTERM. The VITA-49 header length is derived from the flag bits (the old
+fixed 7-word assumption in the caveat below is superseded). The legacy
+positional mode below is kept for scripts/sync_receiver_arm.sh (superseded).
+
+Usage (legacy mode):
     sync_receiver_listen.py <port> <output_file> [--raw-passthrough] [--raw-tee PATH]
 
   --raw-passthrough: write raw UDP payloads (no VITA-49 header parsing) to
@@ -506,6 +517,29 @@ class ServiceListener:
             return seg
         return None
 
+    def rotate(self) -> dict:
+        """SIGUSR1: flush and close the current segment and go idle (design 5.4).
+
+        Writes status_dir/last_rotation.json {segment, closed_at, packets, bytes}
+        for sync_receiver_finish.sh. With no open segment the record has
+        segment=null and zero counts, so finish never waits on a missing file.
+        """
+        seg = self.close_segment()
+        record = {
+            "segment": seg.name if seg is not None else None,
+            "closed_at": _utc_iso(self.clock()),
+            "packets": seg.counters.packets if seg is not None else 0,
+            "bytes": seg.counters.bytes if seg is not None else 0,
+        }
+        try:
+            self.status_dir.mkdir(parents=True, exist_ok=True)
+            _atomic_write_json(self.status_dir / "last_rotation.json", record)
+        except OSError as e:
+            logger.error(json.dumps({"action": "rotation_record_error", "error": str(e)}))
+        logger.info(json.dumps(dict(action="segment_rotated", **record)))
+        self.write_status()
+        return record
+
     def _ensure_segment(self) -> Segment:
         if self.segment is None:
             key, contact_id, source = self.target()
@@ -576,9 +610,14 @@ class ServiceRunner:
         self.recv_timeout = recv_timeout
         self.sock = None
         self._stop = False
+        self._rotate = False
 
+    # Signal handlers only set flags; the loop does the work (1 s latency at most).
     def request_stop(self) -> None:
         self._stop = True
+
+    def request_rotate(self) -> None:
+        self._rotate = True
 
     def open_socket(self) -> bool:
         """Bind the loopback socket. On failure write bound=false and return False."""
@@ -621,6 +660,9 @@ class ServiceRunner:
     def serve(self) -> None:
         L = self.listener
         while not self._stop:
+            if self._rotate:
+                self._rotate = False
+                L.rotate()
             L.tick()
             try:
                 data, _addr = self.sock.recvfrom(RECV_BUFFER_SIZE)
@@ -658,6 +700,8 @@ def run_service(args, install_signals: bool = True) -> int:
     if install_signals:
         signal.signal(signal.SIGTERM, lambda *_: runner.request_stop())
         signal.signal(signal.SIGINT, lambda *_: runner.request_stop())
+        if hasattr(signal, "SIGUSR1"):  # POSIX only; the instance is Linux
+            signal.signal(signal.SIGUSR1, lambda *_: runner.request_rotate())
     runner.serve()
     return 0
 

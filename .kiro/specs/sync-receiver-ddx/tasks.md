@@ -57,7 +57,7 @@ fails.
     refusal, prune. Delegate: `python`. Verify: `pytest tests/test_sync_receiver_listen.py`; revert
     check on the switch logic.
     - _Requirements: R4.5, R4.6, R4.7, R6.6, R13.2_
-  - [ ] 1.4 Signals: SIGUSR1 rotate (flush, close, `.closed`, `last_rotation.json`
+  - [x] 1.4 Signals: SIGUSR1 rotate (flush, close, `.closed`, `last_rotation.json`
     `{segment, closed_at, packets, bytes}`, go idle); SIGTERM flush+close then exit. Tests send real
     signals to a subprocess listener and assert files. Delegate: `python`. Verify: pytest green;
     SIGTERM test fails if the flush is removed.

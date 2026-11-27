@@ -962,3 +962,166 @@ class TestServiceFollowsTagEndToEnd:
         spool = svc.spool
         assert (spool / "dryrun-0001" / "raw_capture.bin").read_bytes() == _pkt(1)
         assert (spool / "dryrun-0002" / "raw_capture.bin").read_bytes() == _pkt(2)
+
+
+# ---------------------------------------------------------------------------
+# Task 1.4 -- SIGUSR1 rotation and SIGTERM flush
+# ---------------------------------------------------------------------------
+
+import signal  # noqa: E402
+import subprocess  # noqa: E402
+
+_POSIX_SIGNALS = hasattr(signal, "SIGUSR1") and sys.platform != "win32"
+
+
+class TestRotation:
+    def test_rotate_closes_segment_and_records_it(self, tmp_path, imds):
+        imds.tag = "c-rot"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        for n in (1, 2, 3):
+            L.on_datagram(_pkt(n))
+        record = L.rotate()
+        seg = tmp_path / "spool" / "c-rot"
+        assert (seg / ".closed").exists()
+        assert L.segment is None, "listener goes idle after rotation"
+        on_disk = json.loads((tmp_path / "run" / "last_rotation.json").read_text())
+        assert on_disk == record
+        assert set(on_disk) == {"segment", "closed_at", "packets", "bytes"}
+        assert on_disk["segment"] == "c-rot" and on_disk["packets"] == 3
+        assert on_disk["bytes"] == 3 * len(_pkt(1))
+        assert seg.joinpath("raw_capture.bin").read_bytes() == b"".join(_pkt(n) for n in (1, 2, 3))
+
+    def test_rotate_when_idle_writes_null_segment(self, tmp_path, imds):
+        L = _listener(tmp_path, imds)
+        record = L.rotate()
+        assert record["segment"] is None and record["packets"] == 0 and record["bytes"] == 0
+        assert (tmp_path / "run" / "last_rotation.json").exists()
+        assert not (tmp_path / "spool").exists()
+
+    def test_after_rotation_uploaded_id_goes_to_unassigned(self, tmp_path, imds):
+        imds.tag = "c-after"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        L.rotate()
+        (tmp_path / "spool" / "c-after" / ".uploaded").touch()  # what finish does
+        L.on_datagram(_pkt(2))
+        L.shutdown()
+        assert (tmp_path / "spool" / "c-after" / "raw_capture.bin").read_bytes() == _pkt(1)
+        assert any(p.name.startswith("unassigned-") for p in (tmp_path / "spool").iterdir())
+
+    def test_after_rotation_not_uploaded_id_reopens_same_segment(self, tmp_path, imds):
+        imds.tag = "c-again"
+        L = _listener(tmp_path, imds)
+        L.tick()
+        L.on_datagram(_pkt(1))
+        L.rotate()
+        L.on_datagram(_pkt(2))
+        L.shutdown()
+        raw = (tmp_path / "spool" / "c-again" / "raw_capture.bin").read_bytes()
+        assert raw == _pkt(1) + _pkt(2)
+
+    def test_runner_rotates_on_request(self, tmp_path):
+        svc = _Service(tmp_path).start()
+        try:
+            svc.send(_pkt(1))
+            _wait_for(lambda: (_read_status(svc.status_dir) or {}).get("segment"))
+            rot = svc.status_dir / "last_rotation.json"
+            svc.runner.request_rotate()
+            record = _wait_for(lambda: rot.exists() and json.loads(rot.read_text()))
+            assert record["segment"].startswith("unassigned-") and record["packets"] == 1
+            _wait_for(lambda: (_read_status(svc.status_dir) or {}).get("segment") is None)
+        finally:
+            svc.stop()
+
+
+class TestShutdownFlush:
+    def test_stop_flushes_and_closes_open_segment(self, tmp_path):
+        svc = _Service(tmp_path, meta_interval=1e9).start()
+        try:
+            for n in range(1, 4):
+                svc.send(_pkt(n))
+            _wait_for(lambda: svc.listener.counters.packets == 3)
+        finally:
+            svc.stop()
+        segs = list(svc.spool.iterdir())
+        assert len(segs) == 1
+        seg = segs[0]
+        assert (seg / ".closed").exists()
+        meta = json.loads((seg / "segment.json").read_text())
+        assert meta["packets"] == 3 and meta["closed_at"] is not None
+        assert (seg / "raw_capture.bin").stat().st_size == 3 * len(_pkt(1))
+        assert (seg / "combined.cadu").stat().st_size == 12
+
+
+def _start_service_process(tmp_path, imds_url):
+    port = _free_port()
+    script = Path(__file__).parent.parent / "scripts" / "sync_receiver_listen.py"
+    proc = subprocess.Popen(
+        [sys.executable, str(script), "--service", "--bind", "127.0.0.1", "--port", str(port),
+         "--spool", str(tmp_path / "spool"), "--status-dir", str(tmp_path / "run"),
+         "--imds-base", imds_url],
+        stderr=subprocess.PIPE,
+    )
+    status_file = tmp_path / "run" / "status.json"
+    try:
+        _wait_for(lambda: status_file.exists() and (_read_status(tmp_path / "run") or {}).get("bound"), 15)
+    except AssertionError:
+        proc.kill()
+        raise AssertionError("service not bound: " + proc.communicate()[1].decode(errors="replace"))
+    return proc, port
+
+
+@pytest.mark.skipif(not _POSIX_SIGNALS, reason="needs POSIX signals (SIGUSR1)")
+class TestRealSignals:
+    @staticmethod
+    def _wait_tag(proc, tmp_path, cid):
+        try:
+            _wait_for(lambda: (_read_status(tmp_path / "run") or {}).get("contact_id") == cid)
+        except AssertionError:
+            proc.kill()
+            raise AssertionError(
+                "tag not followed: %s %s"
+                % (_read_status(tmp_path / "run"), proc.communicate()[1].decode(errors="replace"))
+            )
+
+    def _send(self, port, data):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.sendto(data, ("127.0.0.1", port))
+        s.close()
+
+    def test_sigusr1_rotates_a_real_process(self, tmp_path, imds):
+        imds.tag = "c-sig"
+        proc, port = _start_service_process(tmp_path, imds.url)
+        try:
+            self._wait_tag(proc, tmp_path, "c-sig")
+            self._send(port, _pkt(1))
+            self._send(port, _pkt(2))
+            _wait_for(lambda: (_read_status(tmp_path / "run") or {}).get("counters", {}).get("packets") == 2, 15)  # status is written every 5 s
+            proc.send_signal(signal.SIGUSR1)
+            rot = tmp_path / "run" / "last_rotation.json"
+            record = _wait_for(lambda: rot.exists() and json.loads(rot.read_text()), 10)
+            assert record["segment"] == "c-sig" and record["packets"] == 2
+            assert (tmp_path / "spool" / "c-sig" / ".closed").exists()
+            assert proc.poll() is None, "rotation must not stop the service"
+        finally:
+            proc.send_signal(signal.SIGTERM)
+            proc.wait(timeout=10)
+
+    def test_sigterm_flushes_and_closes_before_exit(self, tmp_path, imds):
+        imds.tag = "c-term"
+        proc, port = _start_service_process(tmp_path, imds.url)
+        try:
+            self._wait_tag(proc, tmp_path, "c-term")
+            for n in (1, 2, 3):
+                self._send(port, _pkt(n))
+            _wait_for(lambda: (_read_status(tmp_path / "run") or {}).get("counters", {}).get("packets") == 3, 15)
+        finally:
+            proc.send_signal(signal.SIGTERM)
+            assert proc.wait(timeout=10) == 0
+        seg = tmp_path / "spool" / "c-term"
+        assert (seg / "raw_capture.bin").read_bytes() == b"".join(_pkt(n) for n in (1, 2, 3))
+        assert (seg / ".closed").exists()
+        assert json.loads((seg / "segment.json").read_text())["closed_at"] is not None
+        assert _read_status(tmp_path / "run")["bound"] is False

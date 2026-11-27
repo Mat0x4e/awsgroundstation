@@ -90,7 +90,7 @@ fails.
     - _Requirements: R6.3, R6.5, R7.2, R13.4, R13.7_
 
 - [ ] 4. **Inject script `scripts/sync_receiver_inject.py` (new)**
-  - [ ] 4.1 Sender of framed VITA-49 datagrams to `127.0.0.1:<port>`: `--variants all` (7-word, no
+  - [x] 4.1 Sender of framed VITA-49 datagrams to `127.0.0.1:<port>`: `--variants all` (7-word, no
     class id, trailer, context packet, truncated), `--count`, optional `--rate-bps` for the rate test
     (design 9.2 step 3/5b); Python 3.9 compatible. Test in `tests/test_sync_receiver_inject.py`:
     feed the injector into the real listener parser (task 1.1) and assert counters equal the injected

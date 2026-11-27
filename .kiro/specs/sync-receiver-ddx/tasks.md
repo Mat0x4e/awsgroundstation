@@ -82,7 +82,7 @@ fails.
     no credential path. Delegate: `python`. Verify: `pytest tests/test_sync_receiver_finish.py`;
     revert check on the order and on the outcome rule.
     - _Requirements: R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R13.4_
-  - [ ] 3.2 **Evidence-upload-on-FAILED behaviour test:** a dedicated test running finish with
+  - [x] 3.2 **Evidence-upload-on-FAILED behaviour test:** a dedicated test running finish with
     `outcome=failed`, empty capture and a missing frame file: evidence and raw are uploaded, exit
     code is 0, no cadu upload attempted; and the same inputs with `completed` exit 1 after evidence
     was uploaded (P1: evidence before any failure exit). Delegate: `python-haiku` (test only, explicit

@@ -339,3 +339,31 @@ def test_invalid_outcome_and_contact_rejected(tmp_path):
 
 def test_script_is_lf_only():
     assert b"\r" not in SCRIPT.read_bytes()
+
+
+# --- task 3.2: evidence upload on a FAILED contact ----------------------------
+
+def _failed_inputs(root: Path) -> Path:
+    """Empty raw-less capture: a raw tee exists, the frame file is missing."""
+    seg = _segment(root, CONTACT, raw="raw-bytes", cadu=None)
+    assert not (seg / "combined.cadu").exists()
+    return seg
+
+
+def test_failed_outcome_uploads_evidence_and_raw_exits_zero_without_cadu(tmp_path):
+    seg = _failed_inputs(tmp_path)
+    proc, log, _ = _run(tmp_path, outcome="failed")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "/evidence/evidence.tar.gz" in log
+    assert "/raw/raw_capture.bin" in log
+    assert "/cadu/" not in log, "no frame upload attempted"
+    assert not (seg / ".uploaded").exists()
+
+
+def test_same_inputs_with_completed_exit_one_after_evidence(tmp_path):
+    _failed_inputs(tmp_path)
+    proc, log, _ = _run(tmp_path, outcome="completed")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "/evidence/evidence.tar.gz" in log, "P1: evidence uploaded before the failure exit"
+    assert "/raw/raw_capture.bin" in log
+    assert "/cadu/" not in log

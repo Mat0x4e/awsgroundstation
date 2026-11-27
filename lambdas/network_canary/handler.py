@@ -88,6 +88,9 @@ def build_datagram(seq, size):
 
 VITA49_HEADER_LEN = 28          # 7 words, as assumed by sync_receiver_listen
 VITA49_PKT_TYPE_SIGNAL_DATA = 1
+# Flag bits that make the listener derive a 7-word header (design 5.4): type 1 has
+# a stream id (1 word); C (class id, 2) + TSI != 0 (1) + TSF != 0 (2) -> 1+1+2+1+2.
+VITA49_FLAGS_7WORD = (1 << 27) | (1 << 22) | (1 << 20)
 VITA49_MIN_SIZE = VITA49_HEADER_LEN + HEADER_LEN
 
 
@@ -104,7 +107,7 @@ def build_vita49_datagram(seq, size):
     """Signal Data header (type 1, size in 32-bit words incl. header) + 28-byte
     header (words 1..6: word 1 = sequence counter, rest zero) + canary payload.
     `size` must already be a multiple of 4 (see vita49_size)."""
-    header = (VITA49_PKT_TYPE_SIGNAL_DATA << 28) | (size // 4)
+    header = (VITA49_PKT_TYPE_SIGNAL_DATA << 28) | VITA49_FLAGS_7WORD | (size // 4)
     head = struct.pack(">I", header) + struct.pack(">I", seq & 0xFFFFFFFF)
     head = head.ljust(VITA49_HEADER_LEN, b"\x00")
     return head + build_datagram(seq, size - VITA49_HEADER_LEN)

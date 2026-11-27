@@ -72,7 +72,7 @@ fails.
     - _Requirements: R5.4, R2.4, R2.5, R13.6_
 
 - [ ] 3. **Finish script `scripts/sync_receiver_finish.sh`**
-  - [ ] 3.1 Add 4th argument `outcome` (default `completed`), rotation via
+  - [x] 3.1 Add 4th argument `outcome` (default `completed`), rotation via
     `systemctl kill -s USR1` with 15 s wait on `last_rotation.json`, segment selection with
     `unassigned-*` adoption (WARN, `adopted_from` recorded), evidence bundle (cap 50 MB, content list
     per R6.4, no IMDS credential paths), upload order evidence -> raw -> cadu (evidence/raw

@@ -98,7 +98,7 @@ fails.
     - _Requirements: R10.5, R13.1_
 
 - [ ] 5. **Provisioning script `scripts/sync_receiver_provision.sh` (new)**
-  - [ ] 5.1 Idempotent, in order (design 5.1): wait for `eth1` (<=180 s) -> network pin
+  - [x] 5.1 Idempotent, in order (design 5.1): wait for `eth1` (<=180 s) -> network pin
     (networkd drop-in; default route only on eth0, source rule kept) -> sysctl `rmem_max=33554432` ->
     stream JSON (values from arguments/variables) -> wait DDX REST :80 (<=180 s) ->
     `configure_streams.py` with 6 attempts 10 s apart -> `sleep 2` -> `save_default_config.py` ->

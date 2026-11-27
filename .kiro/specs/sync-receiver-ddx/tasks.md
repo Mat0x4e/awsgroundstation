@@ -64,7 +64,7 @@ fails.
     - _Requirements: R4.8, R4.9, R13.2_
 
 - [ ] 2. **Health script `scripts/sync_receiver_health.sh` (new)**
-  - [ ] 2.1 Read-only checks C1..C7, one JSON object on stdout, exit 0 only if all pass; output also
+  - [x] 2.1 Read-only checks C1..C7, one JSON object on stdout, exit 0 only if all pass; output also
     carries script sha256 set, AMI id, uptime. Test `tests/test_sync_receiver_health.py` runs the script
     with stubbed `systemctl`, `ss`, `ip`, `curl` on `PATH`: each check fails independently and the JSON
     names it; C6 distinguishes default route on eth1 from the source-route lookup. Delegate: `python`.

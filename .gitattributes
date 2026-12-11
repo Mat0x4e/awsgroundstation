@@ -17,3 +17,4 @@
 # so a CRLF rewrite on checkout is a functional change. Keep them LF everywhere.
 *.json  text eol=lf
 *.tpl   text eol=lf
+*.tftpl text eol=lf

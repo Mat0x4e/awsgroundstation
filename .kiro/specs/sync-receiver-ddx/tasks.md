@@ -452,5 +452,6 @@ user agreement and apply (one at a time).
 | G3 | Bash scripts and `*.tftpl` are delegated to the `python` agent | Rule added to `.kiro/steering/delegation-and-safety.md` |
 | G5 | Pin AMI `ami-0da9217abb117f5a1` (`groundstation-al2023-ddx2.6.2-ami-2026-11-23T17-00-34.194Z`, the one inspected) | Task 9.1; plan-time check on owner 575398917104 and name prefix; re-verify it still exists at cutover (12.2) |
 | G8 | Runtime script changes after cutover (e.g. evidence paths found in the dry run) are collected into ONE batch, applied once with its own plan summary and agreement | Task 14.7 records the changes; one follow-up apply, not one per script |
+| G10 | User-data template lives at `scripts/receiver_user_data.sh.tftpl`, not `infra/modules/sync_pipeline/files/` (agent-profile denies python writes under `infra/**`; `scripts/` matches where the other receiver scripts live) | Task 9.2: the terraform agent calls `templatefile("${path.module}/../../../scripts/receiver_user_data.sh.tftpl", {...})`; `tests/test_user_data_render.py` reads that path; `.gitattributes` gains `*.tftpl text eol=lf` |
 
 G4, G6, G7 and G9 stay as described above.

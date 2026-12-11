@@ -1,4 +1,4 @@
-﻿# Implementation Plan: Sync Receiver Rebuilt Around the Dataflow Endpoint Application (DDX)
+# Implementation Plan: Sync Receiver Rebuilt Around the Dataflow Endpoint Application (DDX)
 
 ## Overview
 
@@ -299,7 +299,7 @@ fails.
     `python-haiku` (delete + reference fix), docs part by `docs`. Verify: full `pytest` green;
     `terraform validate`; grep returns no live reference (only "superseded" notes).
     - _Requirements: R5.2, R14.2_
-  - [ ] 12.8 **Rollback readiness note:** confirm the documented rollback (design 10.6) is in
+  - [x] 12.8 **Rollback readiness note:** confirm the documented rollback (design 10.6) is in
     `docs/SYNC_PIPELINE.md`/runbook: revert the change set, re-plan, suspend bookings until the dry
     run passes; AMI-refresh procedure (design 10.7). Delegate: `docs`. Verify: text present.
     - _Requirements: R11.5_
@@ -452,7 +452,7 @@ user agreement and apply (one at a time).
 
 ## Cutover findings
 
-Found during task 12 (cutover, 2026-12-11). Tasks 12.1-12.6 closed the same day (12.7, 12.8 open).
+Found during task 12 (cutover, 2026-12-11). Tasks 12.1-12.6 closed the same day (12.7, 12.8 closed).
 
 - **F1 - Readback shape**: `rest_matches` expected a flat list of streams, but the real DDX REST
   returns the attribute model (`streamConfigs` with `wanConfigs` / `lanConfigs`). Provisioning

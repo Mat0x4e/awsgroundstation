@@ -324,7 +324,7 @@ order; each one is cheap except step 6 (paid, ~$105 at Stockholm 1, explicit use
    groundstation-noaa20-contact-completed-sdr`). Otherwise a sync contact also starts the async
    state machine.
 2. **Prepare the receiver.** The DDX receiver is now deployed from the DDX AMI with user data pulling scripts from S3 at boot.
-   Start `groundstation-noaa20-sync-receiver` (`i-06a51f5b29e26aeaa`, stopped between contacts).
+   Start `groundstation-noaa20-sync-receiver` (`i-01c2d0e58332a7217` since the 2026-12-11 cutover, stopped between contacts).
    On first boot, the system will pull `/opt/scripts/sync_receiver_finish.sh` and `/opt/scripts/sync_receiver_listen.py` from the software bucket.
    Check `python3 --version` and that `/opt/scripts/*.sh` are executable via `ls -la /opt/scripts/`.
    Also check the **shared chain is ready**: the SDR image in ECR contains
@@ -355,3 +355,38 @@ order; each one is cheap except step 6 (paid, ~$105 at Stockholm 1, explicit use
 10. **Record the result** in this file (verified header layout or what differed) and in
     `docs/CONTACTS.md`. Verify products by evidence, not execution status: `scripts/verify_pass.py`
     does not know the sync state machine yet, so check the S3 prefixes by hand.
+
+## Rollback and AMI refresh of the receiver
+
+Source: [spec design section 10](../.kiro/specs/sync-receiver-ddx/design.md), items 6 and 7.
+
+### Rollback (design 10.6)
+
+1. Revert the change set (git revert of the receiver commits) and re-plan with the `terraform`
+   subagent (plan only). The old receiver cannot succeed against DTLS, so there is nothing to
+   preserve from it.
+2. Show the plan summary to the user and apply only after explicit agreement (saved
+   `*.approved.tfplan`, one command, delete the plan file, re-plan to confirm no drift).
+3. **Suspend bookings until the dry run passes** ([`SYNC_DRY_RUN.md`](SYNC_DRY_RUN.md)).
+4. If only provisioning failed, do not replace the instance again: re-run
+   `sync_receiver_provision.sh` over SSM.
+
+What an instance replacement touches (cutover findings F1-F3, 2026-12-11):
+
+- **F2**: replacing the instance replaces only `aws_eip_association` (the EIP itself is a separate
+  resource and keeps its address), so the association re-binds to the new instance cleanly.
+- **F1**: provisioning ends with a readback against the real DDX REST attribute model
+  (`streamConfigs` with `wanConfigs` / `lanConfigs`); a mismatch fails provisioning
+  (`provisioning.failed`). The health check C2 reads the same model.
+- **F3**: the networkd drop-in that removes the default route on eth1 is named
+  `zz-sync-receiver-no-default-route.conf`, so it sorts after `eni.conf` of amazon-ec2-net-utils
+  and wins. Provisioning fails loudly if a default route on eth1 remains.
+
+### AMI refresh (design 10.7)
+
+1. Change `receiver_ami_id` and plan (plan only; the AMI must stay owned by the Ground Station
+   account and match the name prefix checked at plan time).
+2. Apply outside a booked window and **never during a booked contact**, after the usual agreement.
+3. Re-run dry run steps 1 to 3 ([`SYNC_DRY_RUN.md`](SYNC_DRY_RUN.md)): provisioned marker and
+   user-data log, health JSON C1..C7, one stop/start cycle, instance left `stopped`.
+4. The replacement follows the F1-F3 behaviour above; no manual EIP step is needed.

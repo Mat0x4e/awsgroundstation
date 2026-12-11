@@ -543,6 +543,7 @@ class _Service:
 
     def send(self, data):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", 0))  # explicit loopback: WinError 10049 on multi-NIC Windows
         s.sendto(data, ("127.0.0.1", self.port))
         s.close()
 
@@ -1106,6 +1107,7 @@ class TestRealSignals:
 
     def _send(self, port, data):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", 0))  # explicit loopback: WinError 10049 on multi-NIC Windows
         s.sendto(data, ("127.0.0.1", port))
         s.close()
 

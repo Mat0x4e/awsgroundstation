@@ -150,7 +150,7 @@ fails.
     `pytest tests/test_network_canary.py`; revert check on the classification.
     - _Requirements: R9.1, R9.2, R9.4, R13.5_
 
-- [ ] 8. **Checkpoint A - Python/bash complete**
+- [x] 8. **Checkpoint A - Python/bash complete**
   - Full `pytest` green (whole repo suite, not only the changed files); ruff/flake8 per repo
     config if present; no stale test left from the behaviour change (workflow "Test Consistency").
     Delegate: `python-haiku` runs the suite. Verify: 100% green, result quoted.

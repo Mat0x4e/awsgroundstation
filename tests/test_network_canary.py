@@ -348,3 +348,12 @@ def test_plain_udp_mode_still_default(rx):
     res = h.handler({"target_ip": "127.0.0.1", "port": rx.getsockname()[1], "count": 2,
                      "pacing": 0})
     assert res["sent"] == 2
+
+def test_real_clienthello_fixture_size_hash_and_dtls_header():
+    import hashlib
+    from pathlib import Path
+    data = Path(h.__file__).with_name("clienthello_contact9.bin").read_bytes()
+    assert len(data) == h.CLIENTHELLO_LEN == 143
+    assert hashlib.sha256(data).hexdigest() == "cd8697ecfac0d9b8ac921e64dc3210a8d58e4edf26a1e288eec3e301c933bc14"
+    assert data[0] == 0x16 and data[1:3] == b"\xfe\xff"
+    assert int.from_bytes(data[11:13], "big") == 0x0082

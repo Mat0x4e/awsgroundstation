@@ -16,6 +16,9 @@ Event (all optional):
                   of 4. Response field expected_listener_payload_bytes = bytes
                   the listener should write to combined.cadu.
 
+Fixture clienthello_contact9.bin: first 143 bytes of contact #9 raw_capture.bin,
+SHA-256 cd8697ecfac0d9b8ac921e64dc3210a8d58e4edf26a1e288eec3e301c933bc14.
+
 NOTE (R9.4): these plain-UDP datagrams validate ONLY the security-group path
 against a DDX receiver; they are not a DTLS handshake and the receiver drops them.
 Use mode "dtls_replay" (see dtls_replay()) to validate the receiver answers DTLS.

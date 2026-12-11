@@ -127,8 +127,8 @@ fails.
     `pytest tests/test_receiver_arm.py`; revert check on tag-before-start ordering.
     - _Requirements: R5.1, R5.2, R5.3, R5.5, R5.6, R8.3, R13.3_
 
-- [ ] 7. **Canary `dtls_replay` mode**
-  - [ ] 7.1 Fixture `lambdas/network_canary/clienthello_contact9.bin` = first 143 bytes of the first
+- [x] 7. **Canary `dtls_replay` mode**
+  - [x] 7.1 Fixture `lambdas/network_canary/clienthello_contact9.bin` = first 143 bytes of the first
     datagram of
     `s3://groundstation-noaa20-sync-output-471112743408/contacts/2026/11/26/ccc4fe43-eb79-4ac3-9ebe-80d44330908a/raw/raw_capture.bin`.
     Extraction is a one-off READ of that object (user's S3 read allowed for this task only; no write,
@@ -137,7 +137,7 @@ fails.
     throwaway extraction script is deleted after use (workflow rule).
     Delegate: orchestrator runs the read, `python-haiku` writes the fixture-hash test. Verify: file is
     143 bytes; `tests/test_network_canary.py` asserts size and SHA-256.
-    - Recorded SHA-256: _(fill in at execution)_
+    - Recorded SHA-256: `cd8697ecfac0d9b8ac921e64dc3210a8d58e4edf26a1e288eec3e301c933bc14` (143 bytes, S3 range read of contact #9 raw_capture.bin, ETag 19e0d21830c11306c09f5b7285557514; header 16 fe ff, record length 0x0082)
     - _Requirements: R9.3_
   - [x] 7.2 `dtls_replay` mode in `lambdas/network_canary/handler.py` (design 5.8): event
     `{mode, target_ip, port, attempts=3, timeout_s=1.0}`, defaults from env; ephemeral socket,

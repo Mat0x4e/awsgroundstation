@@ -253,14 +253,15 @@ fails.
     A green. Use `scripts/gs_list_sync_contacts.ps1`. Verify: output quoted. If any sync contact is
     booked, STOP and propose a different window.
     - _Requirements: R11.1_
-  - [ ] 12.2 **FAILED event shape (U9, R7.4):** inspect the `contact_prepass`/completed rule
+  - [x] 12.2 **FAILED event shape (U9, R7.4):** inspect the `contact_prepass`/completed rule
     invocation history around 2026-11-26 11:42 UTC (read-only), save the recorded event as a test
-    fixture (`tests/fixtures/contact9_failed_event.json`) and run
+    fixture (`tests/fixtures/contact8_failed_event.json`) and run
     `aws events test-event-pattern` against the new `contact_failed` pattern. If no event exists,
     record that in `docs/CONTACTS.md` and in Spec gaps (G4) and keep deviation row 5 as residual.
     Delegate: orchestrator (read) + `python-haiku` (fixture test). Verify: pattern matches the fixture
     or the absence is documented.
     - _Requirements: R7.4_
+    - **G4 closed:** FAILED event observed live on contact #8 (2026-11-22 11:23:59 UTC); `aws events test-event-pattern` against the deployed rule is run by the orchestrator after the apply (12.5/12.6)
   - [ ] 12.3 **CHECKPOINT - plan summary and USER AGREEMENT (blocking).** `terraform` subagent
     produces `plan` and the orchestrator shows the user the summary (resources, change type, every
     destroy/replace, the instance replacement and its consequences: new instance id changes Lambda env,

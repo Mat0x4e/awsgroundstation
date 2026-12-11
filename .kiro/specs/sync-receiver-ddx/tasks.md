@@ -29,7 +29,7 @@ fails.
 
 ## Stage A - Pure Python / bash and tests (nothing deployed)
 
-- [ ] 1. **Listener service mode (`scripts/sync_receiver_listen.py`)**
+- [x] 1. **Listener service mode (`scripts/sync_receiver_listen.py`)**
   - [x] 1.1 VITA-49 header parser derived from flags (replaces the fixed 28-byte header): formula of
     design 5.4, drop counters per reason (`unsupported`, `malformed`, `empty`, `truncated`, `padded`),
     context packets (types 4/5) counted not written, `header_stats`, `--data-types` (default 0-3),
@@ -63,7 +63,7 @@ fails.
     SIGTERM test fails if the flush is removed.
     - _Requirements: R4.8, R4.9, R13.2_
 
-- [ ] 2. **Health script `scripts/sync_receiver_health.sh` (new)**
+- [x] 2. **Health script `scripts/sync_receiver_health.sh` (new)**
   - [x] 2.1 Read-only checks C1..C7, one JSON object on stdout, exit 0 only if all pass; output also
     carries script sha256 set, AMI id, uptime. Test `tests/test_sync_receiver_health.py` runs the script
     with stubbed `systemctl`, `ss`, `ip`, `curl` on `PATH`: each check fails independently and the JSON
@@ -71,7 +71,7 @@ fails.
     Verify: `pytest tests/test_sync_receiver_health.py`; revert check: break one check, its test fails.
     - _Requirements: R5.4, R2.4, R2.5, R13.6_
 
-- [ ] 3. **Finish script `scripts/sync_receiver_finish.sh`**
+- [x] 3. **Finish script `scripts/sync_receiver_finish.sh`**
   - [x] 3.1 Add 4th argument `outcome` (default `completed`), rotation via
     `systemctl kill -s USR1` with 15 s wait on `last_rotation.json`, segment selection with
     `unassigned-*` adoption (WARN, `adopted_from` recorded), evidence bundle (cap 50 MB, content list
@@ -89,7 +89,7 @@ fails.
     inputs). Verify: new test green; fails if the failed-outcome branch is reverted to exit 1.
     - _Requirements: R6.3, R6.5, R7.2, R13.4, R13.7_
 
-- [ ] 4. **Inject script `scripts/sync_receiver_inject.py` (new)**
+- [x] 4. **Inject script `scripts/sync_receiver_inject.py` (new)**
   - [x] 4.1 Sender of framed VITA-49 datagrams to `127.0.0.1:<port>`: `--variants all` (7-word, no
     class id, trailer, context packet, truncated), `--count`, optional `--rate-bps` for the rate test
     (design 9.2 step 3/5b); Python 3.9 compatible. Test in `tests/test_sync_receiver_inject.py`:
@@ -97,7 +97,7 @@ fails.
     counts per variant. Delegate: `python`. Verify: pytest green.
     - _Requirements: R10.5, R13.1_
 
-- [ ] 5. **Provisioning script `scripts/sync_receiver_provision.sh` (new)**
+- [x] 5. **Provisioning script `scripts/sync_receiver_provision.sh` (new)**
   - [x] 5.1 Idempotent, in order (design 5.1): wait for `eth1` (<=180 s) -> network pin
     (networkd drop-in; default route only on eth0, source rule kept) -> sysctl `rmem_max=33554432` ->
     stream JSON (values from arguments/variables) -> wait DDX REST :80 (<=180 s) ->

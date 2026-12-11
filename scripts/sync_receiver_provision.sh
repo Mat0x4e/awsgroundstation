@@ -116,22 +116,41 @@ step_wait_eth1() {
 # installing a default route (UseGateway=no). The policy rule and the per-ENI
 # table that ec2-net-utils writes are left alone, so replies sourced from the
 # dataflow IP keep leaving via eth1.
+#
+# F3 (live evidence 2026-12-11): the first drop-in was named 10-sync-...conf and
+# lost against amazon-ec2-net-utils. systemd.network(5), "Drop-in": drop-ins
+# from /etc, /run and /usr/lib are merged SORTED BY FILE NAME across all
+# directories, and a later file overrides an earlier one for the same key.
+# ec2-net-utils writes /run/systemd/network/70-<dev>.network.d/eni.conf and
+# ec2net_policy_4.conf ([DHCPv4] UseGateway=true), and refresh-policy-routes
+# regenerates them at runtime. So our drop-in must sort AFTER both: the "zz-"
+# prefix does. Only valid keys are used: [DHCPv4] UseGateway= and
+# [IPv6AcceptRA] UseGateway= (there is no [DHCPv6] UseGateway; networkd logs
+# "Unknown key name"). Refs: systemd.network(5) sections [DHCPv4] UseGateway=,
+# [IPv6AcceptRA] UseGateway=, and the drop-in paragraph at the top of the page.
+# The explicit [Route] Table=10001 entries are not touched.
 step_network_pin() {
     local dropin_dir="${NETWORKD_DIR}/70-${DEVICE}.network.d"
     mkdir -p "$dropin_dir" || return 1
-    cat > "${dropin_dir}/10-sync-receiver-no-default-route.conf" <<EOF
+    rm -f "${dropin_dir}/10-sync-receiver-no-default-route.conf"
+    cat > "${dropin_dir}/zz-sync-receiver-no-default-route.conf" <<EOF
 # Managed by sync_receiver_provision.sh: ${DEVICE} must never carry the default
 # route (SSM, S3 and CloudWatch use eth0 + the EIP). Source-based routing kept.
+# Named zz-* so it sorts after eni.conf / ec2net_policy_4.conf (see script).
 [DHCPv4]
 UseGateway=no
-RouteMetric=2048
 
-[DHCPv6]
+[IPv6AcceptRA]
 UseGateway=no
 EOF
     networkctl reload || log WARN "networkctl reload failed (applies at next boot)"
     # Live effect without waiting for a reboot: drop a default route on the device.
     ip -4 route del default dev "$DEVICE" 2>/dev/null || true
+    # Fail loudly if the main table still has a default route via the dataflow device.
+    if ip -4 route show default 2>/dev/null | grep -q " dev ${DEVICE}\( \|$\)"; then
+        log ERROR "default route still present on ${DEVICE} after networkctl reload"
+        return 1
+    fi
     return 0
 }
 
@@ -173,17 +192,33 @@ try:
     body = json.load(sys.stdin)
 except ValueError:
     sys.exit(1)
-streams = body.get("streamConfigs", body) if isinstance(body, dict) else body
-if not isinstance(streams, list) or len(streams) != 1:
+# Real DDX attribute model: {"streamConfigs": {"array": [{"structure": {
+# "streamDirection": {"value": ..}, "wanConfigs": {"array": [{"structure":
+# {"device": {"value": ..}, "port": {"value": ..}}}]}, "lanConfigs": ..}}]}}
+def val(node, key):
+    return node["structure"][key]["value"]
+def only(node, key):
+    arr = node["structure"][key]["array"]
+    if len(arr) != 1:
+        raise ValueError(key)
+    return arr[0]
+try:
+    streams = body["streamConfigs"]["array"]
+    if len(streams) != 1:
+        sys.exit(1)
+    s = streams[0]
+    wan = only(s, "wanConfigs")
+    lan = only(s, "lanConfigs")
+    ok = (
+        val(s, "streamDirection") == "WanToLan"
+        and val(wan, "device") == os.environ["EXP_DEV"]
+        and int(val(wan, "port")) == int(os.environ["EXP_WAN"])
+        and val(lan, "device") == "lo"
+        and int(val(lan, "port")) == int(os.environ["EXP_LAN"])
+        and val(lan, "socketType") == "udpClient"
+    )
+except (KeyError, TypeError, ValueError, IndexError):
     sys.exit(1)
-s = streams[0]
-ok = (
-    s.get("wanConfigDevice") == os.environ["EXP_DEV"]
-    and int(s.get("wanConfigPort", -1)) == int(os.environ["EXP_WAN"])
-    and s.get("lanConfigDevice") == "lo"
-    and int(s.get("lanConfigPort", -1)) == int(os.environ["EXP_LAN"])
-    and not s.get("isUplink", False)
-)
 sys.exit(0 if ok else 1)
 '
 }

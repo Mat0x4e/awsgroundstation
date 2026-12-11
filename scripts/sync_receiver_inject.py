@@ -152,6 +152,11 @@ def send(port: int, variants, count: int, payload_words: int = DEFAULT_PAYLOAD_W
     own = sock is None
     if own:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Bind the sender explicitly: on a multi-NIC Windows host an unbound UDP socket
+        # picks its source from the primary NIC and sendto(127.0.0.1) fails with
+        # WinError 10049 (same root cause as the network canary fix 73c8ef1).
+        # Harmless on Linux (AL2023). The target is always loopback.
+        sock.bind((LOOPBACK, 0))
     sent = {v: 0 for v in variants}
     start = time.monotonic()
     sent_bits = 0

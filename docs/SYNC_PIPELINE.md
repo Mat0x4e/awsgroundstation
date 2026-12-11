@@ -40,7 +40,7 @@ Data flow during a sync contact (source: [`diagrams/sync-contact-dataflow.yaml`]
 
 ![Sync contact data flow](diagrams/out/sync-contact-dataflow.png)
 
-Step-by-step sequence of the rebuilt receiver (target state, **implemented but not yet applied**; design: [spec section 2.2](../.kiro/specs/sync-receiver-ddx/design.md)). DDX terminates DTLS on `eth1:55888` and sends plain UDP to the listener service on `127.0.0.1:50000`; the listener starts at boot, so nothing is armed per contact. `receiver_arm` tags the contact id, starts the instance and verifies readiness (read-only health script, checks C1 to C7). A `FAILED` or `AWS_FAILED` contact runs the same state machine with `outcome=failed`: finish uploads evidence, the instance stops, SNS notifies, and aggregation is skipped.
+Step-by-step sequence of the rebuilt receiver (target state, **applied 2026-12-11 (receiver i-01c2d0e58332a7217), dry run pending** (earlier state: implemented, not applied); design: [spec section 2.2](../.kiro/specs/sync-receiver-ddx/design.md)). DDX terminates DTLS on `eth1:55888` and sends plain UDP to the listener service on `127.0.0.1:50000`; the listener starts at boot, so nothing is armed per contact. `receiver_arm` tags the contact id, starts the instance and verifies readiness (read-only health script, checks C1 to C7). A `FAILED` or `AWS_FAILED` contact runs the same state machine with `outcome=failed`: finish uploads evidence, the instance stops, SNS notifies, and aggregation is skipped.
 
 ```mermaid
 sequenceDiagram
@@ -171,13 +171,12 @@ account for.
 
 ## Packet-format validation gate (REL-5)
 
-> **Updated 2026-12-11 (DDX receiver, implemented, not yet applied).** The gate is still open, but
+> **Updated 2026-12-11 (DDX receiver, applied 2026-12-11 (receiver i-01c2d0e58332a7217), dry run pending).** The gate is still open, but
 > two things below changed: the listener now derives the VITA-49 header length from the header's
 > flag bits instead of a fixed 7-word/28-byte header (spec `sync-receiver-ddx` task 1.1, with
 > per-reason drop counters), and it reads the stream DDX decrypts on `127.0.0.1:50000` instead of
 > the raw DTLS socket on `:55888`. The raw tee is kept, so the first real capture still answers the
-> layout question. Statements below about "the current parser" and `sync_receiver_arm.sh`
-> describe the pre-DDX receiver (the listener is now a boot-time service; see the spec).
+> layout question. **Statements below about `sync_receiver_arm.sh` describe the pre-DDX receiver (the script is superseded and deleted; the listener is now a boot-time service; see the spec).**
 
 **The sync path is not flight-ready until the packet format has been validated against a
 real traffic capture.** The current parser assumes a 7-word/28-byte VITA-49 header — the
@@ -188,9 +187,9 @@ validation experiment.
 
 ### Clearing the gate
 
-1. **Capture a raw sample.** `sync_receiver_arm.sh` now passes `--raw-tee
-   ${WORK_DIR}/raw_capture.bin` to the listener by default (Task 9.2). This writes every
-   raw UDP payload to `raw_capture.bin` alongside the normal parsed frame stream.
+1. **Capture a raw sample.** *(Superseded: the pre-DDX receiver used `sync_receiver_arm.sh`, which is deleted. The DDX listener runs at boot.)*
+   The listener writes a raw tee (`--raw-tee ${WORK_DIR}/raw_capture.bin` in the service config, task 1.2).
+   This writes every raw UDP payload to `raw_capture.bin` alongside the normal parsed frame stream.
    After the pass, `sync_receiver_finish.sh` uploads it to
    `s3://<bucket>/contacts/<date>/<contact>/raw/raw_capture.bin`.
 
@@ -225,19 +224,20 @@ during PREPASS if the listener fails to bind before AOS.
 
 ## Manual prerequisites (installed by hand, outside Terraform)
 
-> **Superseded** by the DDX spec: the receiver is rebuilt from the DDX AMI with user data and scripts pulled from S3 at boot; nothing is installed by hand. Kept as history.
+> **Superseded** by the DDX spec: the receiver is rebuilt from the DDX AMI with user data and scripts pulled from S3 at boot. This section describes the pre-DDX manual install process and is kept as history.
 
 Same pattern as the existing aggregation EC2 (`ARCHITECTURE.md`'s constraints section):
-`ec2.tf` deliberately ships no `user_data`. Before the first test, the receiver instance
-needs, copied to the paths the scripts expect:
+`ec2.tf` deliberately ships no `user_data`. Before the first test, the pre-DDX receiver instance
+would have needed files copied to these paths (this is no longer done):
 
-| Path | Contents |
-|---|---|
-| `/opt/scripts/sync_receiver_arm.sh`, `sync_receiver_finish.sh` (executable) | this repo's `scripts/` |
-| `/opt/scripts/sync_receiver_listen.py` | this repo's `scripts/` |
+| Path | Contents | Status |
+|---|---|---|
+| `/opt/scripts/sync_receiver_finish.sh` (executable) | this repo's `scripts/` | Still used by the new receiver |
+| `/opt/scripts/sync_receiver_listen.py` | this repo's `scripts/` | Still used by the new receiver; now deployed via user data |
+| `/opt/scripts/sync_receiver_arm.sh` (executable) | this repo's `scripts/` | **Deleted (task 12.7): superseded by the listener boot-time service** |
 
-That is all: no `/opt/rt-stps` on the receiver since 2026-11-20 (RT-STPS runs in the shared
-aggregation job, from the SDR image). The `OptDriftDetected` alarm checks these three files.
+No `/opt/rt-stps` on the receiver since 2026-11-20 (RT-STPS runs in the shared
+aggregation job, from the SDR image). The `OptDriftDetected` alarm checks the remaining scripts.
 
 Two receiver constraints found by the 2026-11-20 dry run:
 
@@ -323,21 +323,19 @@ order; each one is cheap except step 6 (paid, ~$105 at Stockholm 1, explicit use
    `missionProfileArn` (done 2026-11-19; `aws events describe-rule --name
    groundstation-noaa20-contact-completed-sdr`). Otherwise a sync contact also starts the async
    state machine.
-2. **Install the receiver prerequisites.** Start `groundstation-noaa20-sync-receiver`
-   (`i-06a51f5b29e26aeaa`, stopped between contacts), then via SSM install the files listed in
-   "Manual prerequisites" above: the three `/opt/scripts/sync_receiver_*` scripts from this
-   repo (staged in `s3://<sync bucket>/software/`). No RT-STPS on the receiver. Check
-   `python3 --version` and that `/opt/scripts/*.sh` are executable.
+2. **Prepare the receiver.** The DDX receiver is now deployed from the DDX AMI with user data pulling scripts from S3 at boot.
+   Start `groundstation-noaa20-sync-receiver` (`i-01c2d0e58332a7217` since the 2026-12-11 cutover, stopped between contacts).
+   On first boot, the system will pull `/opt/scripts/sync_receiver_finish.sh` and `/opt/scripts/sync_receiver_listen.py` from the software bucket.
+   Check `python3 --version` and that `/opt/scripts/*.sh` are executable via `ls -la /opt/scripts/`.
    Also check the **shared chain is ready**: the SDR image in ECR contains
    `/opt/rt-stps/config/jpss1.pn-encoded.xml` (rebuilt after 2026-11-20), and the deployed
    `software/aggregation_entrypoint.sh` in the SDR bucket accepts `PN_ENCODED`.
-3. **Dry arm, no contact.** Run the same command the `receiver_arm` Lambda sends
-   (`lambdas/receiver_arm/handler.py`), with a fake contact id:
-   `/opt/scripts/sync_receiver_arm.sh <bucket> dryrun-0000 <yyyy/mm/dd> 55888`
-   (SSM `AWS-RunShellScript`). Confirm the listener is bound (`ss -ulpn | grep 55888`) and the
-   work dir exists under `/var/tmp/sync_receiver/dryrun-0000/`. Then run
-   `/opt/scripts/sync_receiver_finish.sh <bucket> dryrun-0000 <yyyy/mm/dd>` and check it stops the
-   listener and fails cleanly on an empty capture. Stop the instance.
+3. **Dry readiness check, no contact.** *(Superseded: the pre-DDX process used `sync_receiver_arm.sh` to start a listener.)*
+   The new receiver runs the listener at boot via `sync-receiver-listener.service`.
+   Run the same health check the `receiver_arm` Lambda sends (`lambdas/receiver_arm/handler.py`):
+   `/opt/scripts/sync_receiver_health.sh` (SSM `AWS-RunShellScript`). Confirm the output is JSON with C1–C7 health checks all `true`.
+   Then run `/opt/scripts/sync_receiver_finish.sh <bucket> dryrun-0000 <yyyy/mm/dd>` and check it rotates the listener segment and fails cleanly on an empty capture (returns exit 1).
+   Stop the instance.
 4. **Check the alarm path.** The sync alarms (`ReceiverReadyFailure`, receiver-arm Lambda errors,
    Step Functions failures) should be `OK` and their SNS topic should have a confirmed subscription.
 5. **Choose the window.** `scripts/gs_list_sync_contacts.ps1` (read-only). Prefer Stockholm 1:
@@ -357,3 +355,38 @@ order; each one is cheap except step 6 (paid, ~$105 at Stockholm 1, explicit use
 10. **Record the result** in this file (verified header layout or what differed) and in
     `docs/CONTACTS.md`. Verify products by evidence, not execution status: `scripts/verify_pass.py`
     does not know the sync state machine yet, so check the S3 prefixes by hand.
+
+## Rollback and AMI refresh of the receiver
+
+Source: [spec design section 10](../.kiro/specs/sync-receiver-ddx/design.md), items 6 and 7.
+
+### Rollback (design 10.6)
+
+1. Revert the change set (git revert of the receiver commits) and re-plan with the `terraform`
+   subagent (plan only). The old receiver cannot succeed against DTLS, so there is nothing to
+   preserve from it.
+2. Show the plan summary to the user and apply only after explicit agreement (saved
+   `*.approved.tfplan`, one command, delete the plan file, re-plan to confirm no drift).
+3. **Suspend bookings until the dry run passes** ([`SYNC_DRY_RUN.md`](SYNC_DRY_RUN.md)).
+4. If only provisioning failed, do not replace the instance again: re-run
+   `sync_receiver_provision.sh` over SSM.
+
+What an instance replacement touches (cutover findings F1-F3, 2026-12-11):
+
+- **F2**: replacing the instance replaces only `aws_eip_association` (the EIP itself is a separate
+  resource and keeps its address), so the association re-binds to the new instance cleanly.
+- **F1**: provisioning ends with a readback against the real DDX REST attribute model
+  (`streamConfigs` with `wanConfigs` / `lanConfigs`); a mismatch fails provisioning
+  (`provisioning.failed`). The health check C2 reads the same model.
+- **F3**: the networkd drop-in that removes the default route on eth1 is named
+  `zz-sync-receiver-no-default-route.conf`, so it sorts after `eni.conf` of amazon-ec2-net-utils
+  and wins. Provisioning fails loudly if a default route on eth1 remains.
+
+### AMI refresh (design 10.7)
+
+1. Change `receiver_ami_id` and plan (plan only; the AMI must stay owned by the Ground Station
+   account and match the name prefix checked at plan time).
+2. Apply outside a booked window and **never during a booked contact**, after the usual agreement.
+3. Re-run dry run steps 1 to 3 ([`SYNC_DRY_RUN.md`](SYNC_DRY_RUN.md)): provisioned marker and
+   user-data log, health JSON C1..C7, one stop/start cycle, instance left `stopped`.
+4. The replacement follows the F1-F3 behaviour above; no manual EIP step is needed.

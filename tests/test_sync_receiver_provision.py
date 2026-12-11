@@ -26,6 +26,8 @@ WAN, LAN = 55888, 50000
 STUB_IP = r"""#!/bin/bash
 echo "ip $*" >> "$STUB_ROOT/calls.log"
 case "$*" in
+    *"route show default"*)
+        [ -f "$STUB_ROOT/fx/default_routes" ] && cat "$STUB_ROOT/fx/default_routes" ;;
     *"addr show dev"*)
         n=$(cat "$STUB_ROOT/fx/ip_polls" 2>/dev/null || echo 0)
         echo $((n + 1)) > "$STUB_ROOT/fx/ip_polls"
@@ -75,11 +77,22 @@ exit 99
 """
 
 
-def _rest(device="eth1", wan=WAN, lan=LAN, extra_streams=()):
-    s = {"streamName": "Downlink", "maximumWanRate": 4000000000,
-         "lanConfigDevice": "lo", "lanConfigPort": lan,
-         "wanConfigDevice": device, "wanConfigPort": wan, "isUplink": False}
-    return {"streamConfigs": [s, *extra_streams]}
+REAL_REST = Path(__file__).resolve().parent / "fixtures" / "ddx_rest_streamconfigs.json"
+
+
+def _rest(device="eth1", wan=WAN, lan=LAN, extra_streams=(), direction="WanToLan",
+          lan_device="lo", socket_type="udpClient"):
+    """The REAL DDX REST body (captured fixture) with the given fields mutated."""
+    body = json.loads(REAL_REST.read_text())
+    arr = body["streamConfigs"]["array"]
+    st = arr[0]["structure"]
+    st["streamDirection"]["value"] = direction
+    w = st["wanConfigs"]["array"][0]["structure"]
+    w["device"]["value"], w["port"]["value"] = device, wan
+    ln = st["lanConfigs"]["array"][0]["structure"]
+    ln["device"]["value"], ln["port"]["value"], ln["socketType"]["value"] = lan_device, lan, socket_type
+    arr.extend(extra_streams)
+    return body
 
 
 def _u(path: Path) -> str:
@@ -217,7 +230,7 @@ def test_stream_values_come_from_the_arguments(sb):
 
 def test_network_pin_default_route_only_on_eth0_and_source_rule_kept(sb):
     assert sb.run().returncode == 0
-    drop = sb.path("etc/systemd/network/70-eth1.network.d/10-sync-receiver-no-default-route.conf").read_text()
+    drop = sb.path("etc/systemd/network/70-eth1.network.d/zz-sync-receiver-no-default-route.conf").read_text()
     dhcp4 = drop.split("[DHCPv4]")[1].split("[")[0]
     assert "UseGateway=no" in dhcp4.splitlines()
     assert "RoutingPolicyRule" not in drop and "Table=" not in drop
@@ -225,6 +238,43 @@ def test_network_pin_default_route_only_on_eth0_and_source_rule_kept(sb):
     assert "ip -4 route del default dev eth1" in calls
     assert "ip rule" not in calls and "ip -4 rule" not in calls
     assert not list(sb.path("etc/systemd/network").glob("*eth0*"))  # eth0 untouched
+
+
+def test_network_pin_dropin_sorts_after_ec2_net_utils_files(sb):
+    assert sb.run().returncode == 0
+    names = [p.name for p in sb.path("etc/systemd/network/70-eth1.network.d").glob("*.conf")]
+    assert len(names) == 1
+    # networkd merges drop-ins sorted by file name; the later file wins.
+    assert names[0] > "eni.conf" and names[0] > "ec2net_policy_4.conf"
+
+
+def test_network_pin_uses_only_valid_gateway_keys(sb):
+    assert sb.run().returncode == 0
+    drop = sb.path("etc/systemd/network/70-eth1.network.d/zz-sync-receiver-no-default-route.conf").read_text()
+    assert "[DHCPv6]" not in drop
+    ra = drop.split("[IPv6AcceptRA]")[1].split("[")[0]
+    assert "UseGateway=no" in ra.splitlines()
+
+
+def test_network_pin_removes_the_old_dropin_name(sb):
+    d = sb.path("etc/systemd/network/70-eth1.network.d")
+    d.mkdir(parents=True)
+    (d / "10-sync-receiver-no-default-route.conf").write_text("[DHCPv4]\nUseGateway=no\n")
+    assert sb.run().returncode == 0
+    assert not (d / "10-sync-receiver-no-default-route.conf").exists()
+
+
+def test_network_pin_fails_if_default_route_remains_on_eth1(sb):
+    sb.fixture("default_routes", "default via 172.31.16.1 dev eth0 proto dhcp metric 512\n"
+                                 "default via 172.31.16.1 dev eth1 proto dhcp metric 513\n")
+    p = sb.run()
+    assert p.returncode == 1
+    assert sb.failed()["step"] == "network_pin"
+
+
+def test_network_pin_passes_when_only_eth0_has_default_route(sb):
+    sb.fixture("default_routes", "default via 172.31.16.1 dev eth0 proto dhcp metric 512\n")
+    assert sb.run().returncode == 0
 
 
 def test_sysctl_rmem_max_persisted_and_applied(sb):
@@ -287,9 +337,32 @@ def test_readback_mismatch_fails_the_readback_step(sb):
 
 
 def test_readback_rejects_an_extra_stream(sb):
-    extra = {"streamName": "Other", "lanConfigDevice": "lo", "lanConfigPort": 1,
-             "wanConfigDevice": "eth0", "wanConfigPort": 2, "isUplink": False}
+    extra = json.loads(REAL_REST.read_text())["streamConfigs"]["array"][0]
     sb.fixture("rest_applied.json", json.dumps(_rest(extra_streams=[extra])))
+    p = sb.run()
+    assert p.returncode == 1 and sb.failed()["step"] == "readback"
+
+
+def test_real_rest_fixture_matches_defaults():
+    # Guard: the captured fixture is what the script defaults expect.
+    assert json.loads(REAL_REST.read_text()) == _rest()
+
+
+@pytest.mark.parametrize("kw", [
+    {"device": "eth0"}, {"wan": 1234}, {"lan": 9}, {"direction": "LanToWan"},
+    {"lan_device": "eth0"}, {"socket_type": "udpServer"},
+], ids=["wan-device", "wan-port", "lan-port", "lan-to-wan", "lan-device", "socket-type"])
+def test_readback_rejects_each_mismatch_of_the_real_shape(sb, kw):
+    sb.fixture("rest_applied.json", json.dumps(_rest(**kw)))
+    p = sb.run()
+    assert p.returncode == 1 and sb.failed()["step"] == "readback"
+
+
+def test_readback_rejects_flat_shape(sb):
+    flat = {"streamConfigs": [{"streamName": "Downlink", "lanConfigDevice": "lo",
+            "lanConfigPort": LAN, "wanConfigDevice": "eth1", "wanConfigPort": WAN,
+            "isUplink": False}]}
+    sb.fixture("rest_applied.json", json.dumps(flat))
     p = sb.run()
     assert p.returncode == 1 and sb.failed()["step"] == "readback"
 
@@ -300,7 +373,7 @@ def test_second_run_is_idempotent(sb):
         "opt/aws/groundstation/customer_stream_config.json",
         "etc/sysctl.d/90-sync-receiver.conf",
         "etc/sync_receiver/provision.env",
-        "etc/systemd/network/70-eth1.network.d/10-sync-receiver-no-default-route.conf",
+        "etc/systemd/network/70-eth1.network.d/zz-sync-receiver-no-default-route.conf",
         "etc/systemd/system/sync-receiver-install-scripts.service",
         "etc/systemd/system/sync-receiver-verify-manifest.service",
         "etc/systemd/system/sync-receiver-listener.service",

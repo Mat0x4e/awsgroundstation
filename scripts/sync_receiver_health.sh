@@ -68,31 +68,40 @@ try:
 except ValueError:
     print("fail:REST answer is not JSON")
     raise SystemExit
-streams = []
-def walk(node):
-    if isinstance(node, dict):
-        if "wanConfigDevice" in node:
-            streams.append(node)
-        for v in node.values():
-            walk(v)
-    elif isinstance(node, list):
-        for v in node:
-            walk(v)
-walk(doc)
+# Real DDX attribute model: streamConfigs.array[].structure.{streamName,
+# streamDirection, wanConfigs.array[].structure.{device,port},
+# lanConfigs.array[].structure.{device,port,socketType}}, each leaf {"value": ..}.
+def val(node, key):
+    return node["structure"][key]["value"]
 def same(a, b):
     return str(a) == str(b)
+try:
+    streams = doc["streamConfigs"]["array"]
+    if not isinstance(streams, list):
+        raise TypeError("array")
+except (KeyError, TypeError):
+    print("fail:REST answer is not the DDX attribute model")
+    raise SystemExit
+seen = []
 for s in streams:
-    if (s.get("wanConfigDevice") == os.environ["DEV"]
-            and same(s.get("wanConfigPort"), os.environ["WAN"])
-            and s.get("lanConfigDevice") == "lo"
-            and same(s.get("lanConfigPort"), os.environ["LAN"])):
-        print("pass:stream %s %s:%s -> lo:%s" % (
-            s.get("streamName", "?"), os.environ["DEV"], os.environ["WAN"], os.environ["LAN"]))
-        break
-else:
-    seen = ["%s:%s->%s:%s" % (s.get("wanConfigDevice"), s.get("wanConfigPort"),
-                              s.get("lanConfigDevice"), s.get("lanConfigPort")) for s in streams]
-    print("fail:no matching stream (seen: %s)" % (", ".join(seen) or "none"))
+    try:
+        direction = val(s, "streamDirection")
+        for w in s["structure"]["wanConfigs"]["array"]:
+            for l in s["structure"]["lanConfigs"]["array"]:
+                seen.append("%s:%s->%s:%s" % (val(w, "device"), val(w, "port"),
+                                               val(l, "device"), val(l, "port")))
+                if (direction == "WanToLan"
+                        and val(w, "device") == os.environ["DEV"]
+                        and same(val(w, "port"), os.environ["WAN"])
+                        and val(l, "device") == "lo"
+                        and same(val(l, "port"), os.environ["LAN"])
+                        and val(l, "socketType") == "udpClient"):
+                    print("pass:stream %s %s:%s -> lo:%s" % (
+                        val(s, "streamName"), os.environ["DEV"], os.environ["WAN"], os.environ["LAN"]))
+                    raise SystemExit
+    except (KeyError, TypeError):
+        seen.append("malformed")
+print("fail:no matching stream (seen: %s)" % (", ".join(seen) or "none"))
 PY
     ) || verdict="fail:python helper error"
     record C2 "${verdict%%:*}" "${verdict#*:}"

@@ -258,8 +258,9 @@ So the twin validates the **control plane**; the **data plane** still needs one 
    Same call with the **async** profile as a control (it is known to work on real stations).
 3. If sync lists nothing on the twin either, the cause is in our configs (H1-H3): fix them first.
 4. Reserve one twin contact. Watch: PREPASS event, `receiver_arm` logs
-   (`/aws/lambda/...receiver-arm`), EC2 start, SSM `sync_receiver_arm.sh`, listener bind,
-   then COMPLETED and the state machine. Use the CloudWatch tooling in `.kiro/steering/aws-knowledge.md`.
+   (`/aws/lambda/...receiver-arm`), EC2 start, listener service startup (health check via `sync_receiver_health.sh`).
+   *(Superseded: pre-DDX used SSM `sync_receiver_arm.sh` to arm the listener.)*
+   Then COMPLETED and the state machine. Use the CloudWatch tooling in `.kiro/steering/aws-knowledge.md`.
 5. Write the outcome in `docs/CONTACTS.md` and the verified/unverified split in
    `docs/SYNC_PIPELINE.md`. Do not mark the sync path flight-ready: the packet-format gate remains.
 

@@ -243,6 +243,13 @@ resource "aws_instance" "receiver" {
     Service = "sync-pipeline"
   })
 
+  # The first boot fetches the provisioning script and MANIFEST.sha256 from S3,
+  # so the objects must exist before the instance is created.
+  depends_on = [
+    aws_s3_object.receiver_scripts,
+    aws_s3_object.receiver_manifest,
+  ]
+
   lifecycle {
     # ami is NOT ignored: the pinned id is the contract (a change replaces the
     # instance on purpose). root_block_device: encryption/size drift on the

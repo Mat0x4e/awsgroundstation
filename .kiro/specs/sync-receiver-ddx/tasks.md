@@ -178,7 +178,7 @@ fails.
     fetch, ordering before the NIC re-pin unit, route pin, hash embedded) is written by `python`.
     Verify: validate, fmt, pytest render test (fails if the template drops the eth1 wait).
     - _Requirements: R1.2, R1.4, R1.5, R3.2, R12.2, R12.5, R13.6_
-  - [ ] 9.3 `s3.tf`: `aws_s3_object` for `software/sync_receiver/{sync_receiver_provision.sh,
+  - [x] 9.3 `s3.tf`: `aws_s3_object` for `software/sync_receiver/{sync_receiver_provision.sh,
     sync_receiver_listen.py, sync_receiver_finish.sh, sync_receiver_health.sh, sync_receiver_inject.py,
     MANIFEST.sha256}` (SSE-KMS pipeline key, `etag` = file hash, `depends_on` of the instance).
     `MANIFEST.sha256` generated from the files (Terraform `filesha256` rendered, not a committed

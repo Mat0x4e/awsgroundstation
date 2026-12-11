@@ -322,6 +322,11 @@ resource "aws_network_interface_attachment" "receiver" {
 # (InvalidInstanceID, cutover 2026-12-11). Do not set network_interface or
 # associate_with_private_ip here; the provider docs say not to mix them with
 # aws_eip_association.
+# The one-time import of eipassoc-069b608fead234194 (adoption, 2026-12-11) was
+# removed: that association was destroyed by the instance replacement and is
+# recreated by this config. From now on an instance replacement only replaces
+# aws_eip_association (it references the instance); aws_eip has no instance
+# argument and is not updated, so the stale-instance failure cannot recur.
 resource "aws_eip" "receiver" {
   domain = "vpc"
 

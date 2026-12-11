@@ -182,7 +182,7 @@ resource "aws_lambda_function" "receiver_arm" {
   environment {
     variables = {
       RECEIVER_INSTANCE_ID = aws_instance.receiver.id
-      RECEIVER_UDP_PORT    = tostring(var.receiver_udp_port)
+      RECEIVER_UDP_PORT    = tostring(var.receiver_wan_port)
     }
   }
 

@@ -114,7 +114,7 @@ resource "aws_lambda_function" "network_canary" {
   environment {
     variables = {
       CANARY_TARGET_IP = aws_network_interface.receiver.private_ip
-      CANARY_PORT      = tostring(var.receiver_udp_port)
+      CANARY_PORT      = tostring(var.receiver_wan_port)
     }
   }
 

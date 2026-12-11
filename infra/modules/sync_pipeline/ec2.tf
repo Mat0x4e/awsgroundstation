@@ -58,16 +58,16 @@ resource "aws_security_group" "receiver" {
   # it is left as is on purpose.
   ingress {
     description = "Ground Station dataflow stream from the DFEG ENI (self)"
-    from_port   = var.receiver_udp_port
-    to_port     = var.receiver_udp_port
+    from_port   = var.receiver_wan_port
+    to_port     = var.receiver_wan_port
     protocol    = "udp"
     self        = true
   }
 
   egress {
     description = "Ground Station dataflow stream from DFEG ENI to receiver (self)"
-    from_port   = var.receiver_udp_port
-    to_port     = var.receiver_udp_port
+    from_port   = var.receiver_wan_port
+    to_port     = var.receiver_wan_port
     protocol    = "udp"
     self        = true
   }
@@ -84,6 +84,15 @@ resource "aws_security_group" "receiver" {
     Name    = "${var.project_name}-sync-receiver"
     Service = "sync-pipeline"
   })
+
+  lifecycle {
+    # A cross-variable validation needs Terraform 1.9; the module supports >= 1.5,
+    # so the WAN/LAN port difference is checked here at plan time instead.
+    precondition {
+      condition     = var.receiver_wan_port != var.receiver_lan_port
+      error_message = "receiver_wan_port and receiver_lan_port must differ (WAN = DTLS port on the dataflow ENI, LAN = loopback port read by the listener)."
+    }
+  }
 }
 
 ###############################################################################
@@ -309,7 +318,7 @@ resource "awscc_groundstation_dataflow_endpoint_group" "receiver" {
           # .receiver.private_ip. The ENI IP is assigned once and does not
           # change on instance stop/start, so the GS dataflow binding is safe.
           name = aws_network_interface.receiver.private_ip
-          port = var.receiver_udp_port
+          port = var.receiver_wan_port
         }
         mtu = 1500
       }

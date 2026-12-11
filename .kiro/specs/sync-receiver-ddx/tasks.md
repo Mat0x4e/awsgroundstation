@@ -159,7 +159,7 @@ fails.
 ## Stage B - Terraform (plan-only; nothing applied)
 
 - [ ] 9. **Terraform changes in `infra/modules/sync_pipeline/` (delegate: `terraform`, all PLAN-ONLY)**
-  - [ ] 9.1 `variables.tf`: remove `receiver_udp_port`; add `receiver_ami_id` (validated `ami-` +
+  - [x] 9.1 `variables.tf`: remove `receiver_udp_port`; add `receiver_ami_id` (validated `ami-` +
     hex), `receiver_wan_port` (55888), `receiver_lan_port` (50000) with 1..65535 and not-equal
     validation, `receiver_dataflow_device` (`eth1`), `ddx_max_wan_rate_bps` (4000000000),
     `receiver_verify_timeout_seconds` (120); instance-type allow-list validation (>= 4 vCPUs; list,

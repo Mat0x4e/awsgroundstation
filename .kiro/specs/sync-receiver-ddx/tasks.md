@@ -184,7 +184,7 @@ fails.
     `MANIFEST.sha256` generated from the files (Terraform `filesha256` rendered, not a committed
     hand-edited file). Verify: validate; plan shows only new objects.
     - _Requirements: R1.5, R12.4_
-  - [ ] 9.4 `lambda.tf`: `receiver_arm` env vars, timeout 420 -> 540 (stays below
+  - [x] 9.4 `lambda.tf`: `receiver_arm` env vars, timeout 420 -> 540 (stays below
     `contact_pre_pass_duration_seconds`), role gains `ec2:CreateTags` (instance ARN,
     `ForAllValues:StringEquals aws:TagKeys = SyncContactId`), `ssm:GetCommandInvocation`
     (Checkov skip with justification, like `DescribeInstanceInformation`),

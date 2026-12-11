@@ -2,14 +2,15 @@
 #
 # Unlike modules/sdr_pipeline's Trigger Lambda (invoked post-hoc by Step
 # Functions once data already sits in S3), this Lambda is invoked directly by
-# an EventBridge PREPASS rule (see eventbridge.tf) BEFORE AOS: it starts the
-# receiver EC2 if stopped, waits for running state, then issues an SSM Run
-# Command that arms the live-UDP listener in the background so it's ready the
-# moment Ground Station starts streaming. There is no S3 buffer in this path,
-# so a late start loses the pass outright.
+# an EventBridge PREPASS rule (see eventbridge.tf) BEFORE AOS: it writes the
+# contact id as the instance tag SyncContactId, starts the receiver EC2 if
+# stopped, waits for running state and SSM Online, then VERIFIES readiness by
+# running the read-only health script and emits ReadyFailure metrics. Nothing is
+# armed per contact: the DDX and the listener service start at boot, so a Lambda
+# failure is an alarm, not a lost pass (design 5.5).
 #
-# The corresponding "finish" step (stop the UDP listener, upload
-# the CADU capture to S3) is invoked directly by Step Functions via SSM SDK integration
+# The corresponding "finish" step (rotate the listener segment, upload evidence
+# and the CADU capture to S3) is invoked directly by Step Functions via SSM SDK integration
 # (see step_functions.tf and iam.tf's sfn role) rather than through a second
 # Lambda, since Step Functions can call ssm:sendCommand natively.
 
@@ -33,7 +34,7 @@ data "archive_file" "receiver_arm" {
 
 resource "aws_iam_role" "receiver_arm_lambda" {
   name        = "${var.project_name}-sync-receiver-arm"
-  description = "Allows the Receiver Arm Lambda to start the receiver EC2 instance and issue SSM commands"
+  description = "Allows the Receiver Arm Lambda to tag and start the receiver EC2 instance, run the health check over SSM and emit readiness metrics"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -66,6 +67,19 @@ resource "aws_iam_role_policy" "receiver_arm_lambda" {
         Action   = ["ec2:StartInstances"]
         Resource = "arn:aws:ec2:${data.aws_region.current.id}:${var.account_id}:instance/${aws_instance.receiver.id}"
       },
+      # EC2 -- write the contact id tag (works on a stopped instance). Limited to the
+      # receiver instance and to the single tag key SyncContactId.
+      {
+        Sid      = "EC2TagContactId"
+        Effect   = "Allow"
+        Action   = ["ec2:CreateTags"]
+        Resource = "arn:aws:ec2:${data.aws_region.current.id}:${var.account_id}:instance/${aws_instance.receiver.id}"
+        Condition = {
+          "ForAllValues:StringEquals" = {
+            "aws:TagKeys" = ["SyncContactId"]
+          }
+        }
+      },
       # ec2:DescribeInstances does not support resource-level scoping
       # checkov:skip=CKV_AWS_355: ec2:DescribeInstances cannot be scoped to a specific resource ARN
       {
@@ -86,13 +100,37 @@ resource "aws_iam_role_policy" "receiver_arm_lambda" {
       },
       # ssm:DescribeInstanceInformation does not support resource-level
       # scoping -- used by _wait_for_ssm_online to confirm the SSM agent has
-      # registered before arming, since EC2 "running" alone isn't sufficient.
+      # registered before the health check, since EC2 "running" alone isn't sufficient.
       # checkov:skip=CKV_AWS_355: ssm:DescribeInstanceInformation cannot be scoped to a specific resource ARN
       {
         Sid      = "SSMDescribeInstanceInformation"
         Effect   = "Allow"
         Action   = ["ssm:DescribeInstanceInformation"]
         Resource = "*"
+      },
+      # ssm:GetCommandInvocation reads the health-script result. It is not
+      # scopable below the account (the command id is only known at run time).
+      # checkov:skip=CKV_AWS_355: ssm:GetCommandInvocation cannot be scoped to a specific resource ARN
+      {
+        Sid      = "SSMGetCommandInvocation"
+        Effect   = "Allow"
+        Action   = ["ssm:GetCommandInvocation"]
+        Resource = "*"
+      },
+      # Readiness metrics (ReceiverReadyFailure, DdxReadyFailure, ListenerReadyFailure).
+      # cloudwatch:PutMetricData does not support resource ARNs; the namespace
+      # condition is the scope.
+      # checkov:skip=CKV_AWS_355: cloudwatch:PutMetricData cannot be scoped to a resource ARN, limited by the cloudwatch:namespace condition
+      {
+        Sid      = "PutMetricDataReadiness"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:PutMetricData"]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "cloudwatch:namespace" = "SyncPipeline"
+          }
+        }
       },
       # KMS -- starting an instance whose root volume is encrypted with the CMK
       # needs the caller to create a grant for EC2 (else the instance falls back
@@ -162,7 +200,7 @@ resource "aws_cloudwatch_log_group" "receiver_arm" {
 
 resource "aws_lambda_function" "receiver_arm" {
   function_name = "${var.project_name}-sync-receiver-arm"
-  description   = "Starts the sync receiver EC2 and arms its live-UDP listener before AOS"
+  description   = "Tags the contact id, starts the sync receiver EC2 and verifies its readiness before AOS"
 
   filename         = data.archive_file.receiver_arm.output_path
   source_code_hash = data.archive_file.receiver_arm.output_base64sha256
@@ -172,17 +210,20 @@ resource "aws_lambda_function" "receiver_arm" {
   handler     = "handler.lambda_handler"
   memory_size = 256
 
-  # 420s to cover the handler's worst-case polling budget: up to 240s
+  # 540s covers the handler's worst-case budget (design 5.5): up to 240s
   # waiting for EC2 running state, plus up to 120s waiting for the SSM agent
-  # to register Online, plus margin for send_command -- see
-  # variables.tf's contact_pre_pass_duration_seconds for the matching
-  # pre-pass lead time this is sized against.
-  timeout = 420
+  # to register Online, plus the verify loop (var.receiver_verify_timeout_seconds,
+  # 120s by default) and call overhead. It must stay below the pre-pass lead
+  # time (contact_pre_pass_duration_seconds), checked by the precondition below.
+  timeout = 540
 
   environment {
     variables = {
-      RECEIVER_INSTANCE_ID = aws_instance.receiver.id
-      RECEIVER_UDP_PORT    = tostring(var.receiver_wan_port)
+      RECEIVER_INSTANCE_ID   = aws_instance.receiver.id
+      RECEIVER_WAN_PORT      = tostring(var.receiver_wan_port)
+      RECEIVER_LAN_PORT      = tostring(var.receiver_lan_port)
+      RECEIVER_DATAFLOW_IP   = aws_network_interface.receiver.private_ip
+      VERIFY_TIMEOUT_SECONDS = tostring(var.receiver_verify_timeout_seconds)
     }
   }
 
@@ -192,6 +233,13 @@ resource "aws_lambda_function" "receiver_arm" {
     Name    = "${var.project_name}-sync-receiver-arm"
     Service = "sync-pipeline"
   })
+
+  lifecycle {
+    precondition {
+      condition     = 540 < var.contact_pre_pass_duration_seconds
+      error_message = "The receiver_arm Lambda timeout (540 s) must stay below contact_pre_pass_duration_seconds, or a slow start could outlast the pre-pass window."
+    }
+  }
 }
 
 ###############################################################################

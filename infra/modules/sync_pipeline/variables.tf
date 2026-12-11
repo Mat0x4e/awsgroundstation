@@ -177,14 +177,14 @@ variable "contact_min_duration_seconds" {
 variable "contact_pre_pass_duration_seconds" {
   description = <<-EOT
     Lead time before AOS, in seconds. Longer than the existing async profile's
-    120s -- the receiver EC2 must be running AND its UDP listener armed before
-    Ground Station starts streaming, with no S3 buffer to fall back on if it
-    isn't ready in time.
+    120s -- the receiver EC2 must be running with the DDX and the listener
+    service up before Ground Station starts streaming, with no S3 buffer to
+    fall back on if it isn't ready in time.
 
-    600s covers the receiver_arm Lambda's worst-case budget: up to 240s
-    waiting for EC2 to reach running state, plus up to 120s waiting for the
-    SSM agent to register Online (see lambdas/receiver_arm/handler.py), plus
-    margin for the SSM send_command round trip and clock skew before AOS.
+    600s covers the receiver_arm Lambda's worst-case budget (540 s timeout):
+    up to 240s waiting for EC2 to reach running state, plus up to 120s waiting
+    for the SSM agent to register Online, plus the readiness verify loop
+    (receiver_verify_timeout_seconds), see lambdas/receiver_arm/handler.py.
   EOT
   type        = number
   default     = 600

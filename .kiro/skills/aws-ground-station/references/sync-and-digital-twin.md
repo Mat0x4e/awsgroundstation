@@ -271,3 +271,14 @@ So the twin validates the **control plane**; the **data plane** still needs one 
 - Receiver EC2 start/stop costs money: the Step Functions flow stops it after the pass; confirm
   it is stopped after each test.
 - Never re-guess the VITA-49 header; capture with `--raw-tee` and inspect against the onboarding spec.
+
+## Receiver implementation notes (sync-receiver-ddx)
+
+Short form; the symptom / incorrect / correct entries are in `.kiro/steering/aws-knowledge.md`.
+
+- Contact id: `receiver_arm` tags the instance `SyncContactId` (works on a stopped instance); the listener reads it over IMDSv2 (`/latest/api/token`, then `/latest/meta-data/tags/instance/SyncContactId`). Requires `metadata_options.instance_metadata_tags = "enabled"` (set in `infra/modules/sync_pipeline/ec2.tf`); Terraform ignores changes to that tag.
+- Pins: stream `wanConfigDevice = eth1`; default route on `eth0` only (user data logs the routes and warns otherwise). Both pins are checked by the health script before AOS.
+- Instance type allow-list (plan-time `validation`): `c6i.xlarge`, `c6i.2xlarge`, `c6i.4xlarge`, `c5.xlarge`, `m6i.xlarge`.
+- Right after `StartInstances`, `DescribeInstances` may still return the old `stopped` state and `StateReason`: the arm step must not fail on the first poll.
+- Twin note: the twin does not exercise DDX/DTLS (no data delivery), so none of the above is validated by it; only the dry run on the real receiver is.
+- [PLACEHOLDER task 15.4: what the dry run and the first DDX contact taught.]

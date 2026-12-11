@@ -640,3 +640,61 @@ Found by inspecting `groundstation-al2023-ddx2.6.2-ami-*` on 2026-11-26 (`docs/D
    ❌ two ENIs, EIP only on `eth0`, default routing left to DHCP order.
    ✅ pin egress to `eth0` (no default route on `eth1`) in user data; verify SSM Online after the
    first boot of a new receiver.
+
+---
+
+## EC2 -- Instance Tags Are Not Readable From IMDS Unless instance_metadata_tags Is Enabled
+
+**Symptom**: the receiver listener cannot learn its contact id. `curl .../latest/meta-data/tags/instance/SyncContactId` returns 404 even though `describe-tags` shows the tag. Or the tag read works on IMDSv1 but not with the IMDSv2 token.
+
+**Root cause**: "access to tags in instance metadata" is off by default. It is an instance option (`metadata_options.instance_metadata_tags = "enabled"`), and the tag key must be IMDS-safe (no spaces or `/`). Tags written later (after launch, even on a stopped instance) show up after the next start.
+
+❌ INCORRECT: read the contact id from a file pushed over SSM, or from an IMDS path with the option left at its default.
+
+✅ CORRECT: `instance_metadata_tags = "enabled"` in the `aws_instance` `metadata_options` (`infra/modules/sync_pipeline/ec2.tf`); `receiver_arm` writes the tag `SyncContactId` with `ec2:CreateTags` (works on a stopped instance, IAM limited to that one key); the listener does the IMDSv2 token PUT (`/latest/api/token`, `X-aws-ec2-metadata-token-ttl-seconds`), then GETs `/latest/meta-data/tags/instance/SyncContactId` with the token. Terraform must `ignore_changes` the tag (the Lambda owns it).
+
+**Rule**: a value set by a Lambda at runtime and read on the instance goes through a tag plus `instance_metadata_tags`, not through a file. Changing `metadata_options` is an in-place change, but check the plan: it must not replace the instance by accident.
+
+---
+
+## DDX Receiver -- Pin the Stream NIC AND the Default Route Explicitly; Allow Only 4+ vCPU Types
+
+Builds on "DDX AMI -- Three Boot Traps" above (implementation in `scripts/receiver_user_data.sh.tftpl` and `sync_receiver_provision.sh`).
+
+**Symptom**: DDX is `active` but the DTLS session never establishes, or the instance is up but SSM stays Offline after a rebuild. A 2-vCPU type is silently accepted by Terraform and DDX dies with `status=215/CPUAFFINITY`.
+
+**Root cause**: the pins are side effects of boot order unless the user data states them: the stream follows the first default route, and the default route follows DHCP order across two ENIs. The vCPU floor is only enforced by systemd on the instance.
+
+❌ INCORRECT: trust the AMI's saved stream and DHCP route order; leave `receiver_instance_type` a free string.
+
+✅ CORRECT: (1) stream `wanConfigDevice` = `eth1` written by user data and saved; (2) log the default routes and WARN if one is on the dataflow device (`eth0` only); (3) `receiver_instance_type` has a Terraform `validation` allow-list of five types, all >= 4 vCPUs: `c6i.xlarge`, `c6i.2xlarge`, `c6i.4xlarge`, `c5.xlarge`, `m6i.xlarge` (`infra/modules/sync_pipeline/variables.tf`); (4) `receiver_arm` verifies readiness (health script) before AOS.
+
+**Rule**: encode a vendor floor (vCPU count) as a plan-time validation, not as a runtime surprise. The same applies to a NIC or route assumption: state it and check it.
+
+[PLACEHOLDER task 15.4: what the first dry run and first DDX contact teach (timing, DTLS handshake evidence, health-script gaps). Fill in; do not guess.]
+
+---
+
+## Test Guards -- Three Ways an ASCII/Lint Guard Passes Without Checking Anything
+
+Found while building `tests/test_terraform_ascii.py` (G11). A guard that cannot fail is worse than none.
+
+1. **cwd-relative paths pass vacuously.** ❌ `Path("infra").glob("**/*.tf")` run from another directory finds zero files and the test is green. ✅ anchor on the test file (`Path(__file__).resolve().parents[1]`) and assert that at least one file was scanned.
+2. **`/*` inside a string is not a block comment.** ❌ a scanner that treats any `/*` as a comment opener (a glob or URL in a description) hides every later violation, and undercounted the known debt (18 instead of 28). ✅ a lexer that tracks string, interpolation, line-comment and block-comment state; `//` in a URL string is not a comment either.
+3. **A heredoc body is a value, not a comment.** ❌ skipping lines that start with spaces or look like prose inside `<<-EOT`. ✅ scan heredoc bodies as values; non-ASCII there fails `terraform apply` the same as in a quoted string.
+
+**Rule**: for every guard, add a self-test that must fail (fixtures built with `chr()` so the test file stays ASCII) and a non-empty-scope assertion.
+
+---
+
+## Python Test Environment -- Keep the Venv on the Production Lambda Runtime
+
+**Symptom**: tests fail on import of compiled modules (`ModuleNotFoundError` / `ImportError: DLL load failed`) in `test_env`, although the same code passes in CI or Lambda.
+
+**Root cause**: `test_env` was built on Python 3.14 while the installed wheels were `cp312` (and Lambda runs `python3.12`). A compiled extension built for cp312 does not load on a 3.14 interpreter; pure-Python packages hide the mismatch.
+
+❌ INCORRECT: bump the local interpreter ahead of the Lambda runtime, or reuse a venv after changing the system Python.
+
+✅ CORRECT: rebuild `test_env` on 3.12.x (the production runtime), check `./test_env/Scripts/python.exe --version` before running the suite, and treat any runtime upgrade (Lambdas, the VIIRS image, `test_env`) as one separate change (`docs/LESSONS_SYNC_FIRST_CONTACTS.md`). The receiver's on-instance scripts run on the DDX AMI system Python 3.9: keep them free of 3.10+ syntax.
+
+**Rule**: the test interpreter must match the deployed runtime; a green suite on a different minor version proves less than it appears to.

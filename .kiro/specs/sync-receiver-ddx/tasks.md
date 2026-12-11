@@ -233,7 +233,7 @@ fails.
     architecture changed from what is drawn (use the `render-awsdac-diagram` skill). Delegate: `docs`.
     Verify: links resolve (repo link check if present, else manual); no contradictions (see 16.1).
     - _Requirements: R14.1, R14.2, R14.3_
-  - [ ] 11.2 Learning backport (workflow "Continuous Learning Loop"): `.kiro/steering/aws-knowledge.md`
+  - [x] 11.2 Learning backport (workflow "Continuous Learning Loop"): `.kiro/steering/aws-knowledge.md`
     and `.kiro/skills/aws-ground-station/` get the DDX/DTLS facts, instance-tag contact id via IMDS,
     DDX stream and NIC pin gotchas, in the symptom / incorrect / correct format. Placeholders for
     anything only learned at the dry run are filled in task 15.4. Delegate: `docs`. Verify: entries

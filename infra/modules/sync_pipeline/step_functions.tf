@@ -490,7 +490,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
       FailExecution = {
         Type  = "Fail"
         Error = "SyncPipelineFailure"
-        Cause = "Pipeline failed — see SNS notification for details"
+        Cause = "Pipeline failed - see SNS notification for details"
       }
     }
   })

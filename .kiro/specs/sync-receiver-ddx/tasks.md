@@ -292,7 +292,7 @@ fails.
     orchestrator. Verify: outputs quoted, instance state `stopped`.
     - _Requirements: R11.4, R2.2, R2.3, R2.4, R2.5_
     - **Evidence (2026-12-11), i-01c2d0e58332a7217** (AMI ami-0da9217abb117f5a1, c6i.xlarge, primary eni-045ba4957f3ae16b5 172.31.31.104 + EIP 35.157.81.150, dataflow eni-0a71e5b8e950329f7 172.31.23.74 at device 1): provisioned marker written 20:10:15Z with the pinned AMI and script sha256s, no provisioning.failed; units rtlogic-ddx, sync-receiver-install-scripts, sync-receiver-listener enabled/active; networkd drop-in `/etc/systemd/network/70-eth1.network.d/zz-sync-receiver-no-default-route.conf`, no networkd warnings; main-table default route only via eth0; rule `from 172.31.23.74 lookup 10001` with default via eth1 in table 10001; DDX bound 172.31.23.74:55888, saved stream eth1:55888 -> lo:50000; listener bound 127.0.0.1:50000; health C1,C2,C3,C4,C6,C7 ok, C5 fails only because there is no SyncContactId tag outside a contact (expected, receiver_arm sets it at PREPASS). Stop/start cycle: running after 19 s with public IP 35.157.81.150, SSM Online 48 s after start, listener active at ~69 s uptime, same health result. Instance left STOPPED.
-  - [ ] 12.7 **Cleanup of superseded artefacts:** delete `scripts/sync_receiver_arm.sh` (design 4:
+  - [x] 12.7 **Cleanup of superseded artefacts:** delete `scripts/sync_receiver_arm.sh` (design 4:
     superseded, delete at cutover), its references (grep `sync_receiver_arm` in `scripts/`, `tests/`,
     `docs/`, `infra/`, `.kiro/`), and any `/opt/scripts/sync_receiver_arm.sh` expectation left in the
     drift check. One commit, in the same branch, after 12.6 proved the new path. Delegate:

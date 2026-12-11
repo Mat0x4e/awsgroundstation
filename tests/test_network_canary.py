@@ -169,3 +169,182 @@ def test_plain_datagram_rejected_by_listener_parser(rx):
     assert res["sent"] == 5, f"Expected 5 sent, got {res['sent']}, errors: {res['errors']}"
     assert len(got) == 5 and res["expected_listener_payload_bytes"] == 0
     assert all(extract_frame_payload(d) is None for d in got)
+
+
+# --- dtls_replay mode ----------------------------------------------------------
+import threading  # noqa: E402
+import time  # noqa: E402
+
+FAKE_HELLO = bytes([0x16, 0xFE, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x82]) + bytes(range(130))
+
+
+def _record(hs_type, version=b"\xfe\xff", ctype=0x16):
+    """13-byte DTLS record header + handshake type byte + padding."""
+    return bytes([ctype]) + version + bytes(10) + bytes([hs_type]) + bytes(20)
+
+
+@pytest.fixture
+def hello_file(tmp_path, monkeypatch):
+    p = tmp_path / "clienthello.bin"
+    p.write_bytes(FAKE_HELLO)
+    monkeypatch.setattr(h, "CLIENTHELLO_PATH", str(p))
+    return p
+
+
+class FakeServer:
+    """UDP server on 127.0.0.1 answering after `answer_on` received datagrams."""
+
+    def __init__(self, reply=None, answer_on=1, reply_from_other=False):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(3)
+        self.port = self.sock.getsockname()[1]
+        self.reply, self.answer_on, self.other = reply, answer_on, reply_from_other
+        self.received = []
+        self.t = threading.Thread(target=self._run, daemon=True)
+        self.t.start()
+
+    def _run(self):
+        other = None
+        if self.other:
+            other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            other.bind(("127.0.0.1", 0))
+        try:
+            while True:
+                data, addr = self.sock.recvfrom(4096)
+                self.received.append((time.monotonic(), data))
+                if self.reply is not None and len(self.received) >= self.answer_on:
+                    (other or self.sock).sendto(self.reply, addr)
+        except OSError:
+            pass
+        finally:
+            if other:
+                other.close()
+
+    def close(self):
+        self.sock.close()
+        self.t.join(timeout=2)
+
+
+def _replay(srv, **kw):
+    ev = {"mode": "dtls_replay", "target_ip": "127.0.0.1", "port": srv.port,
+          "timeout_s": 0.3, **kw}
+    return h.handler(ev)
+
+
+@pytest.mark.parametrize("hs_type,version", [
+    (3, b"\xfe\xff"), (3, b"\xfe\xfd"), (2, b"\xfe\xfd"), (2, b"\xfe\xff")])
+def test_dtls_replay_pass_on_hello_verify_or_server_hello(hello_file, hs_type, version):
+    srv = FakeServer(reply=_record(hs_type, version))
+    try:
+        res = _replay(srv)
+    finally:
+        srv.close()
+    assert res["result"] == "pass"
+    assert (res["content_type"], res["handshake_type"]) == (22, hs_type)
+    assert res["reply_bytes"] == len(_record(hs_type))
+    assert res["source"] == f"127.0.0.1:{srv.port}"
+    assert res["attempt"] == 1
+    assert res["latency_ms"] is not None and res["latency_ms"] >= 0
+    # the exact fixture bytes went on the wire, once
+    assert [d for _, d in srv.received] == [FAKE_HELLO]
+
+
+@pytest.mark.parametrize("reply,ctype,hs", [
+    (_record(1), 22, 1),                       # ClientHello type: not a server answer
+    (_record(3, version=b"\x03\x03"), 22, 3),      # TLS version, not DTLS
+    (_record(3, ctype=0x15), 21, None),        # alert record
+    (b"garbage-not-dtls-at-all", 0x67, None),
+])
+def test_dtls_replay_fail_on_other_replies(hello_file, reply, ctype, hs):
+    srv = FakeServer(reply=reply)
+    try:
+        res = _replay(srv)
+    finally:
+        srv.close()
+    assert res["result"] == "fail"
+    assert res["content_type"] == ctype
+    assert res["handshake_type"] == hs
+    assert res["reply_bytes"] == len(reply)
+
+
+def test_dtls_replay_no_reply_retransmits_with_timing(hello_file):
+    srv = FakeServer(reply=None)
+    t0 = time.monotonic()
+    try:
+        res = _replay(srv, attempts=3, timeout_s=0.2)
+        elapsed = time.monotonic() - t0
+        time.sleep(0.1)
+    finally:
+        srv.close()
+    assert res["result"] == "no_reply"
+    assert res["reply_bytes"] == 0 and res["source"] is None
+    assert len(srv.received) == 3
+    assert all(d == FAKE_HELLO for _, d in srv.received)
+    gaps = [b[0] - a[0] for a, b in zip(srv.received, srv.received[1:])]
+    assert all(g >= 0.15 for g in gaps)
+    assert elapsed >= 0.55
+
+
+def test_dtls_replay_answer_on_retransmit_reports_attempt(hello_file):
+    srv = FakeServer(reply=_record(3), answer_on=2)
+    try:
+        res = _replay(srv, attempts=3, timeout_s=0.2)
+    finally:
+        srv.close()
+    assert res["result"] == "pass"
+    assert res["attempt"] == 2
+    assert len(srv.received) == 2
+
+
+def test_dtls_replay_wrong_source(hello_file):
+    srv = FakeServer(reply=_record(3), reply_from_other=True)
+    try:
+        res = _replay(srv)
+    finally:
+        srv.close()
+    assert res["result"] == "wrong_source"
+    assert res["source"] != f"127.0.0.1:{srv.port}"
+    assert res["source"].startswith("127.0.0.1:")
+
+
+def test_dtls_replay_defaults_from_env(hello_file, monkeypatch):
+    srv = FakeServer(reply=_record(2))
+    monkeypatch.setenv("CANARY_TARGET_IP", "127.0.0.1")
+    monkeypatch.setenv("CANARY_PORT", str(srv.port))
+    try:
+        res = h.handler({"mode": "dtls_replay", "timeout_s": 0.3})
+    finally:
+        srv.close()
+    assert res["result"] == "pass" and res["port"] == srv.port
+
+
+@pytest.mark.parametrize("ev", [
+    {"attempts": 0}, {"attempts": 11}, {"attempts": "x"}, {"timeout_s": 0},
+    {"timeout_s": 11}, {"timeout_s": True}, {"port": 0}, {"target_ip": "nope"},
+])
+def test_dtls_replay_validation(hello_file, ev):
+    with patch.object(socket.socket, "sendto") as send:
+        with pytest.raises(h.ValidationError):
+            h.handler({"mode": "dtls_replay", "target_ip": "127.0.0.1",
+                       "port": 9999, **ev})
+        send.assert_not_called()
+
+
+def test_unknown_mode_rejected():
+    with pytest.raises(h.ValidationError, match="mode"):
+        h.handler({"mode": "bogus", "target_ip": "127.0.0.1"})
+
+
+def test_dtls_replay_rejects_wrong_size_fixture(tmp_path, monkeypatch):
+    p = tmp_path / "short.bin"
+    p.write_bytes(b"\x16\xfe\xff")
+    monkeypatch.setattr(h, "CLIENTHELLO_PATH", str(p))
+    with pytest.raises(RuntimeError, match="143"):
+        h.handler({"mode": "dtls_replay", "target_ip": "127.0.0.1", "port": 9})
+
+
+def test_plain_udp_mode_still_default(rx):
+    res = h.handler({"target_ip": "127.0.0.1", "port": rx.getsockname()[1], "count": 2,
+                     "pacing": 0})
+    assert res["sent"] == 2

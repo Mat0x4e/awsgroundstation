@@ -139,7 +139,7 @@ fails.
     143 bytes; `tests/test_network_canary.py` asserts size and SHA-256.
     - Recorded SHA-256: _(fill in at execution)_
     - _Requirements: R9.3_
-  - [ ] 7.2 `dtls_replay` mode in `lambdas/network_canary/handler.py` (design 5.8): event
+  - [x] 7.2 `dtls_replay` mode in `lambdas/network_canary/handler.py` (design 5.8): event
     `{mode, target_ip, port, attempts=3, timeout_s=1.0}`, defaults from env; ephemeral socket,
     retransmit up to `attempts`; classify first reply (content type 22, version `fe ff`/`fe fd`,
     handshake 3 or 2 -> `pass`; other -> `fail` with types; none -> `no_reply`; other source ->

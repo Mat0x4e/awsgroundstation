@@ -167,7 +167,7 @@ fails.
     inspection doc (do NOT look it up with a `most_recent` data source). Verify: `terraform validate`,
     `terraform fmt -check`.
     - _Requirements: R1.1, R1.3, R3.1_
-  - [ ] 9.2 `ec2.tf` + `files/receiver_user_data.sh.tftpl` (new): `ami = var.receiver_ami_id`, plan-time
+  - [x] 9.2 `ec2.tf` + `files/receiver_user_data.sh.tftpl` (new): `ami = var.receiver_ami_id`, plan-time
     `precondition`/`check` (owner `575398917104`, name prefix `groundstation-al2023-ddx2.6.2-ami-`);
     `user_data` with the provisioning script sha256 embedded, `user_data_replace_on_change = true`;
     `metadata_options.instance_metadata_tags = "enabled"` (IMDSv2 still required, hop limit 1);

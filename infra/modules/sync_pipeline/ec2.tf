@@ -2,29 +2,28 @@
 #
 # Unlike modules/sdr_pipeline's aggregation instance (launched stopped, started
 # post-hoc by a Trigger Lambda after data already sits in S3), this instance
-# must be RUNNING and its UDP listener ARMED before AOS: there is no S3 buffer
-# in the synchronous path, so a late start loses the pass outright. Start
-# automation is in lambda.tf (PREPASS trigger) and eventbridge.tf.
+# must be RUNNING and ready before AOS: there is no S3 buffer in the synchronous
+# path, so a late start loses the pass outright. The instance runs the AWS
+# Dataflow Endpoint Application (DDX) from a pinned AWS AMI; DDX terminates the
+# DTLS session and hands plain UDP to the listener service on the loopback.
+# Nothing is armed per contact: the receiver_arm Lambda (lambda.tf, PREPASS
+# trigger in eventbridge.tf) tags the contact id, starts the instance and
+# verifies readiness. Design: .kiro/specs/sync-receiver-ddx/design.md.
 
 ###############################################################################
-# AMI, networking -- same pattern as modules/sdr_pipeline/ec2.tf
+# AMI, networking
 ###############################################################################
 
-data "aws_ami" "amazon_linux_2023" {
-  most_recent = true
-  owners      = ["amazon"]
+# The AMI is pinned by id (var.receiver_ami_id), never looked up with most_recent.
+# This data source only reads the pinned image back so the instance precondition
+# can check owner and name at plan time. If AWS withdraws the image the plan
+# fails early, by design.
+data "aws_ami" "receiver" {
+  owners = ["575398917104"]
 
   filter {
-    name   = "name"
-    values = ["al2023-ami-*-x86_64"]
-  }
-  filter {
-    name   = "architecture"
-    values = ["x86_64"]
-  }
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
+    name   = "image-id"
+    values = [var.receiver_ami_id]
   }
 }
 
@@ -187,17 +186,30 @@ resource "aws_iam_instance_profile" "receiver_ec2" {
 }
 
 ###############################################################################
-# EC2 Instance -- launched stopped; started pre-AOS by lambda.tf's arm trigger
+# EC2 Instance -- stopped between passes; started at PREPASS by lambda.tf
 ###############################################################################
 
-# checkov:skip=CKV_AWS_8: No user data required -- the live-UDP receiver,
-# and the /opt/scripts/sync_receiver_*.sh helpers are installed manually on the
-# EBS volume (RT-STPS is NOT installed here: it runs in the shared Batch
-# aggregation job), same as
-# modules/sdr_pipeline's aggregation instance.
+# Provisioning is user data (files/receiver_user_data.sh.tftpl, a thin bootstrap
+# that fetches and runs sync_receiver_provision.sh from S3). The provisioning
+# script's sha256 is embedded in the rendered user data, so changing that script
+# changes the user data and replaces the instance (user_data_replace_on_change).
+# Runtime scripts are pulled from S3 at boot by an on-instance unit (s3.tf) and
+# are deliberately not hash-pinned here (design 5.2). RT-STPS is NOT installed
+# here: it runs in the shared Batch aggregation job.
 resource "aws_instance" "receiver" {
-  ami           = data.aws_ami.amazon_linux_2023.id
+  ami           = var.receiver_ami_id
   instance_type = var.receiver_instance_type
+
+  user_data = templatefile("${path.module}/../../../scripts/receiver_user_data.sh.tftpl", {
+    sync_bucket              = aws_s3_bucket.sync_output.id
+    receiver_dataflow_ip     = aws_network_interface.receiver.private_ip
+    receiver_wan_port        = var.receiver_wan_port
+    receiver_lan_port        = var.receiver_lan_port
+    receiver_dataflow_device = var.receiver_dataflow_device
+    ddx_max_wan_rate_bps     = var.ddx_max_wan_rate_bps
+    provision_sha256         = filesha256("${path.module}/../../../scripts/sync_receiver_provision.sh")
+  })
+  user_data_replace_on_change = true
 
   subnet_id              = data.aws_subnets.default.ids[0]
   vpc_security_group_ids = [aws_security_group.receiver.id]
@@ -220,6 +232,8 @@ resource "aws_instance" "receiver" {
     http_tokens                 = "required"
     http_put_response_hop_limit = 1
     http_endpoint               = "enabled"
+    # The listener reads its contact id from the instance tag SyncContactId over IMDS.
+    instance_metadata_tags = "enabled"
   }
 
   monitoring = true
@@ -230,9 +244,16 @@ resource "aws_instance" "receiver" {
   })
 
   lifecycle {
-    # Same rationale as modules/sdr_pipeline/ec2.tf: the live-UDP
-    # receiver and its scripts are installed by hand on the EBS volume, outside Terraform.
-    ignore_changes = [ami, root_block_device]
+    # ami is NOT ignored: the pinned id is the contract (a change replaces the
+    # instance on purpose). root_block_device: encryption/size drift on the
+    # existing volume must not force a replacement. SyncContactId is written at
+    # runtime by the receiver_arm Lambda (CreateTags), not by Terraform.
+    ignore_changes = [root_block_device, tags["SyncContactId"]]
+
+    precondition {
+      condition     = data.aws_ami.receiver.owner_id == "575398917104" && startswith(data.aws_ami.receiver.name, "groundstation-al2023-ddx2.6.2-ami-")
+      error_message = "receiver_ami_id must be the AWS Ground Station DDX 2.6.2 image: owner 575398917104, name starting with groundstation-al2023-ddx2.6.2-ami-."
+    }
   }
 }
 
@@ -250,8 +271,8 @@ resource "aws_instance" "receiver" {
 # .private_ip rather than aws_instance.receiver.private_ip, so the GS binding
 # cannot be silently broken.
 #
-# The listener binds 0.0.0.0:<port> so it receives on all interfaces including
-# the secondary ENI -- no listener configuration change is required.
+# Inside the instance this ENI is eth1 (var.receiver_dataflow_device): the DDX
+# binds the WAN stream (DTLS, var.receiver_wan_port) on its IP only.
 ###############################################################################
 
 resource "aws_network_interface" "receiver" {

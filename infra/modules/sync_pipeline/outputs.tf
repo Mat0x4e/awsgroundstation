@@ -43,6 +43,16 @@ output "receiver_public_ip" {
   value       = aws_eip.receiver.public_ip
 }
 
+output "receiver_dataflow_ip" {
+  description = "Stable private IP of the dataflow ENI (eth1 in the receiver): the Ground Station endpoint address and the DDX WAN bind address"
+  value       = aws_network_interface.receiver.private_ip
+}
+
+output "receiver_ami_id" {
+  description = "Pinned DDX AMI id of the sync receiver"
+  value       = var.receiver_ami_id
+}
+
 output "network_canary_function_name" {
   description = "Function name of the temporary network canary Lambda (null when disabled)"
   value       = var.enable_network_canary ? aws_lambda_function.network_canary[0].function_name : null

@@ -47,7 +47,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
   type     = "STANDARD"
 
   definition = jsonencode({
-    Comment = "NOAA-20 synchronous demod/decode pipeline — receiver handoff + shared Batch aggregation + visualization"
+    Comment = "NOAA-20 synchronous demod/decode pipeline - receiver handoff + shared Batch aggregation + visualization"
     # Budget (worst case, single aggregation attempt):
     #   WaitForDelivery                     30 s
     #   FinishReceiver (SSM executionTimeout) 1800 s
@@ -464,7 +464,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
             "error.$" = "$.error"
             "stage"   = "FinishReceiver"
           }
-          Subject = "Sync Pipeline — Receiver Handoff Failed"
+          Subject = "Sync Pipeline - Receiver Handoff Failed"
         }
         ResultPath = null
         Next       = "FailExecution"
@@ -481,7 +481,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
             "error.$" = "$.error"
             "stage"   = "SubmitBatchAggregation"
           }
-          Subject = "Sync Pipeline — Aggregation Failed"
+          Subject = "Sync Pipeline - Aggregation Failed"
         }
         ResultPath = null
         Next       = "FailExecution"

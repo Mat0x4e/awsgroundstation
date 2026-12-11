@@ -587,3 +587,17 @@ operatingSystemController, queueMonitor, synchronicModule, systemMonitor`.
 Residuals unchanged from the deviation table rows 1-3 (full DTLS handshake with the real Ground
 Station client, DDX framing inside DTLS, real payload layout and packet mix) plus row 7 (the
 rate test was a 0.225 s burst, not 12 minutes).
+
+**Notification evidence (operator inbox, times UTC).** 21:23 "Sync Pipeline - Aggregation
+Failed" and 21:25 pipeline-execution alarm (14.3); 21:28 and 21:34 "Contact FAILED, evidence
+captured" (14.4 `dryrun-0002`, 14.5 `dryrun-0005`); 21:39 ddx-ready and receiver-ready, 21:40
+receiver-arm Lambda errors, 21:41 listener-ready (14.6). 20:56/20:57 receiver-ready and
+receiver-arm Lambda errors: the interrupted earlier cold start (arm for `72c8c5f6-...` at
+20:53:51, "SSM agent ... did not report Online within timeout" because the instance was stopped
+mid-boot; alarm back to OK 21:02). SNS delivery confirmed end to end. Operational note: the
+mails land in the Gmail Promotions tab; a filter on `no-reply@sns.amazonaws.com` ("never send
+to Promotions") is a pre-booking checklist item.
+
+**Residual risks acknowledged by the project owner (R10.8, task 15.3), 2026-12-11**, before any
+booking: full DTLS handshake with the real Ground Station client, DDX framing inside DTLS, real
+payload layout and packet-type mix (U1, U2), real rate (the 5b test was a 0.225 s burst).

@@ -316,15 +316,26 @@ resource "aws_network_interface_attachment" "receiver" {
 # endpoint group binding are untouched.
 ###############################################################################
 
+# The EIP is the allocation only. The association is a separate resource: when
+# the instance is replaced, an association argument on aws_eip made the
+# provider re-associate with the stale (terminated) instance id from state
+# (InvalidInstanceID, cutover 2026-12-11). Do not set network_interface or
+# associate_with_private_ip here; the provider docs say not to mix them with
+# aws_eip_association.
 resource "aws_eip" "receiver" {
-  domain                    = "vpc"
-  network_interface         = aws_instance.receiver.primary_network_interface_id
-  associate_with_private_ip = aws_instance.receiver.private_ip
+  domain = "vpc"
 
   tags = merge(var.tags, {
     Name    = "${var.project_name}-sync-receiver-eip"
     Service = "sync-pipeline"
   })
+}
+
+resource "aws_eip_association" "receiver" {
+  allocation_id        = aws_eip.receiver.id
+  network_interface_id = aws_instance.receiver.primary_network_interface_id
+  private_ip_address   = aws_instance.receiver.private_ip
+  allow_reassociation  = true
 }
 
 ###############################################################################

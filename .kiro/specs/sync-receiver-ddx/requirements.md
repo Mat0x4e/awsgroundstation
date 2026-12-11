@@ -17,8 +17,8 @@ contacts exposed: the dry run could not see a missing protocol layer, evidence w
 `FAILED` contact, and the receiver was left running after the pass.
 
 Companion document: [`design.md`](design.md) (architecture, per-file changes, dry run, cutover).
-Research it builds on: `.agents/tasks/ddx-dataflow-endpoint-2026-11-26/findings.md` (untracked
-desk research) and the AMI inspection above.
+Research it builds on: [`docs/DDX_DESK_RESEARCH_2026-11-26.md`](../../../docs/DDX_DESK_RESEARCH_2026-11-26.md)
+(historical desk research) and the AMI inspection above.
 
 ### Decisions already taken (not open)
 

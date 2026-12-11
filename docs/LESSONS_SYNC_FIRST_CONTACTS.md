@@ -113,8 +113,8 @@ document whether `FAILED` contacts are billed.
   - The network canary sends plain UDP, so the dry run validated the path but structurally could
     not see a missing session layer. This was listed as an accepted risk ("real packet format"),
     which was too narrow: it should have read "real protocol on the wire".
-- **Fix**: designed, not implemented ([`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md)). Requires a receiver redesign around the dataflow endpoint application
-  (investigation in progress, report in `.agents/tasks/ddx-dataflow-endpoint-2026-11-26/`).
+- **Fix**: receiver rebuilt around the dataflow endpoint application, applied and verified at cutover on 2026-12-11 ([`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md), findings F1-F3 in its `tasks.md`); dry run DR-1 in progress. Original note: requires a receiver redesign around the dataflow endpoint application
+  (desk research: [`DDX_DESK_RESEARCH_2026-11-26.md`](DDX_DESK_RESEARCH_2026-11-26.md); verified facts: [`DDX_AMI_INSPECTION.md`](DDX_AMI_INSPECTION.md)).
 - **Lesson**: for a managed integration, identify every component the provider expects on the
   customer side (software, AMI, agent) before designing the custom part. "We will parse what
   arrives" is not a design when the provider negotiates a session first.

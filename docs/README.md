@@ -12,6 +12,7 @@ find the right file without opening them all.
 | [SYNC_PIPELINE.md](SYNC_PIPELINE.md) | The synchronous (demod/decode) path, and the **first sync contact checklist** |
 | [LESSONS_SYNC_FIRST_CONTACTS.md](LESSONS_SYNC_FIRST_CONTACTS.md) | Why sync contacts #8 and #9 failed, and what changed (read before the next sync contact) |
 | [DDX_AMI_INSPECTION.md](DDX_AMI_INSPECTION.md) | What the Ground Station dataflow endpoint app (DDX) AMI contains, and its boot traps |
+| [DDX_DESK_RESEARCH_2026-11-26.md](DDX_DESK_RESEARCH_2026-11-26.md) | Historical: the DDX desk research before the AMI inspection (AWS doc citations, `AquaSnppJpss.yml` analysis, contact #9 ClientHello decode); superseded points listed in its banner |
 | [Spec sync-receiver-ddx](../.kiro/specs/sync-receiver-ddx/design.md) | The receiver rebuild around DDX: requirements, design, dry run, cutover, Well-Architected deviation register |
 | [OPERATOR_RUNBOOK.md](OPERATOR_RUNBOOK.md) | Standing rules: verify a pass, alarms, scheduler, apply rule, drift |
 | [CONTACTS.md](CONTACTS.md) | Every pass booked so far: what it contained, what it cost, what went wrong |

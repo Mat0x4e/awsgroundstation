@@ -1,0 +1,184 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - AWSCloud
+
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Part 7 - converge early, mutualize the rest - two downlinks, one processing chain"
+      Align: center
+
+    AWSCloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: vertical
+      Align: center
+      Children:
+        - Reception
+        - Shared
+
+    Reception:
+      Type: AWS::Region
+      Title: "eu-central-1 - paths differ by nature until frames exist"
+      Direction: vertical
+      Children:
+        - AsyncRow
+        - SyncRow
+
+    AsyncRow:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - GsAsync
+        - RawBucket
+        - FanOut
+        - FramesAsync
+
+    SyncRow:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - GsSync
+        - Receiver
+        - FramesSync
+
+    GsAsync:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Async: DigIF"
+      Align: center
+
+    RawBucket:
+      Type: AWS::S3::Bucket
+      Title: "S3 .pcap ~22 x 2.18 GB"
+      Align: center
+
+    FanOut:
+      Type: AWS::Batch
+      Title: "Batch Spot fan-out"
+      Align: center
+
+    FramesAsync:
+      Type: AWS::S3::Bucket
+      Title: "S3 frames (PN removed)"
+      Align: center
+
+    GsSync:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Sync: demod/decode"
+      Align: center
+
+    Receiver:
+      Type: AWS::EC2::Instance
+      Title: "Receiver: capture + upload"
+      Align: center
+
+    FramesSync:
+      Type: AWS::S3::Bucket
+      Title: "S3 frames (PN applied)"
+      Align: center
+
+    Shared:
+      Type: AWS::Region
+      Title: "Shared"
+      Direction: vertical
+      Children:
+        - SharedRow
+
+    SharedRow:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Aggregation
+        - Render
+        - Products
+
+    Aggregation:
+      Type: AWS::Batch
+      Title: "One aggregation job"
+      Align: center
+
+    Render:
+      Type: AWS::Batch
+      Title: "One render job"
+      Align: center
+
+    Products:
+      Type: AWS::S3::Bucket
+      Title: "S3 products"
+      Align: center
+
+  Links:
+    - Source: GsAsync
+      SourcePosition: E
+      Target: RawBucket
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    - Source: RawBucket
+      SourcePosition: E
+      Target: FanOut
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    - Source: FanOut
+      SourcePosition: E
+      Target: FramesAsync
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    - Source: GsSync
+      SourcePosition: E
+      Target: Receiver
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "DTLS/UDP"
+
+    - Source: Receiver
+      SourcePosition: E
+      Target: FramesSync
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    - Source: FramesAsync
+      SourcePosition: S
+      Target: Aggregation
+      TargetPosition: N
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal
+
+    - Source: FramesSync
+      SourcePosition: S
+      Target: Aggregation
+      TargetPosition: N
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal
+
+    - Source: Aggregation
+      SourcePosition: E
+      Target: Render
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    - Source: Render
+      SourcePosition: E
+      Target: Products
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open

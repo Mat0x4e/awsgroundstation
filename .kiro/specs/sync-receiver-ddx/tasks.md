@@ -191,7 +191,7 @@ fails.
     `cloudwatch:PutMetricData` (`cloudwatch:namespace = SyncPipeline`). Package for canary includes
     `clienthello_contact9.bin` (check the zip `source_dir` picks it up). Verify: validate; plan.
     - _Requirements: R5.7, R9.3, R12.1_
-  - [ ] 9.5 `eventbridge.tf` + `step_functions.tf`: new rule `contact_failed` (`FAILED`,
+  - [x] 9.5 `eventbridge.tf` + `step_functions.tf`: new rule `contact_failed` (`FAILED`,
     `AWS_FAILED`, sync profile) -> state machine with `outcome = failed`; COMPLETED target input gains
     `outcome = completed`; PREPASS untouched. State machine passes `outcome` as 4th finish argument;
     after `StopReceiver` a `Choice` (`failed` -> SNS publish with evidence prefix -> `Succeed`; else

@@ -186,7 +186,8 @@ def _setup_aggregation_dir(base_dir: Path, chunks: list[dict]) -> None:
 # ---------------------------------------------------------------------------
 
 @given(chunks=chunk_results())
-@settings(max_examples=100)
+# deadline=None: each example builds a temp directory tree on disk; on Windows the 200 ms default is exceeded by I/O jitter (213 ms seen in the full suite) without any logic fault.
+@settings(max_examples=100, deadline=None)
 def test_manifest_completeness(chunks: list[dict]) -> None:
     """For any set of chunk results, the manifest lists all SDR + GEO files
     from successful chunks, all failed chunks with error reasons, and satisfies

@@ -342,6 +342,10 @@ resource "aws_iam_role_policy" "batch_execution" {
         Resource = "*"
       },
       # CloudWatch Logs - write container start-up logs; three actions, never logs:*
+      # This shared execution role is used by BOTH the fanout and the aggregation job
+      # definitions (awslogs driver), so both log groups must be listed. Aggregation was
+      # missing (DR-1 F6: AccessDenied on CreateLogStream, no stream ever created).
+      # The render job uses the dedicated batch_render_execution role.
       {
         Sid    = "CloudWatchLogsWrite"
         Effect = "Allow"
@@ -350,7 +354,10 @@ resource "aws_iam_role_policy" "batch_execution" {
           "logs:CreateLogStream",
           "logs:PutLogEvents",
         ]
-        Resource = "${aws_cloudwatch_log_group.fanout.arn}:*"
+        Resource = [
+          "${aws_cloudwatch_log_group.fanout.arn}:*",
+          "${aws_cloudwatch_log_group.aggregation.arn}:*",
+        ]
       },
     ]
   })

@@ -35,26 +35,132 @@ from pathlib import Path
 import pytest
 
 
-def _is_in_line_comment(line: str, col: int) -> bool:
-    """Check if a column position is inside a line comment (# or //)."""
-    # Strip leading whitespace
-    stripped = line.lstrip()
-    if stripped.startswith("#") or stripped.startswith("//"):
-        return True
-    # Find if # or // appears before this column
-    lstrip_count = len(line) - len(stripped)
-    actual_col = col - 1  # 0-indexed
-    if actual_col >= lstrip_count:
-        rest = line[actual_col:]
-        if "#" in rest or "//" in rest:
-            # Check which appears first
-            hash_pos = rest.find("#")
-            slash_pos = rest.find("//")
-            if hash_pos >= 0 and (slash_pos < 0 or hash_pos <= slash_pos):
-                return True
-            if slash_pos >= 0:
-                return True
-    return False
+_HEREDOC_OPEN = re.compile(r"<<-?([A-Za-z_][A-Za-z0-9_]*)[ \t]*(?=\n)")
+
+
+def _scan_text_for_non_ascii(text: str) -> list[tuple[int, int, str]]:
+    """
+    HCL-aware scan of `text`. Returns (line_no, col, char_name) for every non-ASCII
+    character that is NOT inside a comment.
+
+    State carried across lines:
+    - quoted string "..." (backslash escapes; "${ ... }" / "%{ ... }" interpolations are
+      code frames that may contain nested strings; "$${" / "%%{" are literal escapes)
+    - heredoc (<<EOF / <<-EOF ... EOF): body is a VALUE, so non-ASCII there is a violation
+    - line comments (# or //) outside strings: end the line's code
+    - block comments (/* ... */) outside strings: may span lines or close mid-line
+    """
+    violations: list[tuple[int, int, str]] = []
+    n = len(text)
+    # Frame stack: ["code", brace_depth_or_None] or ["string"]
+    stack: list[list] = [["code", None]]
+    i = 0
+    line = 1
+    col = 1
+    pending_heredoc = None
+
+    def flag(ch: str, ln: int, cl: int) -> None:
+        violations.append((ln, cl, unicodedata.name(ch, f"U+{ord(ch):04X}")))
+
+    while i < n:
+        ch = text[i]
+
+        if ch == "\n":
+            i += 1
+            line += 1
+            col = 1
+            if stack[-1][0] == "string":
+                stack.pop()  # quoted strings cannot span lines; recover
+            if pending_heredoc is not None:
+                ident = pending_heredoc
+                pending_heredoc = None
+                while i < n:
+                    j = text.find("\n", i)
+                    end = n if j < 0 else j
+                    body = text[i:end]
+                    if body.strip() == ident:
+                        break
+                    for k, c in enumerate(body, 1):
+                        if ord(c) > 127:
+                            flag(c, line, k)
+                    i = n if j < 0 else j + 1
+                    line += 1
+            continue
+
+        top = stack[-1]
+        if top[0] == "string":
+            if ch == "\\":
+                if i + 1 < n and text[i + 1] != "\n":
+                    nxt = text[i + 1]
+                    if ord(nxt) > 127:
+                        flag(nxt, line, col + 1)
+                    i += 2
+                    col += 2
+                else:
+                    i += 1
+                    col += 1
+            elif ch == '"':
+                stack.pop()
+                i += 1
+                col += 1
+            elif ch in "$%" and text[i + 1:i + 2] == ch and text[i + 2:i + 3] == "{":
+                i += 2  # literal "$${" or "%%{"; the "{" is then plain string content
+                col += 2
+            elif ch in "$%" and text[i + 1:i + 2] == "{":
+                stack.append(["code", 1])
+                i += 2
+                col += 2
+            else:
+                if ord(ch) > 127:
+                    flag(ch, line, col)
+                i += 1
+                col += 1
+            continue
+
+        # code frame
+        if text.startswith("/*", i):
+            close = text.find("*/", i + 2)
+            end = n if close < 0 else close + 2
+            segment = text[i:end]
+            nl = segment.count("\n")
+            if nl:
+                line += nl
+                col = len(segment) - segment.rfind("\n")
+            else:
+                col += len(segment)
+            i = end
+        elif ch == "#" or text.startswith("//", i):
+            j = text.find("\n", i)
+            end = n if j < 0 else j
+            col += end - i
+            i = end
+        elif ch == '"':
+            stack.append(["string"])
+            i += 1
+            col += 1
+        elif ch == "<" and text.startswith("<<", i):
+            m = _HEREDOC_OPEN.match(text, i)
+            if m:
+                pending_heredoc = m.group(1)
+                col += m.end() - i
+                i = m.end()
+            else:
+                i += 1
+                col += 1
+        else:
+            if top[1] is not None:
+                if ch == "{":
+                    top[1] += 1
+                elif ch == "}":
+                    top[1] -= 1
+                    if top[1] == 0:
+                        stack.pop()
+            if ord(ch) > 127:
+                flag(ch, line, col)
+            i += 1
+            col += 1
+
+    return violations
 
 
 def _find_non_ascii_violations(tf_file_path: Path) -> list[tuple[int, int, str]]:
@@ -62,55 +168,11 @@ def _find_non_ascii_violations(tf_file_path: Path) -> list[tuple[int, int, str]]
     Find non-ASCII characters in a Terraform file outside of comments.
     Returns: list of (line_no, col, char_name)
 
-    Skips:
-    - Non-ASCII inside line comments (# or //)
-    - Non-ASCII inside /* */ block comments
+    Non-ASCII is allowed only inside line comments (# or //, outside strings) and
+    /* */ block comments. In code, string values and heredoc bodies it is a violation.
     """
-    violations = []
-    in_block_comment = False
-
-    with open(tf_file_path, "r", encoding="utf-8", errors="replace") as f:
-        for line_no, line in enumerate(f, 1):
-            processed_line = ""
-            pos = 0
-
-            while pos < len(line):
-                # Check if we're entering a block comment
-                if not in_block_comment and pos + 1 < len(line) and line[pos:pos+2] == "/*":
-                    in_block_comment = True
-                    pos += 2
-                    continue
-
-                # Check if we're exiting a block comment
-                if in_block_comment and pos + 1 < len(line) and line[pos:pos+2] == "*/":
-                    in_block_comment = False
-                    pos += 2
-                    continue
-
-                # If in block comment, skip this character
-                if in_block_comment:
-                    pos += 1
-                    continue
-
-                # Not in block comment — add to processed line
-                processed_line += line[pos]
-                pos += 1
-
-            # Now check processed_line for violations (line comments handled separately)
-            for col, char in enumerate(processed_line, 1):
-                if ord(char) > 127:
-                    # Check if it's in a line comment
-                    if _is_in_line_comment(processed_line, col):
-                        # Non-ASCII in comment — not an error
-                        continue
-                    # Non-ASCII in code — record violation
-                    try:
-                        char_name = unicodedata.name(char)
-                    except ValueError:
-                        char_name = f"U+{ord(char):04X}"
-                    violations.append((line_no, col, char_name))
-
-    return violations
+    text = Path(tf_file_path).read_text(encoding="utf-8", errors="replace")
+    return _scan_text_for_non_ascii(text)
 
 
 def _aggregate_violations_by_file_and_char(violations_list):
@@ -174,21 +236,26 @@ def test_terraform_ascii_strict_scope():
 # Known debt: violations in modules outside sync_pipeline that must be fixed in a later change.
 # Key: (relative_path, char_name) -> count. Keying by char name and path (not line number)
 # so unrelated edits that shift lines do not break the test.
-# Format: computed from current state (2026-12-11); generated via:
+# Format: computed from current state (corrected lexer); generated via:
 #   violations = {(f, c): violations.get((f, c), 0) + 1 for f, v in all_violations.items() for _, _, c in v}
 #
-# Total: 18 violations in 9 files outside sync_pipeline. Fix tracked in spec G11.
+# Total: 28 violations in 13 files outside sync_pipeline (regenerated with the HCL-aware lexer).\n# Fix tracked in spec G11.
 # Note: paths use os.sep (backslash on Windows, forward slash on Unix).
 _KNOWN_DEBT_PATHS = [
+    ("compute_bakeoff", "iam.tf", "EM DASH", 5),
     ("compute_bakeoff", "outputs.tf", "EM DASH", 3),
-    ("compute_bakeoff", "variables.tf", "EM DASH", 1),
+    ("compute_bakeoff", "variables.tf", "EM DASH", 2),
+    ("compute_bakeoff", "variables.tf", "MULTIPLICATION SIGN", 1),
     ("mission_profile", "main.tf", "EM DASH", 1),
     ("mission_profile", "variables.tf", "EM DASH", 1),
     ("observability", "main.tf", "EM DASH", 1),
     ("observability", "main.tf", "MULTIPLICATION SIGN", 1),
     ("sdr_pipeline", "eventbridge.tf", "EM DASH", 1),
+    ("sdr_pipeline", "lut_cache.tf", "EM DASH", 1),
+    ("sdr_pipeline", "monitoring.tf", "EM DASH", 1),
     ("sdr_pipeline", "step_functions.tf", "EM DASH", 7),
     ("viirs_visualization", "codebuild.tf", "EM DASH", 1),
+    ("viirs_visualization", "main.tf", "EM DASH", 1),
     ("viirs_visualization", "monitoring.tf", "EM DASH", 1),
 ]
 KNOWN_DEBT = {
@@ -250,13 +317,13 @@ def test_terraform_ascii_no_new_debt():
         pytest.fail("\n".join(msg_lines))
 
 
-@pytest.mark.xfail(strict=True, reason="tracked debt: 18 non-ASCII argument values outside sync_pipeline, fix in a separate change after the sync-receiver-ddx cutover; see .kiro/specs/sync-receiver-ddx/tasks.md G11")
+@pytest.mark.xfail(strict=True, reason="tracked debt: 28 non-ASCII argument values outside sync_pipeline, fix in a separate change after the sync-receiver-ddx cutover; see .kiro/specs/sync-receiver-ddx/tasks.md G11")
 def test_terraform_ascii_debt_cleared():
     """
     xfail(strict=True) test: when KNOWN_DEBT is empty, this test will XPASS and force
     removal of the marker, confirming all debt is fixed.
 
-    Currently: 18 violations tracked.
+    Currently: 28 violations tracked.
     """
     all_violations = {}
 
@@ -417,3 +484,92 @@ def test_terraform_ascii_self_test_comparison_detects_new_violation():
     assert ("path/new.tf", "EN DASH") in new_violations
     assert len(new_violations) == 1
     assert len(removed_violations) == 0
+
+
+# ---------------------------------------------------------------------------
+# Lexer self-tests (G11 follow-up): fixtures are built with chr() so this file
+# stays ASCII-only. Each of these failed against the old '/*'-anywhere scanner.
+# ---------------------------------------------------------------------------
+_EM = chr(0x2014)
+
+
+def _scan_fixture(content: str) -> list[tuple[int, int, str]]:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        test_file = Path(tmpdir) / "test.tf"
+        test_file.write_text(content, encoding="utf-8")
+        return _find_non_ascii_violations(test_file)
+
+
+def test_terraform_ascii_self_test_block_open_inside_string_does_not_hide_later_violation():
+    """(a) '/*' inside a string literal must not start a block comment."""
+    content = (
+        'resource "x" "y" {\n'
+        '  policy = "arn:aws:s3:::bucket/*"\n'
+        '  description = "Task role ' + _EM + ' only"\n'
+        "}\n"
+    )
+    assert _scan_fixture(content) == [(3, 28, "EM DASH")]
+
+
+def test_terraform_ascii_self_test_block_open_inside_hash_comment_does_not_hide_later_violation():
+    """(b) '/*' inside a '#' line comment must not start a block comment."""
+    content = (
+        '# grants bucket/* access\n'
+        'resource "x" "y" {\n'
+        '  description = "Task role ' + _EM + ' only"\n'
+        "}\n"
+    )
+    assert _scan_fixture(content) == [(3, 28, "EM DASH")]
+
+
+def test_terraform_ascii_self_test_em_dash_in_heredoc_is_violation():
+    """(c) heredoc bodies are values: non-ASCII inside is a violation."""
+    content = (
+        'resource "x" "y" {\n'
+        '  policy = "arn:aws:s3:::bucket/*"\n'
+        "  user_data = <<-EOT\n"
+        "    echo hello " + _EM + " world\n"
+        "  EOT\n"
+        '  name = "ok"\n'
+        "}\n"
+    )
+    assert _scan_fixture(content) == [(4, 16, "EM DASH")]
+
+
+def test_terraform_ascii_self_test_multiline_block_comment_then_value_after_close():
+    """(d) em-dash in a real 3-line /* */ comment is allowed; one after the close is not."""
+    content = (
+        'resource "x" "y" {\n'
+        "  /* first line\n"
+        "     second " + _EM + " line\n"
+        "     third line */\n"
+        '  policy = "arn:aws:s3:::bucket/*"\n'
+        '  description = "Task ' + _EM + ' role"\n'
+        "}\n"
+    )
+    assert _scan_fixture(content) == [(6, 23, "EM DASH")]
+
+
+def test_terraform_ascii_self_test_double_slash_inside_string_is_not_a_comment():
+    """(e) '//' inside a string (URL) must not start a line comment."""
+    content = (
+        'resource "x" "y" {\n'
+        '  description = "a ' + _EM + ' see https://example.org ' + _EM + ' docs"\n'
+        "}\n"
+    )
+    assert _scan_fixture(content) == [(2, 20, "EM DASH"), (2, 46, "EM DASH")]
+
+
+def test_terraform_ascii_self_test_comment_after_string_on_same_line_is_allowed():
+    """A real '#' comment after a closed string hides non-ASCII in the comment only."""
+    content = 'name = "ok" # note ' + _EM + " here\n"
+    assert _scan_fixture(content) == []
+
+
+def test_terraform_ascii_self_test_interpolation_with_nested_string():
+    """A nested string inside ${...} containing '/*' and '#' must not confuse the lexer."""
+    content = (
+        'arn = "${var.bucket}/${join("/*#", var.parts)}/*"\n'
+        'description = "x ' + _EM + ' y"\n'
+    )
+    assert _scan_fixture(content) == [(2, 18, "EM DASH")]

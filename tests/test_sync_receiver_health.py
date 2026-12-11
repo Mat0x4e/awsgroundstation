@@ -61,13 +61,26 @@ case "$args" in
 esac
 """
 
-GOOD_REST = {
-    "streamConfigs": [{
-        "streamName": "Downlink", "maximumWanRate": 4000000000,
-        "lanConfigDevice": "lo", "lanConfigPort": LAN,
-        "wanConfigDevice": "eth1", "wanConfigPort": WAN, "isUplink": False,
-    }]
-}
+REAL_REST = Path(__file__).resolve().parent / "fixtures" / "ddx_rest_streamconfigs.json"
+
+
+def _rest(device="eth1", wan=WAN, lan=LAN, direction="WanToLan", lan_device="lo",
+          socket_type="udpClient", two_streams=False):
+    """The REAL DDX REST body (captured fixture) with the given fields mutated."""
+    body = json.loads(REAL_REST.read_text())
+    arr = body["streamConfigs"]["array"]
+    st = arr[0]["structure"]
+    st["streamDirection"]["value"] = direction
+    w = st["wanConfigs"]["array"][0]["structure"]
+    w["device"]["value"], w["port"]["value"] = device, wan
+    ln = st["lanConfigs"]["array"][0]["structure"]
+    ln["device"]["value"], ln["port"]["value"], ln["socketType"]["value"] = lan_device, lan, socket_type
+    if two_streams:
+        arr.append(json.loads(REAL_REST.read_text())["streamConfigs"]["array"][0])
+    return body
+
+
+GOOD_REST = _rest()
 
 GOOD_SS = (
     f"UNCONN 0 0 {DF_IP}:{WAN} 0.0.0.0:*\n"
@@ -189,20 +202,33 @@ def test_c1_ddx_inactive(sb):
     assert "failed" in out["checks"]["C1"]["detail"]
 
 
-@pytest.mark.parametrize("stream", [
-    {"wanConfigDevice": "eth0", "wanConfigPort": WAN, "lanConfigDevice": "lo", "lanConfigPort": LAN},
-    {"wanConfigDevice": "eth1", "wanConfigPort": 1234, "lanConfigDevice": "lo", "lanConfigPort": LAN},
-    {"wanConfigDevice": "eth1", "wanConfigPort": WAN, "lanConfigDevice": "eth0", "lanConfigPort": LAN},
-    {"wanConfigDevice": "eth1", "wanConfigPort": WAN, "lanConfigDevice": "lo", "lanConfigPort": 9},
-], ids=["wan-device", "wan-port", "lan-device", "lan-port"])
-def test_c2_stream_mismatch(sb, stream):
-    sb.fixture("rest.json", json.dumps({"streamConfigs": [stream]}))
+def test_c2_passes_on_the_real_rest_fixture(sb):
+    sb.fixture("rest.json", REAL_REST.read_text())
+    proc, out = sb.run()
+    assert proc.returncode == 0, out
+    assert out["checks"]["C2"]["ok"] is True
+
+
+@pytest.mark.parametrize("kw", [
+    {"device": "eth0"}, {"wan": 1234}, {"lan_device": "eth0"}, {"lan": 9},
+    {"direction": "LanToWan"}, {"socket_type": "udpServer"},
+], ids=["wan-device", "wan-port", "lan-device", "lan-port", "lan-to-wan", "socket-type"])
+def test_c2_stream_mismatch(sb, kw):
+    sb.fixture("rest.json", json.dumps(_rest(**kw)))
+    proc, out = sb.run()
+    _assert_only(out, proc, "C2")
+
+
+def test_c2_rejects_flat_shape(sb):
+    flat = {"streamConfigs": [{"wanConfigDevice": "eth1", "wanConfigPort": WAN,
+                               "lanConfigDevice": "lo", "lanConfigPort": LAN}]}
+    sb.fixture("rest.json", json.dumps(flat))
     proc, out = sb.run()
     _assert_only(out, proc, "C2")
 
 
 def test_c2_no_streams_and_rest_down(sb):
-    sb.fixture("rest.json", json.dumps({"streamConfigs": []}))
+    sb.fixture("rest.json", json.dumps({"streamConfigs": {"array": []}}))
     proc, out = sb.run()
     _assert_only(out, proc, "C2")
     sb.fixture("rest.json", json.dumps(GOOD_REST))
@@ -212,9 +238,8 @@ def test_c2_no_streams_and_rest_down(sb):
     assert "unreachable" in out["checks"]["C2"]["detail"]
 
 
-def test_c2_accepts_bare_list_and_string_ports(sb):
-    s = GOOD_REST["streamConfigs"][0]
-    sb.fixture("rest.json", json.dumps([dict(s, wanConfigPort=str(WAN), lanConfigPort=str(LAN))]))
+def test_c2_accepts_string_ports(sb):
+    sb.fixture("rest.json", json.dumps(_rest(wan=str(WAN), lan=str(LAN))))
     proc, out = sb.run()
     assert proc.returncode == 0, out
 

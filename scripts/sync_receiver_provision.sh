@@ -173,17 +173,33 @@ try:
     body = json.load(sys.stdin)
 except ValueError:
     sys.exit(1)
-streams = body.get("streamConfigs", body) if isinstance(body, dict) else body
-if not isinstance(streams, list) or len(streams) != 1:
+# Real DDX attribute model: {"streamConfigs": {"array": [{"structure": {
+# "streamDirection": {"value": ..}, "wanConfigs": {"array": [{"structure":
+# {"device": {"value": ..}, "port": {"value": ..}}}]}, "lanConfigs": ..}}]}}
+def val(node, key):
+    return node["structure"][key]["value"]
+def only(node, key):
+    arr = node["structure"][key]["array"]
+    if len(arr) != 1:
+        raise ValueError(key)
+    return arr[0]
+try:
+    streams = body["streamConfigs"]["array"]
+    if len(streams) != 1:
+        sys.exit(1)
+    s = streams[0]
+    wan = only(s, "wanConfigs")
+    lan = only(s, "lanConfigs")
+    ok = (
+        val(s, "streamDirection") == "WanToLan"
+        and val(wan, "device") == os.environ["EXP_DEV"]
+        and int(val(wan, "port")) == int(os.environ["EXP_WAN"])
+        and val(lan, "device") == "lo"
+        and int(val(lan, "port")) == int(os.environ["EXP_LAN"])
+        and val(lan, "socketType") == "udpClient"
+    )
+except (KeyError, TypeError, ValueError, IndexError):
     sys.exit(1)
-s = streams[0]
-ok = (
-    s.get("wanConfigDevice") == os.environ["EXP_DEV"]
-    and int(s.get("wanConfigPort", -1)) == int(os.environ["EXP_WAN"])
-    and s.get("lanConfigDevice") == "lo"
-    and int(s.get("lanConfigPort", -1)) == int(os.environ["EXP_LAN"])
-    and not s.get("isUplink", False)
-)
 sys.exit(0 if ok else 1)
 '
 }

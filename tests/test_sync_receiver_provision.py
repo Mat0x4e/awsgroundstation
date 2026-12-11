@@ -75,11 +75,22 @@ exit 99
 """
 
 
-def _rest(device="eth1", wan=WAN, lan=LAN, extra_streams=()):
-    s = {"streamName": "Downlink", "maximumWanRate": 4000000000,
-         "lanConfigDevice": "lo", "lanConfigPort": lan,
-         "wanConfigDevice": device, "wanConfigPort": wan, "isUplink": False}
-    return {"streamConfigs": [s, *extra_streams]}
+REAL_REST = Path(__file__).resolve().parent / "fixtures" / "ddx_rest_streamconfigs.json"
+
+
+def _rest(device="eth1", wan=WAN, lan=LAN, extra_streams=(), direction="WanToLan",
+          lan_device="lo", socket_type="udpClient"):
+    """The REAL DDX REST body (captured fixture) with the given fields mutated."""
+    body = json.loads(REAL_REST.read_text())
+    arr = body["streamConfigs"]["array"]
+    st = arr[0]["structure"]
+    st["streamDirection"]["value"] = direction
+    w = st["wanConfigs"]["array"][0]["structure"]
+    w["device"]["value"], w["port"]["value"] = device, wan
+    ln = st["lanConfigs"]["array"][0]["structure"]
+    ln["device"]["value"], ln["port"]["value"], ln["socketType"]["value"] = lan_device, lan, socket_type
+    arr.extend(extra_streams)
+    return body
 
 
 def _u(path: Path) -> str:
@@ -287,9 +298,32 @@ def test_readback_mismatch_fails_the_readback_step(sb):
 
 
 def test_readback_rejects_an_extra_stream(sb):
-    extra = {"streamName": "Other", "lanConfigDevice": "lo", "lanConfigPort": 1,
-             "wanConfigDevice": "eth0", "wanConfigPort": 2, "isUplink": False}
+    extra = json.loads(REAL_REST.read_text())["streamConfigs"]["array"][0]
     sb.fixture("rest_applied.json", json.dumps(_rest(extra_streams=[extra])))
+    p = sb.run()
+    assert p.returncode == 1 and sb.failed()["step"] == "readback"
+
+
+def test_real_rest_fixture_matches_defaults():
+    # Guard: the captured fixture is what the script defaults expect.
+    assert json.loads(REAL_REST.read_text()) == _rest()
+
+
+@pytest.mark.parametrize("kw", [
+    {"device": "eth0"}, {"wan": 1234}, {"lan": 9}, {"direction": "LanToWan"},
+    {"lan_device": "eth0"}, {"socket_type": "udpServer"},
+], ids=["wan-device", "wan-port", "lan-port", "lan-to-wan", "lan-device", "socket-type"])
+def test_readback_rejects_each_mismatch_of_the_real_shape(sb, kw):
+    sb.fixture("rest_applied.json", json.dumps(_rest(**kw)))
+    p = sb.run()
+    assert p.returncode == 1 and sb.failed()["step"] == "readback"
+
+
+def test_readback_rejects_flat_shape(sb):
+    flat = {"streamConfigs": [{"streamName": "Downlink", "lanConfigDevice": "lo",
+            "lanConfigPort": LAN, "wanConfigDevice": "eth1", "wanConfigPort": WAN,
+            "isUplink": False}]}
+    sb.fixture("rest_applied.json", json.dumps(flat))
     p = sb.run()
     assert p.returncode == 1 and sb.failed()["step"] == "readback"
 

@@ -346,10 +346,12 @@ fails.
     stop the listener unit -> `ListenerReadyFailure`; restore; instance left `stopped`. Verify: alarm
     state history.
     - _Requirements: R8.1, R5.5_
-  - [ ] 14.7 **Discovery (step 8, U6):** record DDX REST paths exposing stream statistics; add them
+  - [x] 14.7 **Discovery (step 8, U6):** record DDX REST paths exposing stream statistics; add them
     to the finish evidence list (a follow-up commit on `sync_receiver_finish.sh` by `python`, with its
     test) and to `design.md`'s U6 via a review note, not by editing the locked spec. Verify: finish
     test green with the new paths.
+    - Done: script change committed on `dryrun/dr-1` (1f04132); see the DR-1 run log in
+      `docs/SYNC_DRY_RUN.md` (section "2026-12-11 -- DR-1", findings F4-F8).
     - _Requirements: R6.4_
   - [ ] 14.8 **Termination of the dry run:** stop the instance, confirm no Batch job or state machine
     execution is left running, delete temporary test S3 prefixes only if the user agrees (they are

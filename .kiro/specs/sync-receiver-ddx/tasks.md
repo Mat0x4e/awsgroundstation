@@ -247,12 +247,13 @@ fails.
 ## Stage D - Cutover (one apply, outside any booked contact)
 
 - [ ] 12. **Cutover**
-  - [ ] 12.1 **Preconditions check (orchestrator, read-only):** `list-contacts` shows no sync contact
+  - [x] 12.1 **Preconditions check (orchestrator, read-only):** `list-contacts` shows no sync contact
     `SCHEDULED`/`SCHEDULING` or inside a pre-pass window; contact #9 `raw_capture.bin` still exists in
     S3 (only copy of the ClientHello; the fixture of 7.1 is already committed); PR merged and Checkpoint
     A green. Use `scripts/gs_list_sync_contacts.ps1`. Verify: output quoted. If any sync contact is
     booked, STOP and propose a different window.
     - _Requirements: R11.1_
+    - **Evidence (2026-12-11):** checked 18:33 UTC and re-checked 20:05 UTC: no contact SCHEDULED/SCHEDULING/PREPASS/PASS/POSTPASS in the next 7 days; contact #9 `raw_capture.bin` present (120293 bytes); pinned AMI ami-0da9217abb117f5a1 available, no deprecation; PR #13 merged (main e5cdd3d).
   - [x] 12.2 **FAILED event shape (U9, R7.4):** inspect the `contact_prepass`/completed rule
     invocation history around 2026-11-26 11:42 UTC (read-only), save the recorded event as a test
     fixture (`tests/fixtures/contact8_failed_event.json`) and run
@@ -262,23 +263,27 @@ fails.
     or the absence is documented.
     - _Requirements: R7.4_
     - **G4 closed:** FAILED event observed live on contact #8 (2026-11-22 11:23:59 UTC); `aws events test-event-pattern` against the deployed rule is run by the orchestrator after the apply (12.5/12.6)
-  - [ ] 12.3 **CHECKPOINT - plan summary and USER AGREEMENT (blocking).** `terraform` subagent
+    - **Evidence (2026-12-11 ~20:15 UTC), deployed rules:** `aws events test-event-pattern` with ``tests/fixtures/contact8_failed_event.json``: contact-failed-sync matches the FAILED event and not COMPLETED; contact-completed-sync matches COMPLETED only; contact-prepass-sync and contact-completed-sdr match neither. Failed rule target = sync state machine, role groundstation-noaa20-sync-eventbridge, input has outcome "failed".
+  - [x] 12.3 **CHECKPOINT - plan summary and USER AGREEMENT (blocking).** `terraform` subagent
     produces `plan` and the orchestrator shows the user the summary (resources, change type, every
     destroy/replace, the instance replacement and its consequences: new instance id changes Lambda env,
     SSM/state machine targets, alarm dimensions). No agreement, no apply; "go ahead with the work" is
     NOT agreement. If the plan contains unrelated changes, use `-target`. Record the agreement
     (user's words) in the PR or CONTACTS entry.
     - _Requirements: R11.2, R11.3, D7_
-  - [ ] 12.4 **APPLY (orchestrator only, one command).** Save `$env:TEMP\sync-receiver-ddx.approved.tfplan`
+    - **Evidence (2026-12-11):** plan summaries shown and explicitly agreed by the user before each apply (cutover plan from main: 12 add, 16 change, 2 destroy; cutover-fix plan: 1 import, 3 add, 16 change, 3 destroy; F3 plan: 3 add, 13 change, 3 destroy).
+  - [x] 12.4 **APPLY (orchestrator only, one command).** Save `$env:TEMP\sync-receiver-ddx.approved.tfplan`
     and run `terraform apply` on exactly that file as a single unchained command; delete the plan
     file right after (success or failure). Never reuse the file. If the plan file throws "Provider
     produced inconsistent final plan" (latest_version-pinned launch template), ask the user to run
     a fresh apply themselves (the hook blocks it). Verify: command output quoted.
     - _Requirements: R11.3_
-  - [ ] 12.5 **Post-apply `terraform plan` = No changes (checkpoint).** Re-plan (subagent, plan-only);
+    - **Evidence (2026-12-11):** applied from saved plan files, each deleted right after: (1) cutover plan 18:38 UTC, all but aws_eip.receiver (stale instance id, F2), then a targeted EIP plan; (2) cutover-fix plan (instance replaced, EIP update ran with the old instance id, one-time migration; import block removed in 10696c3, association-only plan 1 add); (3) F3 plan (3 add, 13 change, 3 destroy) applied cleanly ~20:08 UTC: instance i-01c2d0e58332a7217, EIP association eipassoc-07a64d7079e38e733 moved without error.
+  - [x] 12.5 **Post-apply `terraform plan` = No changes (checkpoint).** Re-plan (subagent, plan-only);
     expect "No changes". Anything else is a finding. Verify: plan output quoted.
     - _Requirements: R11.3_
-  - [ ] 12.6 **Verify the new instance by evidence (read-only SSM, no contact):** `provisioned` marker
+    - **Evidence (2026-12-11):** `terraform plan` = No changes after each apply, last at ~20:10 UTC.
+  - [x] 12.6 **Verify the new instance by evidence (read-only SSM, no contact):** `provisioned` marker
     with the pinned AMI id, `/var/log/user-data.log`, no `provisioning.failed`, health JSON all
     C1..C7 over SSM, `ip route show default` lists only eth0 and the source-route lookup leaves via
     `eth1`, `ddx-stream-nic-firstboot` left `wanConfigDevice = eth1`, one stop/start cycle with the
@@ -286,6 +291,7 @@ fails.
     failed, re-run `sync_receiver_provision.sh` by SSM rather than replacing again. Delegate:
     orchestrator. Verify: outputs quoted, instance state `stopped`.
     - _Requirements: R11.4, R2.2, R2.3, R2.4, R2.5_
+    - **Evidence (2026-12-11), i-01c2d0e58332a7217** (AMI ami-0da9217abb117f5a1, c6i.xlarge, primary eni-045ba4957f3ae16b5 172.31.31.104 + EIP 35.157.81.150, dataflow eni-0a71e5b8e950329f7 172.31.23.74 at device 1): provisioned marker written 20:10:15Z with the pinned AMI and script sha256s, no provisioning.failed; units rtlogic-ddx, sync-receiver-install-scripts, sync-receiver-listener enabled/active; networkd drop-in `/etc/systemd/network/70-eth1.network.d/zz-sync-receiver-no-default-route.conf`, no networkd warnings; main-table default route only via eth0; rule `from 172.31.23.74 lookup 10001` with default via eth1 in table 10001; DDX bound 172.31.23.74:55888, saved stream eth1:55888 -> lo:50000; listener bound 127.0.0.1:50000; health C1,C2,C3,C4,C6,C7 ok, C5 fails only because there is no SyncContactId tag outside a contact (expected, receiver_arm sets it at PREPASS). Stop/start cycle: running after 19 s with public IP 35.157.81.150, SSM Online 48 s after start, listener active at ~69 s uptime, same health result. Instance left STOPPED.
   - [ ] 12.7 **Cleanup of superseded artefacts:** delete `scripts/sync_receiver_arm.sh` (design 4:
     superseded, delete at cutover), its references (grep `sync_receiver_arm` in `scripts/`, `tests/`,
     `docs/`, `infra/`, `.kiro/`), and any `/opt/scripts/sync_receiver_arm.sh` expectation left in the
@@ -446,7 +452,7 @@ user agreement and apply (one at a time).
 
 ## Cutover findings
 
-Found during task 12 (cutover, 2026-12-11). Tasks 12.4-12.6 stay open.
+Found during task 12 (cutover, 2026-12-11). Tasks 12.1-12.6 closed the same day (12.7, 12.8 open).
 
 - **F1 - Readback shape**: `rest_matches` expected a flat list of streams, but the real DDX REST
   returns the attribute model (`streamConfigs` with `wanConfigs` / `lanConfigs`). Provisioning

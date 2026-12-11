@@ -40,7 +40,7 @@ Data flow during a sync contact (source: [`diagrams/sync-contact-dataflow.yaml`]
 
 ![Sync contact data flow](diagrams/out/sync-contact-dataflow.png)
 
-Step-by-step sequence of the rebuilt receiver (target state, **implemented but not yet applied**; design: [spec section 2.2](../.kiro/specs/sync-receiver-ddx/design.md)). DDX terminates DTLS on `eth1:55888` and sends plain UDP to the listener service on `127.0.0.1:50000`; the listener starts at boot, so nothing is armed per contact. `receiver_arm` tags the contact id, starts the instance and verifies readiness (read-only health script, checks C1 to C7). A `FAILED` or `AWS_FAILED` contact runs the same state machine with `outcome=failed`: finish uploads evidence, the instance stops, SNS notifies, and aggregation is skipped.
+Step-by-step sequence of the rebuilt receiver (target state, **applied 2026-12-11 (receiver i-01c2d0e58332a7217), dry run pending** (earlier state: implemented, not applied); design: [spec section 2.2](../.kiro/specs/sync-receiver-ddx/design.md)). DDX terminates DTLS on `eth1:55888` and sends plain UDP to the listener service on `127.0.0.1:50000`; the listener starts at boot, so nothing is armed per contact. `receiver_arm` tags the contact id, starts the instance and verifies readiness (read-only health script, checks C1 to C7). A `FAILED` or `AWS_FAILED` contact runs the same state machine with `outcome=failed`: finish uploads evidence, the instance stops, SNS notifies, and aggregation is skipped.
 
 ```mermaid
 sequenceDiagram
@@ -171,7 +171,7 @@ account for.
 
 ## Packet-format validation gate (REL-5)
 
-> **Updated 2026-12-11 (DDX receiver, implemented, not yet applied).** The gate is still open, but
+> **Updated 2026-12-11 (DDX receiver, applied 2026-12-11 (receiver i-01c2d0e58332a7217), dry run pending).** The gate is still open, but
 > two things below changed: the listener now derives the VITA-49 header length from the header's
 > flag bits instead of a fixed 7-word/28-byte header (spec `sync-receiver-ddx` task 1.1, with
 > per-reason drop counters), and it reads the stream DDX decrypts on `127.0.0.1:50000` instead of

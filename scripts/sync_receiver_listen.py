@@ -93,11 +93,12 @@ logger = logging.getLogger("sync_receiver_listen")
 RECV_BUFFER_SIZE = 65536  # generous -- UDP payloads here are well under the 1500 MTU set on the dataflow endpoint
 STATS_LOG_INTERVAL_SECONDS = 30
 
-# Readiness marker files written by this listener; polled by the health check.
+# Readiness marker files written by this listener.
 #
 # READY_MARKER     -- created immediately after successful socket.bind().
-#                     sync_receiver_health.sh polls this for readiness (spec 5.6).
-#                     (Superseded: pre-DDX used sync_receiver_arm.sh to poll this.)
+#                     NOT read by the current DDX receiver; readiness is checked by
+#                     sync_receiver_health.sh C4 from the status.json heartbeat (spec 5.6).
+#                     (Pre-DDX: was read by sync_receiver_arm.sh, now deleted task 12.7.)
 #
 # RECEIVING_MARKER -- created on first packet arrival.
 #                     NOT required at startup (AOS may not have happened yet
@@ -755,8 +756,9 @@ def main():
     sock.settimeout(1.0)  # so the loop can notice _shutdown even with no traffic
 
     # Write the ready marker immediately after bind.
-    # sync_receiver_health.sh polls READY_MARKER for readiness.
-    # (Superseded: pre-DDX used sync_receiver_arm.sh for this polling.)
+    # READY_MARKER is not read by the current receiver; readiness is checked by
+    # sync_receiver_health.sh C4 from the status.json heartbeat (not the marker).
+    # (Pre-DDX: was read by sync_receiver_arm.sh for polling, now deleted task 12.7.)
     try:
         Path(READY_MARKER).touch()
     except OSError as e:

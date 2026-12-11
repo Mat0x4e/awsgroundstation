@@ -501,6 +501,24 @@ def _read_status(status_dir):
         return json.loads(path.read_text())
     except ValueError:
         return None
+    except PermissionError:
+        # Windows only: the service replaces status.json every status_interval
+        # (os.replace); opening the file during that instant raises
+        # PermissionError (WinError 5, no FILE_SHARE_DELETE handshake). The file
+        # is not stale or held by another test; treat as "not readable now" and
+        # let _wait_for poll again. The service symmetrically retries its own
+        # failed replace on the next tick (status_write_error warning).
+        return None
+
+
+def test_read_status_tolerates_windows_replace_race(tmp_path):
+    """Regression for the flaky PermissionError: status.json is replaced every
+    status_interval and a read racing the os.replace raises PermissionError on
+    Windows. The helper must report 'not readable now', not raise."""
+    (tmp_path / "status.json").write_text('{"ok": 1}')
+    assert _read_status(tmp_path) == {"ok": 1}
+    with patch.object(Path, "read_text", side_effect=PermissionError(13, "denied")):
+        assert _read_status(tmp_path) is None
 
 
 class _Service:

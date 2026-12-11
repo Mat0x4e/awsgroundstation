@@ -522,3 +522,68 @@ downstream of the listener, but structurally cannot detect a missing session lay
 failed on exactly that (see [`LESSONS_SYNC_FIRST_CONTACTS.md`](LESSONS_SYNC_FIRST_CONTACTS.md),
 fault 5). Until the receiver runs the dataflow endpoint application and the dry run includes a
 DTLS-speaking sender, a passing dry run is NOT sufficient to book a sync contact.
+
+### 2026-12-11 -- DR-1, DDX receiver (spec sync-receiver-ddx task 14): mechanics PASS, 3 fixes before booking
+
+Live-faithful run of the rebuilt receiver (`i-01c2d0e58332a7217`, `ami-0da9217abb117f5a1`,
+`c6i.xlarge`, DDX 2.6.2). Deviation table and preflight: [`CONTACTS.md`](CONTACTS.md) "Dry run
+DR-1". Real principals throughout: the `receiver_arm` Lambda, the canary Lambda, the
+`groundstation-noaa20-sync-pipeline` state machine and the Batch aggregation job. Operator
+credentials were used only to invoke them, to inject over SSM, to retag (14.5, standing in for
+a next-contact `receiver_arm`) and to read evidence. Every start was from `stopped`.
+
+| Step | What ran | Evidence | Result |
+|------|----------|----------|--------|
+| 14.1 cold starts | `receiver_arm` PREPASS event, 3 cycles (`dryrun-0001` x2, one UUID-shaped `78017f77-...`) | `time_to_ready_seconds` 88.6 / 88.6 / 88.5; later cycles 88.8, 88.6, 32.1 (outlier), 88.5. Lambda log: running at +5 s, SSM `Online` at +45 s, verify passes on attempt 4 (C4/C5 lag on attempts 1-3). Health JSON after arm: C1-C7 ok | PASS. p95 + 120 s = 209 s < 600 s pre-pass; rule 5.5 not triggered |
+| 14.2 ClientHello replay | canary `dtls_replay` (contact #9's 143-byte ClientHello); control to closed port 55999 | `pass`, 48-byte reply, content type 22, handshake type 3 (HelloVerifyRequest), source `172.31.23.74:55888`, 5.2 ms, attempt 1. Control: `no_reply` after 3 attempts | PASS |
+| 14.3 injection + COMPLETED | `sync_receiver_inject.py --variants all --count 10`, then 5b `--count 2000 --rate-bps 50000000` (0.225 s burst); state machine `dr1-completed-78017f77` | `segment.json`: packets 10050, frames 6030, context 2010, truncated drops 2010, bytes 1415040 = `raw_capture.bin`, bytes_written 771840 = `combined.cadu` (all equal to the injector's expectation). `UdpRcvbufErrors` 0 before and after, rcvbuf granted 32 MiB. S3 order evidence 21:06:55, raw 21:06:56, cadu 21:06:56. Instance stopped. Batch job `e1a856ec-...` exit 1; `logs/aggregation.log`: "RT-STPS produced 0 RDR ... Step 9a: sync contact produced no VIIRS RDR -- failing the job"; execution FAILED at `AggregationFailure` | PASS (expected strict zero-RDR), with findings F4, F6 |
+| 14.4 FAILED path | arm `dryrun-0002`, inject 5, state machine `dr1-failed-dryrun-0002` with `outcome = failed` | evidence, raw (780 B), cadu (640 B) in S3; `NotifyEvidence` SNS MessageId `980690ab-...`; `FailedContactHandled`; no aggregation job; instance stopped | PASS (mail receipt to be confirmed by the operator) |
+| 14.5 tag behaviours | arm `dryrun-0003`; inject 3; retag `dryrun-0004`, inject 4; retag uploaded `dryrun-0002`, inject 2; delete tag, inject 6; finish `dryrun-0005` (FAILED path) | listener journal `segment_switch` 0003 -> 0004 and 0004 -> unassigned; `dryrun-0003` closed with 3, `dryrun-0004` with 4; `dryrun-0002` untouched (5, `.uploaded`); `unassigned-20261211T213219Z` with `contact_source = uploaded`; finish WARN "No segment for the contact -- adopting unassigned-20261211T213219Z", 8 packets (raw 1248 B, cadu 1024 B), `finish_context.json` `adopted_from` set | PASS, with finding F7 |
+| 14.6 alarm paths | arm `dryrun-0006`; `systemctl stop rtlogic-ddx`, re-invoke `receiver_arm`; restore; `systemctl stop sync-receiver-listener`, re-invoke; restore | Lambda `ReceiverNotReady` after 120 s on `['C1','C2','C3']`, then on `['C4']`; alarms `sync-ddx-ready-failure` OK -> ALARM 21:39:08, `sync-receiver-ready-failure` 21:39:21, `sync-listener-ready-failure` 21:41:36. DDX restart by SSM restored C1-C3 (saved stream reloaded). Health after restore: ok, no failed check | PASS |
+| 14.7 DDX REST discovery (U6) | arm `dryrun-0007`, canary replay, walk `/rest/` | see below | Discovered; to be added to finish evidence |
+| 14.8 termination | | no RUNNING execution, no Batch job in any active state, instance `stopped` (tag `dryrun-0007` left; next arm retags before start). S3 prefixes `contacts/2026/12/11/{78017f77-...,dryrun-0002,dryrun-0005}/` kept as evidence | PASS |
+
+**DDX REST paths with statistics (14.7, U6).** Base `http://localhost:80/rest/`. Resources:
+`analytics, configService, dataDefender, dataDefenderGems, gems, licenseManager, mcpAdmin,
+operatingSystemController, queueMonitor, synchronicModule, systemMonitor`.
+- `dataDefender/_attribute/streamStatuses/` -- per stream: `streamConnected, streamError,
+  wanProtocol` ("Awaiting Configuration" before a peer), `wanPacketsReceived/Errored/Dropped/
+  Reordered/Duplicated/Repaired/Lost`, `wanRate, wanLatency, wanRtt, wanOverhead`,
+  `dataPacketsReceived, dataRate, dataLatency`. The main post-contact evidence.
+- `dataDefender/_attribute/overviewStatus/` -- `wanPlr, wanQuality, ddPlr, ddQuality,
+  totalRepairs, totalLost, totalErrors, dataRate, wanRate`.
+- `dataDefender/_attribute/{healthStatus,healthStatusMsg,compositeStatus,compositeStatusMsg}/`
+  -- `good` / empty at rest.
+- `systemMonitor/_attribute/{projectVersion,chronySynchronized,...}` -- `ddx 2.6.2`.
+- Procedures (`dataDefender/_procedure/`) include `resetStatistics` / `resetAllStatistics`;
+  counters are cumulative since DDX start, which is per boot here.
+- Unknown attribute names answer HTTP 400 "Get attempt on unknown attribute".
+- One ClientHello replay does not move the stream counters (handshake only).
+
+**Findings.**
+- **F4 (fix before booking).** `sync_receiver_finish.sh` collects journals with
+  `journalctl ... --since boot`; journalctl rejects it ("Failed to parse timestamp: boot"), so
+  `journal-rtlogic-ddx.txt`, `journal-listener.txt`, `journal-install-scripts.txt` hold only
+  that error (32 B). R6.4 not met for the journals. Fix: `-b`.
+- **F6 (fix before booking).** The Batch execution role `groundstation-noaa20-batch-execution`
+  lacks `logs:CreateLogStream` / `PutLogEvents` on `/aws/batch/groundstation-noaa20-aggregation`
+  (CloudTrail: AccessDenied "no identity-based policy allows", 21:22:57-21:23:00). The group has
+  no stream and 0 stored bytes: aggregation container logs never reach CloudWatch. The S3
+  `logs/aggregation.log` copy is the only record. Scope across the async path to be checked.
+- **F7 (minor).** The uploaded `logs/sync_receiver_finish.log` is cumulative across boots and
+  contacts (dryrun-0005's copy carries the 78017f77 and dryrun-0002 lines).
+- **F5 (low, record).** The AMI's own `aws-groundstation-startup.service`
+  (`installAwsGroundStationSwAtStartup.sh`) fails at every boot: no `WorkingDirectory`, so
+  `./getRegion.sh` and `./getCustomerAssetsBucket.sh` are not found, and `.startup.out` is not
+  writable. DDX runs from the AMI-baked software; no software refresh at boot. To check against
+  the AWS DDX AMI documentation.
+- **F8 (check).** DDX `systemMonitor` reports `chronySynchronized = false` and an empty
+  `chronySyncServer`. To confirm with `chronyc tracking` on the next boot: a monitor quirk, or a
+  clock not synced (matters for DTLS and VITA-49 timestamps).
+- **Lambda retry note.** `receiver_arm` raises `ReceiverNotReady` (FunctionError Unhandled);
+  invoked asynchronously by EventBridge it is retried by Lambda (default 2 retries). Recorded;
+  re-tagging and starting are idempotent.
+
+Residuals unchanged from the deviation table rows 1-3 (full DTLS handshake with the real Ground
+Station client, DDX framing inside DTLS, real payload layout and packet mix) plus row 7 (the
+rate test was a 0.225 s burst, not 12 minutes).

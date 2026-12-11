@@ -694,3 +694,35 @@ Evidence saved: `contacts/2026/11/26/ccc4fe43-eb79-4ac3-9ebe-80d44330908a/raw/ra
 (sha256 `62705a9f...`) and `logs/sync_receiver_listen.log` in the sync bucket. No state machine
 ran (contact FAILED, the COMPLETED rule did not fire); the receiver was stopped manually at
 14:30 UTC after the evidence was saved.
+
+---
+
+## Dry run DR-1 - DDX receiver, before the next sync contact (spec sync-receiver-ddx tasks 13-15)
+
+No contact booked. Live-faithful dry run of the rebuilt receiver (rule: `.kiro/steering/delegation-and-safety.md`
+"Dry runs: as close to live conditions as possible"; design section 9). Recorded BEFORE the run (task 13.1).
+
+### Deviation table (design 9.1, updated with the cutover results)
+
+| # | Deviation from a live contact | How it is validated otherwise | Residual |
+|---|-------------------------------|-------------------------------|----------|
+| 1 | No Ground Station peer: the DTLS handshake is only probed by replaying contact #9's real ClientHello | Canary `dtls_replay` of the real 143-byte datagram from the receiver subnet and security group; expected answer HelloVerifyRequest or ServerHello; negative control to a closed port expects `no_reply` | Full handshake and Ground Station client behaviour after the server hello NOT validated |
+| 2 | No DDX WAN framing/packing inside DTLS | None available (a plain DTLS client cannot speak DDX framing) | DDX forwarding and the bytes it emits NOT validated (accepted risk, stated before booking) |
+| 3 | Payload is synthetic VITA-49 injected at the loopback listener port, not emitted by DDX | `sync_receiver_inject.py` flag variants (7-word, shorter, trailer, context, truncated); raw tee kept | Real layout and packet-type mix NOT validated (U1) |
+| 4 | PREPASS and COMPLETED arrive as direct invocation / `StartExecution`, not from EventBridge | Input shapes from the rules' input transformers; deployed patterns tested with `test-event-pattern` on 2026-12-11; EventBridge to Lambda path worked live on #9 | None material |
+| 5 | FAILED path started by hand with `outcome = failed` | FAILED event recorded live on contact #8 (2026-11-22 11:23:59 UTC) is the fixture; the deployed `contact-failed-sync` rule matched it (and not COMPLETED) on 2026-12-11 | None material (gap G4 closed) |
+| 6 | Contact id `dryrun-NNNN`, not a UUID | Same regex and code path; one cold start uses a UUID-shaped id | None |
+| 7 | No real rate (tens of Mbit/s for about 12 min) | Optional rate-limited injection (step 5b): `UdpRcvbufErrors` and disk | Real burstiness |
+| 8 | Ground Station-created ENI and the eu-north-1 to eu-central-1 transport not exercised | Proven on #9 (ENI created, 946 ClientHellos arrived); the canary uses the same subnet and security group | None new |
+| 9 | Start state, principals, roles, Lambda, SSM, KMS, security group, subnet | Identical to live: `stopped` start, real `receiver_arm` Lambda and role, real instance profile | None |
+| 10 | Cutover deviations: none open. Findings F1-F3 (DDX REST shape, EIP association on replacement, eth1 default route) were fixed and verified at cutover (tasks 12.4-12.6) | 12.6 evidence: health C1-C4, C6, C7 pass; C5 needs a contact tag | None |
+
+### Preflight (task 13.2)
+
+- [x] Deviations listed above with their validation, committed before the first dry-run action.
+- [x] Receiver instance `stopped` (checked 2026-12-11).
+- [x] AWS SSO session fresh (checked before the run).
+- [x] The real `receiver_arm` Lambda, the real state machine, the real roles and instance profile are used; no operator credentials substituted for a principal under test. Operator credentials are used only to start the run (invoke, start-execution) and to read evidence, as an operator would.
+- [x] `main` matches AWS (`terraform plan`: No changes, 2026-12-11).
+
+Results per row: filled in after the run (task 15.2).

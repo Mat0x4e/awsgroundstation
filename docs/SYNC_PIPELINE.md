@@ -176,8 +176,7 @@ account for.
 > flag bits instead of a fixed 7-word/28-byte header (spec `sync-receiver-ddx` task 1.1, with
 > per-reason drop counters), and it reads the stream DDX decrypts on `127.0.0.1:50000` instead of
 > the raw DTLS socket on `:55888`. The raw tee is kept, so the first real capture still answers the
-> layout question. Statements below about "the current parser" and `sync_receiver_arm.sh`
-> describe the pre-DDX receiver (the listener is now a boot-time service; see the spec).
+> layout question. **Statements below about `sync_receiver_arm.sh` describe the pre-DDX receiver (the script is superseded and deleted; the listener is now a boot-time service; see the spec).**
 
 **The sync path is not flight-ready until the packet format has been validated against a
 real traffic capture.** The current parser assumes a 7-word/28-byte VITA-49 header — the
@@ -188,9 +187,9 @@ validation experiment.
 
 ### Clearing the gate
 
-1. **Capture a raw sample.** `sync_receiver_arm.sh` now passes `--raw-tee
-   ${WORK_DIR}/raw_capture.bin` to the listener by default (Task 9.2). This writes every
-   raw UDP payload to `raw_capture.bin` alongside the normal parsed frame stream.
+1. **Capture a raw sample.** *(Superseded: the pre-DDX receiver used `sync_receiver_arm.sh`, which is deleted. The DDX listener runs at boot.)*
+   The listener writes a raw tee (`--raw-tee ${WORK_DIR}/raw_capture.bin` in the service config, task 1.2).
+   This writes every raw UDP payload to `raw_capture.bin` alongside the normal parsed frame stream.
    After the pass, `sync_receiver_finish.sh` uploads it to
    `s3://<bucket>/contacts/<date>/<contact>/raw/raw_capture.bin`.
 
@@ -225,19 +224,20 @@ during PREPASS if the listener fails to bind before AOS.
 
 ## Manual prerequisites (installed by hand, outside Terraform)
 
-> **Superseded** by the DDX spec: the receiver is rebuilt from the DDX AMI with user data and scripts pulled from S3 at boot; nothing is installed by hand. Kept as history.
+> **Superseded** by the DDX spec: the receiver is rebuilt from the DDX AMI with user data and scripts pulled from S3 at boot. This section describes the pre-DDX manual install process and is kept as history.
 
 Same pattern as the existing aggregation EC2 (`ARCHITECTURE.md`'s constraints section):
-`ec2.tf` deliberately ships no `user_data`. Before the first test, the receiver instance
-needs, copied to the paths the scripts expect:
+`ec2.tf` deliberately ships no `user_data`. Before the first test, the pre-DDX receiver instance
+would have needed files copied to these paths (this is no longer done):
 
-| Path | Contents |
-|---|---|
-| `/opt/scripts/sync_receiver_arm.sh`, `sync_receiver_finish.sh` (executable) | this repo's `scripts/` |
-| `/opt/scripts/sync_receiver_listen.py` | this repo's `scripts/` |
+| Path | Contents | Status |
+|---|---|---|
+| `/opt/scripts/sync_receiver_finish.sh` (executable) | this repo's `scripts/` | Still used by the new receiver |
+| `/opt/scripts/sync_receiver_listen.py` | this repo's `scripts/` | Still used by the new receiver; now deployed via user data |
+| `/opt/scripts/sync_receiver_arm.sh` (executable) | this repo's `scripts/` | **Deleted (task 12.7): superseded by the listener boot-time service** |
 
-That is all: no `/opt/rt-stps` on the receiver since 2026-11-20 (RT-STPS runs in the shared
-aggregation job, from the SDR image). The `OptDriftDetected` alarm checks these three files.
+No `/opt/rt-stps` on the receiver since 2026-11-20 (RT-STPS runs in the shared
+aggregation job, from the SDR image). The `OptDriftDetected` alarm checks the remaining scripts.
 
 Two receiver constraints found by the 2026-11-20 dry run:
 
@@ -323,21 +323,19 @@ order; each one is cheap except step 6 (paid, ~$105 at Stockholm 1, explicit use
    `missionProfileArn` (done 2026-11-19; `aws events describe-rule --name
    groundstation-noaa20-contact-completed-sdr`). Otherwise a sync contact also starts the async
    state machine.
-2. **Install the receiver prerequisites.** Start `groundstation-noaa20-sync-receiver`
-   (`i-06a51f5b29e26aeaa`, stopped between contacts), then via SSM install the files listed in
-   "Manual prerequisites" above: the three `/opt/scripts/sync_receiver_*` scripts from this
-   repo (staged in `s3://<sync bucket>/software/`). No RT-STPS on the receiver. Check
-   `python3 --version` and that `/opt/scripts/*.sh` are executable.
+2. **Prepare the receiver.** The DDX receiver is now deployed from the DDX AMI with user data pulling scripts from S3 at boot.
+   Start `groundstation-noaa20-sync-receiver` (`i-06a51f5b29e26aeaa`, stopped between contacts).
+   On first boot, the system will pull `/opt/scripts/sync_receiver_finish.sh` and `/opt/scripts/sync_receiver_listen.py` from the software bucket.
+   Check `python3 --version` and that `/opt/scripts/*.sh` are executable via `ls -la /opt/scripts/`.
    Also check the **shared chain is ready**: the SDR image in ECR contains
    `/opt/rt-stps/config/jpss1.pn-encoded.xml` (rebuilt after 2026-11-20), and the deployed
    `software/aggregation_entrypoint.sh` in the SDR bucket accepts `PN_ENCODED`.
-3. **Dry arm, no contact.** Run the same command the `receiver_arm` Lambda sends
-   (`lambdas/receiver_arm/handler.py`), with a fake contact id:
-   `/opt/scripts/sync_receiver_arm.sh <bucket> dryrun-0000 <yyyy/mm/dd> 55888`
-   (SSM `AWS-RunShellScript`). Confirm the listener is bound (`ss -ulpn | grep 55888`) and the
-   work dir exists under `/var/tmp/sync_receiver/dryrun-0000/`. Then run
-   `/opt/scripts/sync_receiver_finish.sh <bucket> dryrun-0000 <yyyy/mm/dd>` and check it stops the
-   listener and fails cleanly on an empty capture. Stop the instance.
+3. **Dry readiness check, no contact.** *(Superseded: the pre-DDX process used `sync_receiver_arm.sh` to start a listener.)*
+   The new receiver runs the listener at boot via `sync-receiver-listener.service`.
+   Run the same health check the `receiver_arm` Lambda sends (`lambdas/receiver_arm/handler.py`):
+   `/opt/scripts/sync_receiver_health.sh` (SSM `AWS-RunShellScript`). Confirm the output is JSON with C1–C7 health checks all `true`.
+   Then run `/opt/scripts/sync_receiver_finish.sh <bucket> dryrun-0000 <yyyy/mm/dd>` and check it rotates the listener segment and fails cleanly on an empty capture (returns exit 1).
+   Stop the instance.
 4. **Check the alarm path.** The sync alarms (`ReceiverReadyFailure`, receiver-arm Lambda errors,
    Step Functions failures) should be `OK` and their SNS topic should have a confirmed subscription.
 5. **Choose the window.** `scripts/gs_list_sync_contacts.ps1` (read-only). Prefer Stockholm 1:

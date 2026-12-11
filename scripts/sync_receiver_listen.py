@@ -2,9 +2,13 @@
 dataflow ("Demodulated/Decoded Data/IP Format").
 
 Deployed to /opt/scripts/sync_receiver_listen.py on the sync receiver EC2
-instance (infra/modules/sync_pipeline/ec2.tf) and started in the background by
-scripts/sync_receiver_arm.sh, ahead of AOS, so the socket is already bound and
-draining when Ground Station starts streaming.
+instance (infra/modules/sync_pipeline/ec2.tf) and started at boot via the
+sync-receiver-listener systemd service (see spec sync-receiver-ddx 5.4).
+Runs ahead of AOS, so the socket is already bound and draining when Ground
+Station starts streaming.
+
+(Superseded: pre-DDX receiver used SSM to invoke sync_receiver_arm.sh, which
+was deleted at task 12.7.)
 
 *** OPEN RISK -- READ BEFORE TRUSTING OUTPUT ***
 AWS documents that demod/decode dataflows deliver a "VITA-49 Extension"
@@ -36,10 +40,10 @@ Receives the stream the dataflow endpoint application (DDX) forwards on
 loopback, follows the SyncContactId instance tag (IMDSv2) into spool/<id>/
 segments, writes status.json every 5 s, rotates on SIGUSR1 and flushes on
 SIGTERM. The VITA-49 header length is derived from the flag bits (the old
-fixed 7-word assumption in the caveat below is superseded). The legacy
-positional mode below is kept for scripts/sync_receiver_arm.sh (superseded).
+fixed 7-word assumption in the caveat below is superseded).
 
-Usage (legacy mode):
+LEGACY MODE (superseded by the service mode above, deleted task 12.7; kept for
+reference as a fallback if service mode fails to start):
     sync_receiver_listen.py <port> <output_file> [--raw-passthrough] [--raw-tee PATH]
 
   --raw-passthrough: write raw UDP payloads (no VITA-49 header parsing) to
@@ -89,15 +93,14 @@ logger = logging.getLogger("sync_receiver_listen")
 RECV_BUFFER_SIZE = 65536  # generous -- UDP payloads here are well under the 1500 MTU set on the dataflow endpoint
 STATS_LOG_INTERVAL_SECONDS = 30
 
-# Readiness marker files written by this listener; polled by sync_receiver_arm.sh.
+# Readiness marker files written by this listener; polled by the health check.
 #
 # READY_MARKER     -- created immediately after successful socket.bind().
-#                     sync_receiver_arm.sh polls this for up to 15 s to confirm
-#                     the UDP socket is accepting before emitting the
-#                     ReceiverReadyFailure=0 metric.
+#                     sync_receiver_health.sh polls this for readiness (spec 5.6).
+#                     (Superseded: pre-DDX used sync_receiver_arm.sh to poll this.)
 #
 # RECEIVING_MARKER -- created on first packet arrival.
-#                     NOT required at arm time (AOS may not have happened yet
+#                     NOT required at startup (AOS may not have happened yet
 #                     during PREPASS); written for post-hoc diagnosis only.
 READY_MARKER = "/var/run/sync_receiver_ready"
 RECEIVING_MARKER = "/var/run/sync_receiver_receiving"
@@ -752,8 +755,8 @@ def main():
     sock.settimeout(1.0)  # so the loop can notice _shutdown even with no traffic
 
     # Write the ready marker immediately after bind.
-    # sync_receiver_arm.sh polls READY_MARKER for up to 15 s to confirm the
-    # socket is accepting before emitting ReceiverReadyFailure=0.
+    # sync_receiver_health.sh polls READY_MARKER for readiness.
+    # (Superseded: pre-DDX used sync_receiver_arm.sh for this polling.)
     try:
         Path(READY_MARKER).touch()
     except OSError as e:

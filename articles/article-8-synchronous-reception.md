@@ -1,6 +1,6 @@
 # Receiving a Satellite Live: Synchronous Delivery with AWS Ground Station
 
-AWS Ground Station delivers a downlink in two ways. Asynchronous delivery writes raw digitized radio to S3 after the contact. Synchronous delivery demodulates and decodes on the antenna side and streams the decoded frames to a receiver during the contact. The second mode moves roughly thirty times less data, but it removes the safety net: the receiver must be ready before the satellite rises, and the stream is encrypted with DTLS, which a plain UDP socket cannot read. This article describes the mechanics of the synchronous path as built for NOAA-20: delivery modes, the dataflow endpoint, the DTLS layer, the receiver lifecycle, the packet framing and the network patterns that make it work.
+AWS Ground Station delivers a downlink in two ways. Asynchronous delivery writes raw digitized radio to S3 after the contact. Synchronous delivery demodulates and decodes on the antenna side and streams the decoded frames to a receiver during the contact. The second mode moves roughly thirty times less data, but it removes the safety net: the receiver must be ready before the satellite rises, and the stream is encrypted with DTLS, which a plain UDP socket cannot read. This article describes the synchronous path as built for NOAA-20: the dataflow endpoint, the DTLS layer, the receiver lifecycle, the packet framing and the network patterns.
 
 This is Part 8. [Part 7](./article-7-well-architected.md) explains why the two paths share everything after the frames. [Part 3](./article-3-pragmatic-pivot.md) and [Part 4](./article-4-file-formats.md) cover the asynchronous chain and the file formats. [Part 9](./article-9-testing-lessons.md) covers the testing procedure and lessons.
 
@@ -14,7 +14,7 @@ This is Part 8. [Part 7](./article-7-well-architected.md) explains why the two p
 | Safety net | S3 holds the data; replayable | none before the receiver; replayable after the upload |
 | Receiver software | none | AWS dataflow endpoint application (DDX) |
 
-The synchronous profile demodulates QPSK, applies Viterbi rate 1/2 and NRZ-M, and emits uncoded frames. The business case is smaller data and a shorter chain. The cost is operational: the capture depends on a live component being healthy at acquisition of signal (AOS). A contact at Stockholm 1 costs about $105, so a missed capture is an expensive failure.
+The synchronous profile demodulates QPSK, applies Viterbi rate 1/2 and NRZ-M, and emits uncoded frames. The gain is smaller data and a shorter chain; the cost is operational: the capture depends on a live component being healthy at acquisition of signal (AOS). A contact at Stockholm 1 costs about $105, so a missed capture is an expensive failure.
 
 ## The dataflow endpoint and its network interfaces
 
@@ -26,7 +26,7 @@ A dataflow endpoint group is the destination that a mission profile streams to. 
 
 ## DTLS: why a plain socket sees nothing
 
-Contact 9, on a plain UDP listener, captured about one packet per second of roughly 127 bytes for the whole pass, and no frames. Every packet began with the bytes `16 fe ff`: a DTLS handshake record, type ClientHello, protocol version DTLS 1.2. Dataflow endpoint streams are encrypted with DTLS using self-signed certificates. Ground Station opens a session and streams only once the endpoint answers the handshake. A raw socket never answers, so the client keeps retransmitting the ClientHello and the contact ends `FAILED` with an empty error message.
+Contact 9, on a plain UDP listener, captured about one packet per second of roughly 127 bytes for the whole pass, and no frames. Every packet began with the bytes `16 fe ff`: a DTLS handshake record, type ClientHello, protocol version DTLS 1.2. Dataflow endpoint streams are encrypted with DTLS using self-signed keys. Ground Station opens a session and streams only once the endpoint answers the handshake. A raw socket never answers, so the client keeps retransmitting the ClientHello and the contact ends `FAILED` with an empty error message.
 
 The remedy is the AWS dataflow endpoint application (DDX), distributed as a private AMI shared after onboarding. Inspection of the AMI showed that replaying the recorded ClientHello at the stream port produces a 48-byte HelloVerifyRequest: the application answers the handshake. A canary that sends plain UDP proves only that the network path works; the endpoint software is part of the path and belongs in the design before the first paid contact.
 

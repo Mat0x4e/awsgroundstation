@@ -444,6 +444,21 @@ user agreement and apply (one at a time).
 - **G9 - Canary SG shares the receiver SG (D8)**: the replay validates the SG in the shared form only;
   after the D8 follow-up it must be re-run. Recorded, no task change.
 
+## Cutover findings
+
+Found during task 12 (cutover, 2026-12-11). Tasks 12.4-12.6 stay open.
+
+- **F1 - Readback shape**: `rest_matches` expected a flat list of streams, but the real DDX REST
+  returns the attribute model (`streamConfigs` with `wanConfigs` / `lanConfigs`). Provisioning
+  failed at readback (`provisioning.failed`); the health C2 check had the same flaw. Fixed by
+  `7b2a4db` "fix(sync-receiver): read the real DDX REST attribute model in provisioning and health";
+  fixture `tests/fixtures/ddx_rest_streamconfigs.json` is the captured response.
+- **F2 - EIP association stale instance id on replacement**: `aws_eip.receiver` with
+  `network_interface` re-associated with the terminated instance id on replacement
+  (`InvalidInstanceID`). Fixed by `9176b15` "fix(sync-infra): separate EIP association so instance
+  replacement re-associates cleanly" (separate `aws_eip_association` on the primary ENI, plus a
+  temporary import block in `infra/imports.tf`).
+
 ## Decisions on the spec gaps (user, 2026-11-27)
 
 | Gap | Decision | Effect on tasks |

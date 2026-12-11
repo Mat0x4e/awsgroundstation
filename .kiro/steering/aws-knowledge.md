@@ -698,3 +698,17 @@ Found while building `tests/test_terraform_ascii.py` (G11). A guard that cannot 
 ✅ CORRECT: rebuild `test_env` on 3.12.x (the production runtime), check `./test_env/Scripts/python.exe --version` before running the suite, and treat any runtime upgrade (Lambdas, the VIIRS image, `test_env`) as one separate change (`docs/LESSONS_SYNC_FIRST_CONTACTS.md`). The receiver's on-instance scripts run on the DDX AMI system Python 3.9: keep them free of 3.10+ syntax.
 
 **Rule**: the test interpreter must match the deployed runtime; a green suite on a different minor version proves less than it appears to.
+---
+## Terraform -- aws_eip with network_interface Re-associates a Terminated Instance on Replacement
+**Symptom**: after an `aws_instance` replacement, apply fails with `InvalidInstanceID: The terminated instance i-... is not in a valid state for this operation` on the `aws_eip`.
+**Root cause**: an `aws_eip` that carries `network_interface` / `associate_with_private_ip` owns the association inline. On replacement the provider re-associates with the instance id held in state, which is now terminated.
+❌ INCORRECT: `resource "aws_eip" "x" { network_interface = aws_instance.x.primary_network_interface_id  associate_with_private_ip = ... }`
+✅ CORRECT: keep `aws_eip` as the allocation only and add `aws_eip_association` with `network_interface_id = aws_instance.x.primary_network_interface_id`, `private_ip_address` and `allow_reassociation = true`. The association is replaced with the instance and the public IP is kept.
+**Rule**: never put the association inside the `aws_eip` of a replaceable instance. Adopt a live association with an `import` block, removed after the first apply.
+
+---
+## Tests -- External API Fixtures Must Be Captured, Not Hand-written
+**Symptom**: unit tests green, but the cutover failed with `provisioning.failed` at readback: the code expected a flat stream list while the real DDX REST returns the `streamConfigs` attribute model.
+❌ INCORRECT: write the fixture for an external API by hand from the shape of the config file that feeds it.
+✅ CORRECT: capture the response from the real system and commit it verbatim (`tests/fixtures/ddx_rest_streamconfigs.json`); derive failure cases by mutating copies of it, and assert the old wrong shape is rejected.
+**Rule**: the input shape and the readback shape of an API can differ; a hand-written fixture only proves the code agrees with the author's assumption. The cutover caught this and the unit tests could not.

@@ -712,3 +712,11 @@ Found while building `tests/test_terraform_ascii.py` (G11). A guard that cannot 
 ❌ INCORRECT: write the fixture for an external API by hand from the shape of the config file that feeds it.
 ✅ CORRECT: capture the response from the real system and commit it verbatim (`tests/fixtures/ddx_rest_streamconfigs.json`); derive failure cases by mutating copies of it, and assert the old wrong shape is rejected.
 **Rule**: the input shape and the readback shape of an API can differ; a hand-written fixture only proves the code agrees with the author's assumption. The cutover caught this and the unit tests could not.
+
+---
+## systemd-networkd -- Drop-ins Merge by File Name; amazon-ec2-net-utils `eni.conf` Beats a `10-` Drop-in
+**Symptom**: eth1 (stream NIC) carried a main-table default route (`default via 172.31.16.1 dev eth1 metric 513`) although a drop-in set `UseGateway=false`; health check C6 failed at cutover (2026-12-11).
+**Root cause**: networkd merges drop-ins with the same file name across `/etc` and `/run`, then applies them in lexical order; for the same key the later name wins. amazon-ec2-net-utils writes `eni.conf`, which re-enables `UseGateway`. `10-sync-receiver-no-default-route.conf` sorts before `eni.conf`, so the drop-in lost.
+❌ INCORRECT: `10-sync-receiver-no-default-route.conf` with `[DHCPv4] UseGateway=false` (overridden), or `UseGateway` under `[DHCPv6]` (the key does not exist there).
+✅ CORRECT: name the drop-in `zz-sync-receiver-no-default-route.conf` so it sorts last, use `[IPv6AcceptRA]` for the IPv6 side, and fail loudly at boot if `ip route show default dev eth1` is not empty.
+**Rule**: a drop-in that must override a vendor or agent-generated one needs a name that sorts after it; verify the effective result (`networkctl status`, `ip route`), not the file content.

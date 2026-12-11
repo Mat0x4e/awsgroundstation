@@ -458,6 +458,14 @@ Found during task 12 (cutover, 2026-12-11). Tasks 12.4-12.6 stay open.
   (`InvalidInstanceID`). Fixed by `9176b15` "fix(sync-infra): separate EIP association so instance
   replacement re-associates cleanly" (separate `aws_eip_association` on the primary ENI, plus a
   temporary import block in `infra/imports.tf`).
+- **F3 - eth1 carried a main-table default route**: health check C6 failed with
+  `default via 172.31.16.1 dev eth1 metric 513`. The drop-in
+  `10-sync-receiver-no-default-route.conf` sorts before amazon-ec2-net-utils' `eni.conf`, which
+  re-enables `UseGateway`, so the drop-in lost. Fixed by renaming it to
+  `zz-sync-receiver-no-default-route.conf`, using `[IPv6AcceptRA]` for IPv6 (`[DHCPv6]` has no
+  `UseGateway`), and failing loudly if a default route on eth1 remains. Observation (measured
+  2026-12-11): `sync-receiver-install-scripts` took ~64 s at boot and the listener was ready at
+  ~69 s uptime.
 
 ## Decisions on the spec gaps (user, 2026-11-27)
 

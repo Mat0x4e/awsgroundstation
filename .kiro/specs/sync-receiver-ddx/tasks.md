@@ -1,4 +1,4 @@
-# Implementation Plan: Sync Receiver Rebuilt Around the Dataflow Endpoint Application (DDX)
+﻿# Implementation Plan: Sync Receiver Rebuilt Around the Dataflow Endpoint Application (DDX)
 
 ## Overview
 
@@ -212,13 +212,13 @@ fails.
     - _Requirements: R3.2, R10 (outputs for scripts), R12.3, R13.6_
 
 - [ ] 10. **Checkpoint B - Terraform validated (no apply)**
-  - [ ] 10.1 `terraform validate` + `terraform fmt -check` + `terraform plan` (plan-only, subagent)
+  - [x] 10.1 `terraform validate` + `terraform fmt -check` + `terraform plan` (plan-only, subagent)
     on the root; the plan must match R11.2: instance replace, ENI attachment replace, EIP update,
     Lambda env/IAM, new rule/alarms/S3 objects, canary env; NO change to DFEG, mission profile,
     dataflow ENI, SG, KMS key or buckets. Anything else is a finding and blocks the task. Delegate:
     `terraform`. Verify: plan summary in the conversation.
     - _Requirements: R11.2, R13.6_
-  - [ ] 10.2 Checkov via `security-scanner`: `checkov -d . --quiet --download-external-modules false`
+  - [x] 10.2 Checkov via `security-scanner`: `checkov -d . --quiet --download-external-modules false`
     on the changed files; HIGH/CRITICAL block; skips justified in comments (ASCII). Delegate:
     `security-scanner`. Verify: clean report quoted.
     - _Requirements: R12.1, R12.3_

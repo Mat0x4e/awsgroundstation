@@ -725,4 +725,49 @@ No contact booked. Live-faithful dry run of the rebuilt receiver (rule: `.kiro/s
 - [x] The real `receiver_arm` Lambda, the real state machine, the real roles and instance profile are used; no operator credentials substituted for a principal under test. Operator credentials are used only to start the run (invoke, start-execution) and to read evidence, as an operator would.
 - [x] `main` matches AWS (`terraform plan`: No changes, 2026-12-11).
 
-Results per row: filled in after the run (task 15.2).
+### Results per row (task 15.2, run 2026-12-11; run log in [`SYNC_DRY_RUN.md`](SYNC_DRY_RUN.md))
+
+| # | Result | Residual after the run |
+|---|--------|------------------------|
+| 1 | Canary `dtls_replay`: `pass`, HelloVerifyRequest (48 B, handshake type 3) from `172.31.23.74:55888` in 5.2 ms, attempt 1 (repeated at 14.7: 6.2 ms). Closed port 55999: `no_reply` | Unchanged: full handshake and Ground Station client behaviour not validated |
+| 2 | Not testable; DDX `streamStatuses` now in the evidence so the first contact will show `wanProtocol`, `wanPackets*` and `dataPacketsReceived` | Unchanged (accepted) |
+| 3 | All 5 flag variants: `segment.json` counters equal the injector's expectation (10 050 packets, 6 030 frames, 2 010 context, 2 010 truncated) | Unchanged (U1) |
+| 4 | Shapes accepted by `receiver_arm` and the state machine; the inbox shows every expected SNS mail | None material |
+| 5 | FAILED path: evidence + raw + cadu in S3, SNS mail received, no Batch job, instance stopped | None material |
+| 6 | UUID-shaped id `78017f77-...` armed, captured and finished like `dryrun-NNNN` | None |
+| 7 | 5b: 1.4 MB at 50 Mbit/s in 0.225 s, `UdpRcvbufErrors` 0, rcvbuf 32 MiB | Real 12-minute rate not validated |
+| 8 | Not exercised (as planned) | None new |
+| 9 | Every start from `stopped` through the real `receiver_arm`; time-to-ready 88.5-88.8 s (one 32.1 s) vs 600 s pre-pass | None |
+| 10 | New findings F4 (journals), F6 (aggregation logs), F7 (finish log) fixed (commits `fc4afa2`, `e3cc751`, `5c929d0`, plus 14.7 `1f04132`), applied 2026-12-11 (3 in-place changes, re-plan No changes) and verified on a boot (`dryrun-0008`). F5 (AMI startup unit) recorded; F8 (chrony) closed: synced to Amazon Time Sync | None open |
+
+**Residual risks acknowledged by the project owner before booking (R10.8), 2026-12-11:** rows 1-3 and 7.
+
+---
+
+## Contact #10 (planned) - first sync contact on the DDX receiver
+
+| Property | Value |
+|----------|-------|
+| **Status** | PLANNED - not reserved (reservation needs the owner's explicit go-ahead) |
+| **Ground Station** | Stockholm 1 |
+| **Visibility** | 2026-12-13 11:10:44 - 11:21:45 UTC (12:10 - 12:21 CET), ~11 min |
+| **Max elevation** | 80.0 deg |
+| **Mission profile** | sync demod/decode `arn:aws:groundstation:eu-central-1:471112743408:mission-profile/2e719f99-35f5-4720-b974-ba177036c1ee` |
+| **Receiver** | `i-01c2d0e58332a7217`, `ami-0da9217abb117f5a1` (DDX 2.6.2), `c6i.xlarge`, dataflow IP `172.31.23.74:55888` |
+| **Estimated cost** | ~11 min x $10/min narrowband = ~$110 |
+| **Fallback** | 2026-12-18 11:16:57 - 11:27:59 UTC, 86.4 deg |
+
+**Readiness (before reserving).** DR-1 passed with fixes F4/F6/F7 applied and verified
+(`dryrun-0008`); `main` to match AWS once PR `dryrun/dr-1` merges (the applied changes are on that
+branch). Residual risks acknowledged 2026-12-11 (DR-1 rows 1-3, 7): full DTLS handshake with the
+real Ground Station client, DDX framing inside DTLS, real payload layout and packet mix, real rate.
+
+**Deviations from live conditions:** none - this is the live contact. What it validates for the
+first time is exactly the DR-1 residual list above.
+
+**Watch during the pass.** PREPASS -> `receiver_arm` time-to-ready (expect ~89 s); alarms
+`sync-ddx-ready-failure`, `sync-listener-ready-failure`, `sync-receiver-ready-failure` must stay
+OK (the corporate mail client files SNS mails under Promotions: watch the folder, or rely on a
+second channel if added). After the pass: evidence `ddx-streamStatuses.json` (`wanProtocol`,
+`wanPacketsReceived`, `dataPacketsReceived`), `segment.json` counters, then products under
+`products/<date>/<contact>/` with a non-zero `ProductsWritten` after upload.

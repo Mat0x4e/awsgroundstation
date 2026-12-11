@@ -601,3 +601,19 @@ to Promotions") is a pre-booking checklist item.
 **Residual risks acknowledged by the project owner (R10.8, task 15.3), 2026-12-11**, before any
 booking: full DTLS handshake with the real Ground Station client, DDX framing inside DTLS, real
 payload layout and packet-type mix (U1, U2), real rate (the 5b test was a 0.225 s burst).
+
+**Fixes applied and verified (2026-12-11 22:47 UTC).** Agreed full plan: 0 add, 3 in-place
+(`batch_execution` role policy + aggregation log group; `receiver_scripts["sync_receiver_finish.sh"]`;
+`receiver_manifest`); re-plan No changes. Verification boot `dryrun-0008` (time-to-ready 88.7 s,
+deployed finish sha256 `c401a076...` = manifest), COMPLETED path `dr1-verify-dryrun-0008`:
+- F4: `journal-rtlogic-ddx.txt` 108 411 B (starts at the DDX unit start of this boot),
+  `journal-listener.txt` 813 B, `journal-install-scripts.txt` 1 758 B.
+- 14.7: `ddx-streamStatuses.json`, `ddx-overviewStatus.json`, `ddx-healthStatus*.json`,
+  `ddx-compositeStatus*.json`, `ddx-projectVersion.json` (2.6.2) in the bundle.
+- F7: the uploaded finish log contains only `contact_id = dryrun-0008` lines.
+- F6: first-ever stream `aggregation/default/7e6ecb73463e4b06a97079da966a6cce` in
+  `/aws/batch/groundstation-noaa20-aggregation`, ending with the expected zero-RDR Step 9a error.
+- F8 closed: `chronyc tracking` -> reference 169.254.169.123 (Amazon Time Sync), offset 1.8 us,
+  leap Normal. The DDX monitor's `chronySynchronized = false` is a reporting quirk (its unreachable
+  eu-west pool sources), not a clock fault.
+- Instance left `stopped`.

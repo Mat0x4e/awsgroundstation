@@ -156,7 +156,7 @@ document whether `FAILED` contacts are billed.
 
 | Item | Status |
 |------|--------|
-| Receiver redesign around the dataflow endpoint application (DDX) | Investigation + AMI inspection done ([`DDX_AMI_INSPECTION.md`](DDX_AMI_INSPECTION.md)); requirements and design written: [`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md) (operating model = AWS template); tasks written; stages A (code) and B (Terraform, plan only) implemented on branch `impl/sync-receiver-ddx`; cutover not done |
+| Receiver redesign around the dataflow endpoint application (DDX) | Investigation + AMI inspection done ([`DDX_AMI_INSPECTION.md`](DDX_AMI_INSPECTION.md)); requirements and design written: [`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md) (operating model = AWS template); tasks written; stages A (code) and B (Terraform, plan only) implemented on branch `impl/sync-receiver-ddx` (full pytest green; combined plan 12 add, 16 change, 2 destroy, replacing only the receiver instance and its ENI attachment); docs follow the implementation (task 11.1); **cutover not applied yet**, then dry run, then book |
 | Dry run able to exercise the DTLS leg (DTLS-speaking canary or DDX test mode) | Designed: canary ClientHello replay mode + injection at `lo:50000` + deviation table (spec R9, R10, design 9); the DDX framing inside DTLS stays unvalidated until a real contact |
 | Evidence upload on `FAILED` contacts (not only on `COMPLETED`) | Designed: FAILED/AWS_FAILED rule -> same state machine with `outcome=failed` (spec R6, R7) |
 | Pre-flight checklist of AWS customer-side requirements per delivery pattern | Open |

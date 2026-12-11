@@ -226,7 +226,7 @@ fails.
 ## Stage C - Documentation and learning (same change set)
 
 - [ ] 11. **Docs, steering and skill updates (per design section 13 and R14.3)**
-  - [ ] 11.1 Docs that follow the implementation: `docs/SYNC_PIPELINE.md` (new sequence, manual
+  - [x] 11.1 Docs that follow the implementation: `docs/SYNC_PIPELINE.md` (new sequence, manual
     prerequisites removed, superseded statements marked not deleted), `docs/ARCHITECTURE.md`,
     `docs/README.md` index, `docs/LESSONS_SYNC_FIRST_CONTACTS.md` follow-ups status,
     `docs/RUNBOOK.md` if it names the arm step (grep first), `docs/diagrams` regenerated only if the

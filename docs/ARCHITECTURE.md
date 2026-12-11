@@ -25,7 +25,7 @@ fallback behind feature flags. A second, live demod/decode path exists alongside
 [`SYNC_PIPELINE.md`](SYNC_PIPELINE.md) — flown twice (contacts #8 and #9), no frames delivered yet. Its mission profile gets contacts offered
 since 2026-11-19 (it got zero before because of two config defects, not onboarding; the earlier
 [`SYNC_ONBOARDING_INVESTIGATION.md`](SYNC_ONBOARDING_INVESTIGATION.md) conclusion is superseded).
-The open gate is a first successful sync contact: contacts #8 and #9 failed (the last one because the receiver lacked the DTLS endpoint application DDX, see [`LESSONS_SYNC_FIRST_CONTACTS.md`](LESSONS_SYNC_FIRST_CONTACTS.md)); the receiver rebuild is specified in [`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md), after which the packet-format check remains.
+The open gate is a first successful sync contact: contacts #8 and #9 failed (the last one because the receiver lacked the DTLS endpoint application DDX, see [`LESSONS_SYNC_FIRST_CONTACTS.md`](LESSONS_SYNC_FIRST_CONTACTS.md)); the receiver rebuild is specified in [`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md) and is implemented on branch `impl/sync-receiver-ddx`, but **the cutover is NOT applied yet** (state 2026-12-11); after it, the dry run and the packet-format check remain.
 
 ---
 
@@ -126,10 +126,10 @@ data yet: no sync contact flown.
                 ProductsWritten==0, ReceiverReadyFailure, OptDriftDetected (/opt/scripts)
 ```
 
-> **Update 2026-11-26.** The sync box above predates the DDX finding: a dataflow endpoint stream is DTLS, so the receiver runs the AWS dataflow endpoint application (DDX) on `eth1:55888`, which sends plain UDP to the listener on `127.0.0.1:50000`; the listener is a boot-time service and `receiver_arm` no longer arms by SSM. The earlier wording (listener on `:55888`, SSM arm) is superseded by [`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md); the picture is kept as history until the rebuild lands.
+> **Update 2026-11-26, status 2026-12-11.** The sync box above predates the DDX finding: a dataflow endpoint stream is DTLS, so the receiver runs the AWS dataflow endpoint application (DDX) on `eth1:55888`, which sends plain UDP to the listener on `127.0.0.1:50000`; the listener is a boot-time service and `receiver_arm` no longer arms by SSM: it tags the contact id, starts the instance and verifies readiness. A `FAILED` / `AWS_FAILED` contact runs the same state machine in evidence-only mode (no aggregation). Runtime scripts come from S3 with a manifest, no hand-installed prerequisites. The earlier wording (listener on `:55888`, SSM arm) is superseded by [`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md) and the box is kept as history. **Implemented on branch `impl/sync-receiver-ddx`; the cutover (instance and attachment replacement) is NOT applied yet**, so the deployed receiver is still the pre-DDX one. The receiver data path is drawn in [`diagrams/out/sync-receiver-ddx.png`](diagrams/out/sync-receiver-ddx.png).
 
 Consequences:
-- The sync receiver only captures and uploads (`/opt/scripts`); it no longer runs RT-STPS,
+- The sync receiver only captures and uploads (scripts in `/opt/scripts`, fetched from S3 at boot on the rebuilt receiver); it no longer runs RT-STPS,
   so there is no hand-installed `/opt/rt-stps` to drift.
 - Every sync capture is replayable from S3 through the same job, like an async contact.
 - A fix to the shared chain (RT-STPS, CSPP, rendering) lands once and is validated by both paths.
@@ -333,8 +333,7 @@ against the products prefix, never the execution status.
   (`infra/modules/sdr_pipeline/ssm_drift_check.tf`) runs a daily presence-and-non-empty
   check on these paths and emits an `OptDriftDetected` metric (namespace `SDRPipeline`,
   dimension `InstanceId`) to CloudWatch; `monitoring.tf` alarms on it and routes to SNS.
-  The same detection covers the sync receiver's `/opt/rt-stps` + `config/jpss1.xml`
-  (namespace `SyncPipeline`, `infra/modules/sync_pipeline/ssm_drift_check.tf`). Full
+  The same detection covers the sync receiver (namespace `SyncPipeline`; since the DDX rebuild it checks the `/opt/scripts` set, the listener units and the saved DDX stream, not `/opt/rt-stps`, which left the receiver on 2026-11-20), `infra/modules/sync_pipeline/ssm_drift_check.tf`). Full
   automated reconstruction from vendor tarballs remains **DEFERRED** — the CSPP/RT-STPS
   install is weeks of manual work; re-encoding it blind risks silent wrongness that only
   surfaces during a pass.

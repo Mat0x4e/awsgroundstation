@@ -53,5 +53,5 @@ The task checkboxes were not always ticked as work landed; trust this table and 
 | `ec2-aggregation` | Superseded: aggregation moved to CodeBuild, then AWS Batch |
 | `architecture-refinement` | Done (40/40) |
 | `compute-bakeoff-batch-spot` | Superseded by the Batch migration (ADR-001 accepted without the bake-off) |
-| `sync-receiver-ddx` | Requirements and design written (2026-11-26), no tasks yet: rebuild of the sync receiver around DDX (DTLS), AWS template operating model |
+| `sync-receiver-ddx` | Requirements, design and tasks written; stages A (code) and B (Terraform, plan only) implemented on `impl/sync-receiver-ddx`; docs updated (2026-12-11); cutover NOT applied yet. Rebuild of the sync receiver around DDX (DTLS), AWS template operating model |
 | `clean-compute-pipeline` | Stages 1-3 deployed and validated on contact #7 data; remaining boxes are follow-ups (see the HANDOFF) |

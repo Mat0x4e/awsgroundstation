@@ -205,7 +205,7 @@ fails.
     provision added), the three units, `systemctl is-enabled rtlogic-ddx`, saved stream device and
     ports, emitting `OptDriftDetected`. Verify: validate; plan.
     - _Requirements: R8.1, R8.2_
-  - [ ] 9.7 `network_canary.tf` + `outputs.tf`: `CANARY_PORT` = WAN port; outputs
+  - [x] 9.7 `network_canary.tf` + `outputs.tf`: `CANARY_PORT` = WAN port; outputs
     `receiver_dataflow_ip`, `receiver_ami_id`. ASCII-only test over every `description`/`name`/tag
     value in the module (`tests/test_terraform_ascii.py`, by `python-haiku` if absent). Verify:
     validate; pytest ASCII test.

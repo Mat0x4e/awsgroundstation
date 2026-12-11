@@ -94,3 +94,14 @@ Details: `docs/ARCHITECTURE.md` (async), `docs/SYNC_PIPELINE.md` (sync).
 
 - `references/sync-and-digital-twin.md` - sync path status, the "0 contacts" problem and the
   digital-twin test plan (side project).
+
+## Implementation learnings (sync-receiver-ddx)
+
+Full entries (symptom / incorrect / correct) are in `.kiro/steering/aws-knowledge.md`. In short:
+
+- **Contact id on the receiver**: instance tag `SyncContactId` written by `receiver_arm` (`ec2:CreateTags`, works while stopped), read by the listener over IMDSv2 at `/latest/meta-data/tags/instance/SyncContactId`. Needs `instance_metadata_tags = "enabled"`; without it the path is 404.
+- **NIC and route**: DDX stream pinned to `eth1`, default route on `eth0` only; both written and logged by the user data. Receiver type allow-list: `c6i.xlarge`, `c6i.2xlarge`, `c6i.4xlarge`, `c5.xlarge`, `m6i.xlarge` (>= 4 vCPUs for `CPUAffinity=2..15`).
+- **Stale stopped state**: a `DescribeInstances` right after `StartInstances` can show the old `stopped` and `StateReason`; judge by transition, not by the first poll.
+- **Guards**: anchor test paths on `__file__` and assert a non-empty scan; `/*` in a string is not a comment; heredoc bodies are values.
+- **Test interpreter**: keep `test_env` on 3.12 (production Lambda runtime); cp312 wheels do not import on 3.14.
+- [PLACEHOLDER task 15.4: dry-run and first-contact learnings.]

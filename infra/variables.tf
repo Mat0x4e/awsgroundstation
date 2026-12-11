@@ -39,7 +39,7 @@ variable "ground_station_enabled" {
 
 variable "satellite_onboarded" {
   description = <<-EOT
-    Confirms that the target satellite (NORAD ID 43013 — NOAA-20) has been onboarded
+    Confirms that the target satellite (NORAD ID 43013 - NOAA-20) has been onboarded
     into this AWS account via the Ground Station console or support request.
     Must be explicitly set to true alongside ground_station_enabled = true.
     Onboarding is a manual prerequisite: https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.html
@@ -115,7 +115,7 @@ variable "creation_date" {
 variable "enable_compute_bakeoff" {
   description = <<-EOT
     Set to true to create the disposable AWS Batch-on-EC2-Spot chunk fan-out bakeoff module.
-    EXPERIMENT ONLY — defaults to false so it is never created by a normal apply.
+    EXPERIMENT ONLY - defaults to false so it is never created by a normal apply.
     Requires enable_sdr_pipeline = true: the module reuses the SDR ECR image and output bucket.
     Tear down with: terraform destroy -target module.compute_bakeoff[0]
     See .kiro/specs/compute-bakeoff-batch-spot/ for cost and measurement notes.

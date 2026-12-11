@@ -1,0 +1,86 @@
+#!/bin/bash
+# Thin bootstrap of the sync receiver (design 5.1). Rendered by Terraform templatefile().
+# It only fetches the provisioning script from S3, checks its sha256 against the value
+# embedded here, and runs it. All real work (eth1 wait, network pin, stream JSON, DDX
+# configure, units) is in scripts/sync_receiver_provision.sh, which is idempotent and
+# re-runnable over SSM.
+#
+# Template syntax is limited to plain variable references. The shell below uses only
+# unbraced $NAME forms so nothing needs the doubled-dollar escape.
+#
+# Rendered inside cloud-final.service. The AMI's ddx-stream-nic-firstboot.service is
+# ordered after it (verified on the AMI); a drop-in below pins that order explicitly so
+# the NIC re-pin can never run before the saved stream names ${receiver_dataflow_device}.
+set -u -o pipefail
+
+mkdir -p /var/lib/sync_receiver
+exec > >(tee -a /var/log/user-data.log) 2>&1
+
+BUCKET="${sync_bucket}"
+DATAFLOW_IP="${receiver_dataflow_ip}"
+WAN_PORT="${receiver_wan_port}"
+LAN_PORT="${receiver_lan_port}"
+DATAFLOW_DEVICE="${receiver_dataflow_device}"
+MAX_WAN_RATE_BPS="${ddx_max_wan_rate_bps}"
+PROVISION_SHA256="${provision_sha256}"
+PROVISION_KEY="software/sync_receiver/sync_receiver_provision.sh"
+PROVISION_LOCAL="/var/lib/sync_receiver/sync_receiver_provision.sh"
+S3_WAIT_SECONDS=300
+S3_POLL_SECONDS=5
+
+log() {
+    printf '{"timestamp":"%s","level":"%s","step":"user_data","message":"%s"}\n' \
+        "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$2"
+}
+
+bootstrap_fail() {
+    log ERROR "$1"
+    printf '{"step":"user_data","reason":"%s","failed_at":"%s"}\n' \
+        "$1" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" > /var/lib/sync_receiver/provisioning.failed
+    exit 1
+}
+
+# Ordering: the NIC re-pin unit of the AMI must run after this user data (cloud-final).
+mkdir -p /etc/systemd/system/ddx-stream-nic-firstboot.service.d
+cat > /etc/systemd/system/ddx-stream-nic-firstboot.service.d/10-after-sync-receiver-user-data.conf <<'EOF'
+[Unit]
+After=cloud-final.service
+EOF
+systemctl daemon-reload || log WARN "daemon-reload failed"
+
+# The public path changes during first boot (launch address, then the second ENI, then the
+# EIP), so wait for S3 through eth0 instead of fetching once.
+waited=0
+until aws s3api head-object --bucket "$BUCKET" --key "$PROVISION_KEY" >/dev/null 2>&1; do
+    if [ "$waited" -ge "$S3_WAIT_SECONDS" ]; then
+        bootstrap_fail "S3 not reachable or provisioning script missing after $S3_WAIT_SECONDS s"
+    fi
+    sleep "$S3_POLL_SECONDS"
+    waited=$((waited + S3_POLL_SECONDS))
+done
+log INFO "S3 reachable after $waited s"
+
+aws s3 cp "s3://$BUCKET/$PROVISION_KEY" "$PROVISION_LOCAL" --only-show-errors \
+    || bootstrap_fail "fetch of the provisioning script failed"
+echo "$PROVISION_SHA256  $PROVISION_LOCAL" | sha256sum -c - >/dev/null 2>&1 \
+    || bootstrap_fail "provisioning script sha256 does not match the value embedded in user data"
+chmod 0755 "$PROVISION_LOCAL"
+
+# Explicit values (also the script defaults): the dataflow device is pinned, the DDX
+# stream is created with a bounded retry (HTTP 400 while DDX warms up).
+export DATAFLOW_DEVICE
+export DDX_MAX_WAN_RATE_BPS="$MAX_WAN_RATE_BPS"
+export CONFIGURE_ATTEMPTS=6
+export CONFIGURE_INTERVAL=10
+
+"$PROVISION_LOCAL" "$BUCKET" "$DATAFLOW_IP" "$WAN_PORT" "$LAN_PORT" "$DATAFLOW_DEVICE" "$MAX_WAN_RATE_BPS" \
+    || bootstrap_fail "sync_receiver_provision.sh failed (see provisioning.failed written by the script)"
+
+# The default route must be on eth0 only (SSM, S3 and CloudWatch use eth0 + the EIP).
+# Health check C6 enforces it at every PREPASS; this leaves first-boot evidence in the log.
+log INFO "default routes: $(ip -4 route show default | tr '\n' ';')"
+if ip -4 route show default | grep -q "dev $DATAFLOW_DEVICE"; then
+    log WARN "default route present on $DATAFLOW_DEVICE, expected eth0 only"
+fi
+log INFO "bootstrap complete"
+exit 0

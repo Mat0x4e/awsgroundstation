@@ -6,6 +6,9 @@
 # security group, so its datagrams follow the same rules as the Ground Station
 # ENI. It therefore depends on the self-referencing UDP egress/ingress rules on
 # aws_security_group.receiver: the canary validates exactly that rule.
+# CANARY_PORT is the WAN (DTLS) port. The zip is built from the whole
+# lambdas/network_canary directory, so it carries clienthello_contact9.bin for the
+# dtls_replay mode (a plain-UDP send only validates the SG path, not the DDX).
 # Remove it (set enable_network_canary = false) once the path is proven.
 #
 # Every resource uses count on var.enable_network_canary. The function needs
@@ -114,7 +117,7 @@ resource "aws_lambda_function" "network_canary" {
   environment {
     variables = {
       CANARY_TARGET_IP = aws_network_interface.receiver.private_ip
-      CANARY_PORT      = tostring(var.receiver_udp_port)
+      CANARY_PORT      = tostring(var.receiver_wan_port)
     }
   }
 

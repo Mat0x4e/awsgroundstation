@@ -204,6 +204,11 @@ module "sync_pipeline" {
   # Temporary network canary Lambda (validates the GS ENI -> receiver UDP path).
   enable_network_canary = var.enable_network_canary
 
+  # Pinned DDX receiver image (groundstation-al2023-ddx2.6.2-ami-2026-11-23T17-00-34.194Z,
+  # owner 575398917104, inspected in docs/DDX_AMI_INSPECTION.md). Pinned, never looked up
+  # with most_recent; the module checks owner and name prefix at plan time.
+  receiver_ami_id = "ami-0da9217abb117f5a1"
+
   # Shared aggregation chain (sync converges with async at the frame capture in S3).
   # Same aggregation queue+jobdef as sdr_pipeline; the sync-specific behaviour is
   # carried by env overrides in the sync state machine (CADU_PREFIX=cadu,

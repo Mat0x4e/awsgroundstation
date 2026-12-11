@@ -222,3 +222,69 @@ resource "aws_s3_bucket_policy" "sync_output" {
 # step_functions.tf submits the shared Batch aggregation job and the reused
 # viirs-orchestrator Lambda directly.
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Receiver runtime scripts (software/sync_receiver/)
+#
+# The receiver pulls these from S3 at boot (the install-scripts unit written by
+# sync_receiver_provision.sh) and verifies them against MANIFEST.sha256. The
+# provisioning script is the only one whose hash is embedded in user data
+# (ec2.tf); a change to the others reaches the instance at its next boot, not
+# through a replacement (design 5.2), so such a change is a live change.
+#
+# SSE-KMS objects do not have an MD5 etag, so change detection uses source_hash
+# (a file hash) instead of etag: an etag comparison would show a permanent diff.
+# MANIFEST.sha256 is rendered here from the same files (sha256sum -c format,
+# "<sha256>  <name>"), never committed or edited by hand.
+# ---------------------------------------------------------------------------
+
+locals {
+  receiver_script_names = toset([
+    "sync_receiver_provision.sh",
+    "sync_receiver_listen.py",
+    "sync_receiver_finish.sh",
+    "sync_receiver_health.sh",
+    "sync_receiver_inject.py",
+  ])
+
+  receiver_scripts_dir = "${path.module}/../../../scripts"
+
+  receiver_manifest = join("", [
+    for name in sort(tolist(local.receiver_script_names)) :
+    "${filesha256("${local.receiver_scripts_dir}/${name}")}  ${name}\n"
+  ])
+}
+
+resource "aws_s3_object" "receiver_scripts" {
+  for_each = local.receiver_script_names
+
+  bucket = aws_s3_bucket.sync_output.id
+  key    = "software/sync_receiver/${each.key}"
+  source = "${local.receiver_scripts_dir}/${each.key}"
+
+  source_hash            = filesha256("${local.receiver_scripts_dir}/${each.key}")
+  content_type           = "text/plain"
+  server_side_encryption = "aws:kms"
+  kms_key_id             = var.kms_key_arn
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-sync-receiver-${each.key}"
+    Service = "sync-pipeline"
+  })
+}
+
+resource "aws_s3_object" "receiver_manifest" {
+  bucket  = aws_s3_bucket.sync_output.id
+  key     = "software/sync_receiver/MANIFEST.sha256"
+  content = local.receiver_manifest
+
+  source_hash            = md5(local.receiver_manifest)
+  content_type           = "text/plain"
+  server_side_encryption = "aws:kms"
+  kms_key_id             = var.kms_key_arn
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-sync-receiver-manifest"
+    Service = "sync-pipeline"
+  })
+}

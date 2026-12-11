@@ -1,34 +1,39 @@
-# ssm_drift_check.tf - SSM State Manager association for /opt/* drift detection on the
+# ssm_drift_check.tf - SSM State Manager association for drift detection on the
 # synchronous receiver EC2 instance (Requirement 5, OE-2, acceptance criterion 5.2).
 # Mirror of infra/modules/sdr_pipeline/ssm_drift_check.tf scoped to the receiver's
-# critical paths (the hand-installed helper scripts) and the SyncPipeline namespace.
+# critical paths and the SyncPipeline namespace.
 #
 # The receiver no longer carries RT-STPS: RT-STPS runs in the shared Batch aggregation
 # job (architecture principle: sync and async converge at the frame capture in S3).
-# The receiver only listens, assembles the CADU capture and uploads it, so the only
-# hand-installed artefacts that matter are its three helper scripts.
+# The receiver runs the AWS DDX plus our listener service; its runtime scripts are pulled
+# from S3 into /opt/scripts at boot (s3.tf), its units and its saved DDX stream are written
+# by sync_receiver_provision.sh. This check asserts all of that is still in place.
 #
 # SCOPING DECISION: drift-DETECTION only. Full reconstruction is DEFERRED - same
 # rationale as the sdr_pipeline module. See sdr_pipeline/ssm_drift_check.tf.
 ###############################################################################
-# SSM Command Document - /opt/* presence check (sync receiver)
+# SSM Command Document - receiver drift check
 ###############################################################################
-# Checks that the receiver helper scripts exist (and are executable where run
-# directly):
-#   /opt/scripts/sync_receiver_arm.sh       - executable (PREPASS arm, via SSM)
-#   /opt/scripts/sync_receiver_finish.sh    - executable (post-contact finish, via SSM)
-#   /opt/scripts/sync_receiver_listen.py    - present (live-UDP listener)
+# Checks:
+#   /opt/scripts/sync_receiver_{provision,finish,health}.sh - executable
+#   /opt/scripts/sync_receiver_{listen,inject}.py           - present
+#   (sync_receiver_arm.sh is gone: nothing is armed per contact)
+#   systemd units sync-receiver-install-scripts, sync-receiver-verify-manifest,
+#     sync-receiver-listener: unit file present and enabled
+#   rtlogic-ddx (the AMI's DDX service): enabled
+#   saved stream /opt/aws/groundstation/customer_stream_config.json: names the
+#     dataflow device and the WAN and LAN ports of this module's variables
 #
-# On any missing path: emits OptDriftDetected=1 to CloudWatch (namespace
-# SyncPipeline, dimension InstanceId), prints the missing paths, exits 1.
-# On all-present: emits OptDriftDetected=0 and exits 0.
+# On any drift: emits OptDriftDetected=1 to CloudWatch (namespace SyncPipeline,
+# dimension InstanceId), prints what drifted, exits 1.
+# On none: emits OptDriftDetected=0 and exits 0.
 resource "aws_ssm_document" "opt_drift_check" {
   name            = "${var.project_name}-sync-opt-drift-check"
   document_type   = "Command"
   document_format = "JSON"
   content = jsonencode({
     schemaVersion = "2.2"
-    description   = "Drift detection for the sync receiver EC2 instance: asserts /opt/scripts/sync_receiver_arm.sh and sync_receiver_finish.sh exist and are executable, and /opt/scripts/sync_receiver_listen.py exists. Emits OptDriftDetected=1 to CloudWatch (SyncPipeline) on drift; 0 on OK."
+    description   = "Drift detection for the sync receiver EC2 instance: asserts the /opt/scripts set, the three sync-receiver systemd units, rtlogic-ddx enabled and the saved DDX stream device and ports. Emits OptDriftDetected=1 to CloudWatch (SyncPipeline) on drift; 0 on OK."
     mainSteps = [
       {
         action = "aws:runShellScript"
@@ -42,21 +47,42 @@ resource "aws_ssm_document" "opt_drift_check" {
             "NAMESPACE=\"SyncPipeline\"",
             "MISSING=\"\"",
             "",
-            "# Helper scripts invoked directly via SSM must exist and be executable",
-            "for f in /opt/scripts/sync_receiver_arm.sh /opt/scripts/sync_receiver_finish.sh; do",
+            "# Scripts run directly (SSM, systemd) must exist and be executable",
+            "for f in /opt/scripts/sync_receiver_provision.sh /opt/scripts/sync_receiver_finish.sh /opt/scripts/sync_receiver_health.sh; do",
             "  if [ ! -x \"$f\" ]; then MISSING=\"$MISSING $f\"; fi",
             "done",
             "",
-            "# Live-UDP listener (launched by sync_receiver_arm.sh) must be present",
-            "if [ ! -f /opt/scripts/sync_receiver_listen.py ]; then MISSING=\"$MISSING /opt/scripts/sync_receiver_listen.py\"; fi",
+            "# Python scripts must be present",
+            "for f in /opt/scripts/sync_receiver_listen.py /opt/scripts/sync_receiver_inject.py; do",
+            "  if [ ! -f \"$f\" ]; then MISSING=\"$MISSING $f\"; fi",
+            "done",
+            "",
+            "# The three sync-receiver units: present and enabled",
+            "for u in sync-receiver-install-scripts sync-receiver-verify-manifest sync-receiver-listener; do",
+            "  if [ ! -f \"/etc/systemd/system/$u.service\" ]; then MISSING=\"$MISSING unit-file:$u\"; fi",
+            "  if [ \"$(systemctl is-enabled \"$u.service\" 2>/dev/null)\" != \"enabled\" ]; then MISSING=\"$MISSING not-enabled:$u\"; fi",
+            "done",
+            "",
+            "# The AMI's DDX service must start at boot",
+            "if [ \"$(systemctl is-enabled rtlogic-ddx.service 2>/dev/null)\" != \"enabled\" ]; then MISSING=\"$MISSING not-enabled:rtlogic-ddx\"; fi",
+            "",
+            "# Saved DDX stream: dataflow device and both ports",
+            "STREAM=/opt/aws/groundstation/customer_stream_config.json",
+            "if [ ! -f \"$STREAM\" ]; then",
+            "  MISSING=\"$MISSING $STREAM\"",
+            "else",
+            "  grep -Eq '\"wanConfigDevice\": *\"${var.receiver_dataflow_device}\"' \"$STREAM\" || MISSING=\"$MISSING stream-device\"",
+            "  grep -Eq '\"wanConfigPort\": *${var.receiver_wan_port}[^0-9]' \"$STREAM\" || MISSING=\"$MISSING stream-wan-port\"",
+            "  grep -Eq '\"lanConfigPort\": *${var.receiver_lan_port}[^0-9]' \"$STREAM\" || MISSING=\"$MISSING stream-lan-port\"",
+            "fi",
             "",
             "if [ -n \"$MISSING\" ]; then",
-            "  echo \"DRIFT DETECTED -- missing or not executable:$MISSING\"",
+            "  echo \"DRIFT DETECTED -- missing, not executable, not enabled or wrong:$MISSING\"",
             "  aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 1 --unit Count --dimensions \"Name=InstanceId,Value=$INSTANCE_ID\" --region \"$REGION\"",
             "  exit 1",
             "fi",
             "",
-            "echo \"All receiver helper scripts intact -- no drift\"",
+            "echo \"Receiver scripts, units and saved stream intact -- no drift\"",
             "aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 0 --unit Count --dimensions \"Name=InstanceId,Value=$INSTANCE_ID\" --region \"$REGION\""
           ]
         }
@@ -68,7 +94,6 @@ resource "aws_ssm_document" "opt_drift_check" {
     Service = "sync-pipeline"
   })
 }
-
 ###############################################################################
 # SSM State Manager Association — daily drift check on the receiver instance
 ###############################################################################

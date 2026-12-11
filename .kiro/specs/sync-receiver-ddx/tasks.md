@@ -1,4 +1,4 @@
-# Implementation Plan: Sync Receiver Rebuilt Around the Dataflow Endpoint Application (DDX)
+﻿# Implementation Plan: Sync Receiver Rebuilt Around the Dataflow Endpoint Application (DDX)
 
 ## Overview
 
@@ -29,8 +29,8 @@ fails.
 
 ## Stage A - Pure Python / bash and tests (nothing deployed)
 
-- [ ] 1. **Listener service mode (`scripts/sync_receiver_listen.py`)**
-  - [ ] 1.1 VITA-49 header parser derived from flags (replaces the fixed 28-byte header): formula of
+- [x] 1. **Listener service mode (`scripts/sync_receiver_listen.py`)**
+  - [x] 1.1 VITA-49 header parser derived from flags (replaces the fixed 28-byte header): formula of
     design 5.4, drop counters per reason (`unsupported`, `malformed`, `empty`, `truncated`, `padded`),
     context packets (types 4/5) counted not written, `header_stats`, `--data-types` (default 0-3),
     raw tee receives every datagram (P2). Tests in `tests/test_sync_receiver_listen.py`: Hypothesis
@@ -39,7 +39,7 @@ fails.
     Delegate: `python`. Verify: `pytest tests/test_sync_receiver_listen.py` green; revert check on
     the parser fails the tests.
     - _Requirements: R4.2, R4.3, R4.4, R4.11, R13.1, R13.7_
-  - [ ] 1.2 Service mode: `--service --bind 127.0.0.1 --port --spool`; refuse `0.0.0.0` and the WAN
+  - [x] 1.2 Service mode: `--service --bind 127.0.0.1 --port --spool`; refuse `0.0.0.0` and the WAN
     port (P3); bind failure -> not ready; `SO_RCVBUF` 16 MiB requested and granted value logged;
     single-thread recv loop with 1 s timeout; `/run/sync_receiver/status.json` every 5 s
     (`bound`, `bind`, `rcvbuf`, `started_at`, `heartbeat`, `contact_id`, `contact_source`, `segment`,
@@ -47,7 +47,7 @@ fails.
     heartbeat advance; Python 3.9 compatibility (`python3.9 -m py_compile` or the repo's linter
     target).
     - _Requirements: R4.1, R4.10, R4.11, R13.2_
-  - [ ] 1.3 Contact following and segments: IMDSv2 token + `tags/instance/SyncContactId` every 5 s
+  - [x] 1.3 Contact following and segments: IMDSv2 token + `tags/instance/SyncContactId` every 5 s
     and at start (base URL injectable for tests); id regex `^[A-Za-z0-9-]{1,64}$`; segment
     `spool/<id>/` or `spool/unassigned-<UTC compact>/`; lazy file creation (`combined.cadu`,
     `raw_capture.bin`); `segment.json` rewritten every 30 s and at close; `.closed` / `.uploaded`
@@ -57,22 +57,22 @@ fails.
     refusal, prune. Delegate: `python`. Verify: `pytest tests/test_sync_receiver_listen.py`; revert
     check on the switch logic.
     - _Requirements: R4.5, R4.6, R4.7, R6.6, R13.2_
-  - [ ] 1.4 Signals: SIGUSR1 rotate (flush, close, `.closed`, `last_rotation.json`
+  - [x] 1.4 Signals: SIGUSR1 rotate (flush, close, `.closed`, `last_rotation.json`
     `{segment, closed_at, packets, bytes}`, go idle); SIGTERM flush+close then exit. Tests send real
     signals to a subprocess listener and assert files. Delegate: `python`. Verify: pytest green;
     SIGTERM test fails if the flush is removed.
     - _Requirements: R4.8, R4.9, R13.2_
 
-- [ ] 2. **Health script `scripts/sync_receiver_health.sh` (new)**
-  - [ ] 2.1 Read-only checks C1..C7, one JSON object on stdout, exit 0 only if all pass; output also
+- [x] 2. **Health script `scripts/sync_receiver_health.sh` (new)**
+  - [x] 2.1 Read-only checks C1..C7, one JSON object on stdout, exit 0 only if all pass; output also
     carries script sha256 set, AMI id, uptime. Test `tests/test_sync_receiver_health.py` runs the script
     with stubbed `systemctl`, `ss`, `ip`, `curl` on `PATH`: each check fails independently and the JSON
     names it; C6 distinguishes default route on eth1 from the source-route lookup. Delegate: `python`.
     Verify: `pytest tests/test_sync_receiver_health.py`; revert check: break one check, its test fails.
     - _Requirements: R5.4, R2.4, R2.5, R13.6_
 
-- [ ] 3. **Finish script `scripts/sync_receiver_finish.sh`**
-  - [ ] 3.1 Add 4th argument `outcome` (default `completed`), rotation via
+- [x] 3. **Finish script `scripts/sync_receiver_finish.sh`**
+  - [x] 3.1 Add 4th argument `outcome` (default `completed`), rotation via
     `systemctl kill -s USR1` with 15 s wait on `last_rotation.json`, segment selection with
     `unassigned-*` adoption (WARN, `adopted_from` recorded), evidence bundle (cap 50 MB, content list
     per R6.4, no IMDS credential paths), upload order evidence -> raw -> cadu (evidence/raw
@@ -82,23 +82,23 @@ fails.
     no credential path. Delegate: `python`. Verify: `pytest tests/test_sync_receiver_finish.py`;
     revert check on the order and on the outcome rule.
     - _Requirements: R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R13.4_
-  - [ ] 3.2 **Evidence-upload-on-FAILED behaviour test:** a dedicated test running finish with
+  - [x] 3.2 **Evidence-upload-on-FAILED behaviour test:** a dedicated test running finish with
     `outcome=failed`, empty capture and a missing frame file: evidence and raw are uploaded, exit
     code is 0, no cadu upload attempted; and the same inputs with `completed` exit 1 after evidence
     was uploaded (P1: evidence before any failure exit). Delegate: `python-haiku` (test only, explicit
     inputs). Verify: new test green; fails if the failed-outcome branch is reverted to exit 1.
     - _Requirements: R6.3, R6.5, R7.2, R13.4, R13.7_
 
-- [ ] 4. **Inject script `scripts/sync_receiver_inject.py` (new)**
-  - [ ] 4.1 Sender of framed VITA-49 datagrams to `127.0.0.1:<port>`: `--variants all` (7-word, no
+- [x] 4. **Inject script `scripts/sync_receiver_inject.py` (new)**
+  - [x] 4.1 Sender of framed VITA-49 datagrams to `127.0.0.1:<port>`: `--variants all` (7-word, no
     class id, trailer, context packet, truncated), `--count`, optional `--rate-bps` for the rate test
     (design 9.2 step 3/5b); Python 3.9 compatible. Test in `tests/test_sync_receiver_inject.py`:
     feed the injector into the real listener parser (task 1.1) and assert counters equal the injected
     counts per variant. Delegate: `python`. Verify: pytest green.
     - _Requirements: R10.5, R13.1_
 
-- [ ] 5. **Provisioning script `scripts/sync_receiver_provision.sh` (new)**
-  - [ ] 5.1 Idempotent, in order (design 5.1): wait for `eth1` (<=180 s) -> network pin
+- [x] 5. **Provisioning script `scripts/sync_receiver_provision.sh` (new)**
+  - [x] 5.1 Idempotent, in order (design 5.1): wait for `eth1` (<=180 s) -> network pin
     (networkd drop-in; default route only on eth0, source rule kept) -> sysctl `rmem_max=33554432` ->
     stream JSON (values from arguments/variables) -> wait DDX REST :80 (<=180 s) ->
     `configure_streams.py` with 6 attempts 10 s apart -> `sleep 2` -> `save_default_config.py` ->
@@ -112,8 +112,8 @@ fails.
     check: remove the retry loop and the test must fail. Delegate: `python`. Verify: pytest green.
     - _Requirements: R1.6, R1.7, R1.8, R2.1, R2.3, R2.4, R2.5, R2.6, R4.1, R4.10, R13.6_
 
-- [ ] 6. **`receiver_arm` Lambda (`lambdas/receiver_arm/handler.py`)**
-  - [ ] 6.1 Rewrite per design 5.5: validate contact id (reject = no tag, no start); `CreateTags`
+- [x] 6. **`receiver_arm` Lambda (`lambdas/receiver_arm/handler.py`)**
+  - [x] 6.1 Rewrite per design 5.5: validate contact id (reject = no tag, no start); `CreateTags`
     `SyncContactId` BEFORE `StartInstances`; tag failure does not stop the start but raises at the end;
     keep `_wait_for_running` and stale-`stopped` grace; `_wait_for_ssm_online` <=120 s; verify loop
     (`AWS-RunShellScript` health script, `GetCommandInvocation` poll 3 s, retry every 10 s until pass
@@ -127,8 +127,8 @@ fails.
     `pytest tests/test_receiver_arm.py`; revert check on tag-before-start ordering.
     - _Requirements: R5.1, R5.2, R5.3, R5.5, R5.6, R8.3, R13.3_
 
-- [ ] 7. **Canary `dtls_replay` mode**
-  - [ ] 7.1 Fixture `lambdas/network_canary/clienthello_contact9.bin` = first 143 bytes of the first
+- [x] 7. **Canary `dtls_replay` mode**
+  - [x] 7.1 Fixture `lambdas/network_canary/clienthello_contact9.bin` = first 143 bytes of the first
     datagram of
     `s3://groundstation-noaa20-sync-output-471112743408/contacts/2026/11/26/ccc4fe43-eb79-4ac3-9ebe-80d44330908a/raw/raw_capture.bin`.
     Extraction is a one-off READ of that object (user's S3 read allowed for this task only; no write,
@@ -137,9 +137,9 @@ fails.
     throwaway extraction script is deleted after use (workflow rule).
     Delegate: orchestrator runs the read, `python-haiku` writes the fixture-hash test. Verify: file is
     143 bytes; `tests/test_network_canary.py` asserts size and SHA-256.
-    - Recorded SHA-256: _(fill in at execution)_
+    - Recorded SHA-256: `cd8697ecfac0d9b8ac921e64dc3210a8d58e4edf26a1e288eec3e301c933bc14` (143 bytes, S3 range read of contact #9 raw_capture.bin, ETag 19e0d21830c11306c09f5b7285557514; header 16 fe ff, record length 0x0082)
     - _Requirements: R9.3_
-  - [ ] 7.2 `dtls_replay` mode in `lambdas/network_canary/handler.py` (design 5.8): event
+  - [x] 7.2 `dtls_replay` mode in `lambdas/network_canary/handler.py` (design 5.8): event
     `{mode, target_ip, port, attempts=3, timeout_s=1.0}`, defaults from env; ephemeral socket,
     retransmit up to `attempts`; classify first reply (content type 22, version `fe ff`/`fe fd`,
     handshake 3 or 2 -> `pass`; other -> `fail` with types; none -> `no_reply`; other source ->
@@ -150,7 +150,7 @@ fails.
     `pytest tests/test_network_canary.py`; revert check on the classification.
     - _Requirements: R9.1, R9.2, R9.4, R13.5_
 
-- [ ] 8. **Checkpoint A - Python/bash complete**
+- [x] 8. **Checkpoint A - Python/bash complete**
   - Full `pytest` green (whole repo suite, not only the changed files); ruff/flake8 per repo
     config if present; no stale test left from the behaviour change (workflow "Test Consistency").
     Delegate: `python-haiku` runs the suite. Verify: 100% green, result quoted.
@@ -159,7 +159,7 @@ fails.
 ## Stage B - Terraform (plan-only; nothing applied)
 
 - [ ] 9. **Terraform changes in `infra/modules/sync_pipeline/` (delegate: `terraform`, all PLAN-ONLY)**
-  - [ ] 9.1 `variables.tf`: remove `receiver_udp_port`; add `receiver_ami_id` (validated `ami-` +
+  - [x] 9.1 `variables.tf`: remove `receiver_udp_port`; add `receiver_ami_id` (validated `ami-` +
     hex), `receiver_wan_port` (55888), `receiver_lan_port` (50000) with 1..65535 and not-equal
     validation, `receiver_dataflow_device` (`eth1`), `ddx_max_wan_rate_bps` (4000000000),
     `receiver_verify_timeout_seconds` (120); instance-type allow-list validation (>= 4 vCPUs; list,
@@ -167,7 +167,7 @@ fails.
     inspection doc (do NOT look it up with a `most_recent` data source). Verify: `terraform validate`,
     `terraform fmt -check`.
     - _Requirements: R1.1, R1.3, R3.1_
-  - [ ] 9.2 `ec2.tf` + `files/receiver_user_data.sh.tftpl` (new): `ami = var.receiver_ami_id`, plan-time
+  - [x] 9.2 `ec2.tf` + `files/receiver_user_data.sh.tftpl` (new): `ami = var.receiver_ami_id`, plan-time
     `precondition`/`check` (owner `575398917104`, name prefix `groundstation-al2023-ddx2.6.2-ami-`);
     `user_data` with the provisioning script sha256 embedded, `user_data_replace_on_change = true`;
     `metadata_options.instance_metadata_tags = "enabled"` (IMDSv2 still required, hop limit 1);
@@ -178,20 +178,20 @@ fails.
     fetch, ordering before the NIC re-pin unit, route pin, hash embedded) is written by `python`.
     Verify: validate, fmt, pytest render test (fails if the template drops the eth1 wait).
     - _Requirements: R1.2, R1.4, R1.5, R3.2, R12.2, R12.5, R13.6_
-  - [ ] 9.3 `s3.tf`: `aws_s3_object` for `software/sync_receiver/{sync_receiver_provision.sh,
+  - [x] 9.3 `s3.tf`: `aws_s3_object` for `software/sync_receiver/{sync_receiver_provision.sh,
     sync_receiver_listen.py, sync_receiver_finish.sh, sync_receiver_health.sh, sync_receiver_inject.py,
     MANIFEST.sha256}` (SSE-KMS pipeline key, `etag` = file hash, `depends_on` of the instance).
     `MANIFEST.sha256` generated from the files (Terraform `filesha256` rendered, not a committed
     hand-edited file). Verify: validate; plan shows only new objects.
     - _Requirements: R1.5, R12.4_
-  - [ ] 9.4 `lambda.tf`: `receiver_arm` env vars, timeout 420 -> 540 (stays below
+  - [x] 9.4 `lambda.tf`: `receiver_arm` env vars, timeout 420 -> 540 (stays below
     `contact_pre_pass_duration_seconds`), role gains `ec2:CreateTags` (instance ARN,
     `ForAllValues:StringEquals aws:TagKeys = SyncContactId`), `ssm:GetCommandInvocation`
     (Checkov skip with justification, like `DescribeInstanceInformation`),
     `cloudwatch:PutMetricData` (`cloudwatch:namespace = SyncPipeline`). Package for canary includes
     `clienthello_contact9.bin` (check the zip `source_dir` picks it up). Verify: validate; plan.
     - _Requirements: R5.7, R9.3, R12.1_
-  - [ ] 9.5 `eventbridge.tf` + `step_functions.tf`: new rule `contact_failed` (`FAILED`,
+  - [x] 9.5 `eventbridge.tf` + `step_functions.tf`: new rule `contact_failed` (`FAILED`,
     `AWS_FAILED`, sync profile) -> state machine with `outcome = failed`; COMPLETED target input gains
     `outcome = completed`; PREPASS untouched. State machine passes `outcome` as 4th finish argument;
     after `StopReceiver` a `Choice` (`failed` -> SNS publish with evidence prefix -> `Succeed`; else
@@ -199,26 +199,26 @@ fails.
     what it does today first). Confirm SNS publish permission in the plan. Verify: validate; plan;
     `aws events test-event-pattern` with the recorded #9 event is run in task 12.2, not here.
     - _Requirements: R7.1, R7.2, R7.3, R12.1_
-  - [ ] 9.6 `monitoring.tf` + `ssm_drift_check.tf`: alarms `DdxReadyFailure`, `ListenerReadyFailure`
+  - [x] 9.6 `monitoring.tf` + `ssm_drift_check.tf`: alarms `DdxReadyFailure`, `ListenerReadyFailure`
     (shape of `receiver_ready_failure`, shared SNS topic, `notBreaching`), `ReceiverReadyFailure`
     text updated; drift document also checks the `/opt/scripts` set (arm removed; health, inject,
     provision added), the three units, `systemctl is-enabled rtlogic-ddx`, saved stream device and
     ports, emitting `OptDriftDetected`. Verify: validate; plan.
     - _Requirements: R8.1, R8.2_
-  - [ ] 9.7 `network_canary.tf` + `outputs.tf`: `CANARY_PORT` = WAN port; outputs
+  - [x] 9.7 `network_canary.tf` + `outputs.tf`: `CANARY_PORT` = WAN port; outputs
     `receiver_dataflow_ip`, `receiver_ami_id`. ASCII-only test over every `description`/`name`/tag
     value in the module (`tests/test_terraform_ascii.py`, by `python-haiku` if absent). Verify:
     validate; pytest ASCII test.
     - _Requirements: R3.2, R10 (outputs for scripts), R12.3, R13.6_
 
 - [ ] 10. **Checkpoint B - Terraform validated (no apply)**
-  - [ ] 10.1 `terraform validate` + `terraform fmt -check` + `terraform plan` (plan-only, subagent)
+  - [x] 10.1 `terraform validate` + `terraform fmt -check` + `terraform plan` (plan-only, subagent)
     on the root; the plan must match R11.2: instance replace, ENI attachment replace, EIP update,
     Lambda env/IAM, new rule/alarms/S3 objects, canary env; NO change to DFEG, mission profile,
     dataflow ENI, SG, KMS key or buckets. Anything else is a finding and blocks the task. Delegate:
     `terraform`. Verify: plan summary in the conversation.
     - _Requirements: R11.2, R13.6_
-  - [ ] 10.2 Checkov via `security-scanner`: `checkov -d . --quiet --download-external-modules false`
+  - [x] 10.2 Checkov via `security-scanner`: `checkov -d . --quiet --download-external-modules false`
     on the changed files; HIGH/CRITICAL block; skips justified in comments (ASCII). Delegate:
     `security-scanner`. Verify: clean report quoted.
     - _Requirements: R12.1, R12.3_
@@ -226,14 +226,14 @@ fails.
 ## Stage C - Documentation and learning (same change set)
 
 - [ ] 11. **Docs, steering and skill updates (per design section 13 and R14.3)**
-  - [ ] 11.1 Docs that follow the implementation: `docs/SYNC_PIPELINE.md` (new sequence, manual
+  - [x] 11.1 Docs that follow the implementation: `docs/SYNC_PIPELINE.md` (new sequence, manual
     prerequisites removed, superseded statements marked not deleted), `docs/ARCHITECTURE.md`,
     `docs/README.md` index, `docs/LESSONS_SYNC_FIRST_CONTACTS.md` follow-ups status,
     `docs/RUNBOOK.md` if it names the arm step (grep first), `docs/diagrams` regenerated only if the
     architecture changed from what is drawn (use the `render-awsdac-diagram` skill). Delegate: `docs`.
     Verify: links resolve (repo link check if present, else manual); no contradictions (see 16.1).
     - _Requirements: R14.1, R14.2, R14.3_
-  - [ ] 11.2 Learning backport (workflow "Continuous Learning Loop"): `.kiro/steering/aws-knowledge.md`
+  - [x] 11.2 Learning backport (workflow "Continuous Learning Loop"): `.kiro/steering/aws-knowledge.md`
     and `.kiro/skills/aws-ground-station/` get the DDX/DTLS facts, instance-tag contact id via IMDS,
     DDX stream and NIC pin gotchas, in the symptom / incorrect / correct format. Placeholders for
     anything only learned at the dry run are filled in task 15.4. Delegate: `docs`. Verify: entries
@@ -253,14 +253,15 @@ fails.
     A green. Use `scripts/gs_list_sync_contacts.ps1`. Verify: output quoted. If any sync contact is
     booked, STOP and propose a different window.
     - _Requirements: R11.1_
-  - [ ] 12.2 **FAILED event shape (U9, R7.4):** inspect the `contact_prepass`/completed rule
+  - [x] 12.2 **FAILED event shape (U9, R7.4):** inspect the `contact_prepass`/completed rule
     invocation history around 2026-11-26 11:42 UTC (read-only), save the recorded event as a test
-    fixture (`tests/fixtures/contact9_failed_event.json`) and run
+    fixture (`tests/fixtures/contact8_failed_event.json`) and run
     `aws events test-event-pattern` against the new `contact_failed` pattern. If no event exists,
     record that in `docs/CONTACTS.md` and in Spec gaps (G4) and keep deviation row 5 as residual.
     Delegate: orchestrator (read) + `python-haiku` (fixture test). Verify: pattern matches the fixture
     or the absence is documented.
     - _Requirements: R7.4_
+    - **G4 closed:** FAILED event observed live on contact #8 (2026-11-22 11:23:59 UTC); `aws events test-event-pattern` against the deployed rule is run by the orchestrator after the apply (12.5/12.6)
   - [ ] 12.3 **CHECKPOINT - plan summary and USER AGREEMENT (blocking).** `terraform` subagent
     produces `plan` and the orchestrator shows the user the summary (resources, change type, every
     destroy/replace, the instance replacement and its consequences: new instance id changes Lambda env,
@@ -452,5 +453,7 @@ user agreement and apply (one at a time).
 | G3 | Bash scripts and `*.tftpl` are delegated to the `python` agent | Rule added to `.kiro/steering/delegation-and-safety.md` |
 | G5 | Pin AMI `ami-0da9217abb117f5a1` (`groundstation-al2023-ddx2.6.2-ami-2026-11-23T17-00-34.194Z`, the one inspected) | Task 9.1; plan-time check on owner 575398917104 and name prefix; re-verify it still exists at cutover (12.2) |
 | G8 | Runtime script changes after cutover (e.g. evidence paths found in the dry run) are collected into ONE batch, applied once with its own plan summary and agreement | Task 14.7 records the changes; one follow-up apply, not one per script |
+| G10 | User-data template lives at `scripts/receiver_user_data.sh.tftpl`, not `infra/modules/sync_pipeline/files/` (agent-profile denies python writes under `infra/**`; `scripts/` matches where the other receiver scripts live) | Task 9.2: the terraform agent calls `templatefile("${path.module}/../../../scripts/receiver_user_data.sh.tftpl", {...})`; `tests/test_user_data_render.py` reads that path; `.gitattributes` gains `*.tftpl text eol=lf` |
+| G11 | Non-ASCII argument values outside sync_pipeline (count and files) are tracked debt: strict guard on sync_pipeline + root now; known-debt test elsewhere; fix in a separate change after cutover (user, option A, 2026-12-11) | tests/test_terraform_ascii.py: test_terraform_ascii_strict_scope (STRICT, no xfail) + test_terraform_ascii_no_new_debt (PASS) + test_terraform_ascii_debt_cleared (xfail(strict=True)); KNOWN_DEBT regenerated with the string/heredoc-aware lexer (the earlier scanner treated any '/*' as a block comment and undercounted at 18): 28 violations in 13 files outside sync_pipeline - compute_bakeoff (iam.tf 5, outputs.tf 3, variables.tf 3), mission_profile (main.tf 1, variables.tf 1), observability (main.tf 2), sdr_pipeline (eventbridge.tf 1, lut_cache.tf 1, monitoring.tf 1, step_functions.tf 7), viirs_visualization (codebuild.tf 1, main.tf 1, monitoring.tf 1). Strict scope (sync_pipeline + root infra/*.tf): 0 violations under the corrected scanner |
 
 G4, G6, G7 and G9 stay as described above.

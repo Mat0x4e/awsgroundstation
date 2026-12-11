@@ -632,6 +632,10 @@ verified by `simulate-principal-policy` / `simulate-custom-policy`). The correct
 plan -- using the real Lambda and state machine, not operator credentials -- is in
 [`docs/SYNC_DRY_RUN.md`](SYNC_DRY_RUN.md).
 
+**EventBridge FAILED event fixture:** Contact #8's FAILED event at 2026-11-22 11:23:59 UTC is
+recorded in `tests/fixtures/contact8_failed_event.json` and used by task 12.2 to validate the
+EventBridge `contact_failed` rule pattern matching.
+
 ---
 
 ## Contact #9 — first SYNC contact, retry of #8 (packet-format experiment)

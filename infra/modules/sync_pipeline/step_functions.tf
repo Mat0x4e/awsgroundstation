@@ -2,10 +2,14 @@
 #
 # Flow: DeriveDateOnly -> DeriveDateParts -> BuildContactDate -> WaitForDelivery
 #       -> FinishReceiver (SSM: stop listener, upload the CADU frame capture)
-#       -> WaitForFinish -> CheckFinishStatus -> StopReceiver
-#       -> SubmitBatchAggregation (shared Batch job: RT-STPS -> RDR -> CSPP)
-#       -> StartVisualization -> PipelineSucceeded
-#       -> (any stage) FailureNotify -> FailExecution
+#       -> WaitForFinish -> CheckFinishStatus -> StopReceiver -> RouteByOutcome
+#       outcome = completed:
+#          -> SubmitBatchAggregation (shared Batch job: RT-STPS -> RDR -> CSPP)
+#          -> StartVisualization -> PipelineSucceeded
+#       outcome = failed (contact FAILED / AWS_FAILED, see eventbridge.tf):
+#          -> NotifyEvidence (SNS with the evidence prefix) -> FailedContactHandled
+#          (no aggregation: there is nothing to aggregate)
+#       -> (finish failure) StopReceiverOnFailure -> ReceiverFailure -> FailExecution
 #
 # Architecture principle: sync and async converge at the first common artifact
 # (the frame capture in S3) and share everything after it. This state machine
@@ -43,7 +47,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
   type     = "STANDARD"
 
   definition = jsonencode({
-    Comment = "NOAA-20 synchronous demod/decode pipeline — receiver handoff + shared Batch aggregation + visualization"
+    Comment = "NOAA-20 synchronous demod/decode pipeline - receiver handoff + shared Batch aggregation + visualization"
     # Budget (worst case, single aggregation attempt):
     #   WaitForDelivery                     30 s
     #   FinishReceiver (SSM executionTimeout) 1800 s
@@ -73,6 +77,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
           "contact_id.$"   = "$.contact_id"
           "bucket.$"       = "$.bucket"
           "satellite_id.$" = "$.satellite_id"
+          "outcome.$"      = "$.outcome"
           "date_only.$"    = "States.ArrayGetItem(States.StringSplit($.contact_time, 'T'), 0)"
         }
         Next = "DeriveDateParts"
@@ -85,6 +90,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
           "contact_id.$"   = "$.contact_id"
           "bucket.$"       = "$.bucket"
           "satellite_id.$" = "$.satellite_id"
+          "outcome.$"      = "$.outcome"
           "date_parts.$"   = "States.StringSplit($.date_only, '-')"
         }
         Next = "BuildContactDate"
@@ -97,6 +103,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
           "contact_id.$"   = "$.contact_id"
           "bucket.$"       = "$.bucket"
           "satellite_id.$" = "$.satellite_id"
+          "outcome.$"      = "$.outcome"
           "contact_date.$" = "States.Format('{}/{}/{}', $.date_parts[0], $.date_parts[1], $.date_parts[2])"
         }
         Next = "WaitForDelivery"
@@ -112,20 +119,22 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
       }
 
       # ── 3. FinishReceiver ──────────────────────────────────────────────────
-      # Sends scripts/sync_receiver_finish.sh via SSM: stops the live-UDP
-      # listener, assembles the capture into a combined CADU and uploads it
-      # (+ the raw capture) to S3. RT-STPS is NOT run here any more: it is part
-      # of the shared Batch aggregation chain (see SubmitBatchAggregation).
+      # Sends scripts/sync_receiver_finish.sh via SSM: rotates the listener's
+      # segment, uploads the evidence bundle first, then the raw capture and the
+      # combined CADU frames. The 4th argument is the outcome (completed|failed):
+      # with failed, an empty capture is not an error (exit 0, evidence uploaded).
+      # RT-STPS is NOT run here: it is part of the shared Batch aggregation chain
+      # (see SubmitBatchAggregation).
       FinishReceiver = {
         Type     = "Task"
-        Comment  = "SSM: stop listener, upload the CADU frame capture"
+        Comment  = "SSM: rotate the listener segment, upload evidence, raw capture and CADU frames"
         Resource = "arn:aws:states:::aws-sdk:ssm:sendCommand"
         Parameters = {
           InstanceIds  = [aws_instance.receiver.id]
           DocumentName = "AWS-RunShellScript"
           Comment      = "Finish sync receiver"
           Parameters = {
-            "commands.$"     = "States.Array(States.Format('/opt/scripts/sync_receiver_finish.sh {} {} {}', $.bucket, $.contact_id, $.contact_date))"
+            "commands.$"     = "States.Array(States.Format('/opt/scripts/sync_receiver_finish.sh {} {} {} {}', $.bucket, $.contact_id, $.contact_date, $.outcome))"
             executionTimeout = ["1800"]
           }
           TimeoutSeconds = 1800
@@ -145,7 +154,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
         Catch = [
           {
             ErrorEquals = ["States.ALL"]
-            Next        = "ReceiverFailure"
+            Next        = "StopReceiverOnFailure"
             ResultPath  = "$.error"
           }
         ]
@@ -214,13 +223,13 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
           "Cause.$" = "States.Format('SSM command {} on instance ${aws_instance.receiver.id} finished with status {}', $.finish.command_id, $.finish_poll.status)"
         }
         ResultPath = "$.error"
-        Next       = "ReceiverFailure"
+        Next       = "StopReceiverOnFailure"
       }
 
       # ── 4. StopReceiver ────────────────────────────────────────────────────
-      # The receiver's data is now in S3; stop it so it isn't left running (and
-      # billing) between passes. Best-effort -- a stop failure should not fail
-      # the whole pipeline when the science data already made it to S3.
+      # The receiver's data is now in S3 (evidence at least); stop it so it isn't
+      # left running (and billing) between passes. Best-effort -- a stop failure
+      # should not fail the whole pipeline when the data already made it to S3.
       StopReceiver = {
         Type     = "Task"
         Comment  = "Stop the receiver EC2 now that its data is in S3"
@@ -232,11 +241,50 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
         Catch = [
           {
             ErrorEquals = ["States.ALL"]
-            Next        = "SubmitBatchAggregation"
+            Next        = "RouteByOutcome"
             ResultPath  = "$.stop_error"
           }
         ]
-        Next = "SubmitBatchAggregation"
+        Next = "RouteByOutcome"
+      }
+
+      # ── 4a. RouteByOutcome ─────────────────────────────────────────────────
+      # A FAILED contact has no (or partial) frames: it must not reach the
+      # aggregation job. Its value is the evidence bundle, announced by SNS.
+      RouteByOutcome = {
+        Type    = "Choice"
+        Comment = "failed -> notify with the evidence prefix and end; anything else -> aggregation"
+        Choices = [
+          {
+            Variable     = "$.outcome"
+            StringEquals = "failed"
+            Next         = "NotifyEvidence"
+          }
+        ]
+        Default = "SubmitBatchAggregation"
+      }
+
+      NotifyEvidence = {
+        Type     = "Task"
+        Comment  = "Publish the FAILED contact evidence location to SNS, then end without aggregation"
+        Resource = "arn:aws:states:::aws-sdk:sns:publish"
+        Parameters = {
+          TopicArn = var.sns_topic_arn
+          Message = {
+            "contact_id.$"      = "$.contact_id"
+            "outcome.$"         = "$.outcome"
+            "evidence_prefix.$" = "States.Format('s3://{}/contacts/{}/{}/evidence/', $.bucket, $.contact_date, $.contact_id)"
+            "stage"             = "NotifyEvidence"
+          }
+          Subject = "Sync Pipeline - Contact FAILED, evidence captured"
+        }
+        ResultPath = null
+        Next       = "FailedContactHandled"
+      }
+
+      FailedContactHandled = {
+        Type    = "Succeed"
+        Comment = "Contact FAILED: evidence uploaded, receiver stopped, no aggregation"
       }
 
       # ── 5. SubmitBatchAggregation ─────────────────────────────────────────
@@ -385,6 +433,26 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
         Comment = "Receiver handoff, shared Batch aggregation, and visualization complete"
       }
 
+      # Best effort: the finish failed, but the instance must not be left running
+      # and billing. A stop error is ignored (the SNS notification still goes out).
+      StopReceiverOnFailure = {
+        Type     = "Task"
+        Comment  = "Stop the receiver EC2 after a finish failure (best effort), then notify"
+        Resource = "arn:aws:states:::aws-sdk:ec2:stopInstances"
+        Parameters = {
+          InstanceIds = [aws_instance.receiver.id]
+        }
+        ResultPath = null
+        Catch = [
+          {
+            ErrorEquals = ["States.ALL"]
+            Next        = "ReceiverFailure"
+            ResultPath  = "$.stop_error"
+          }
+        ]
+        Next = "ReceiverFailure"
+      }
+
       ReceiverFailure = {
         Type     = "Task"
         Comment  = "Publish receiver handoff failure to SNS and fail the execution"
@@ -396,7 +464,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
             "error.$" = "$.error"
             "stage"   = "FinishReceiver"
           }
-          Subject = "Sync Pipeline — Receiver Handoff Failed"
+          Subject = "Sync Pipeline - Receiver Handoff Failed"
         }
         ResultPath = null
         Next       = "FailExecution"
@@ -413,7 +481,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
             "error.$" = "$.error"
             "stage"   = "SubmitBatchAggregation"
           }
-          Subject = "Sync Pipeline — Aggregation Failed"
+          Subject = "Sync Pipeline - Aggregation Failed"
         }
         ResultPath = null
         Next       = "FailExecution"
@@ -422,7 +490,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
       FailExecution = {
         Type  = "Fail"
         Error = "SyncPipelineFailure"
-        Cause = "Pipeline failed — see SNS notification for details"
+        Cause = "Pipeline failed - see SNS notification for details"
       }
     }
   })

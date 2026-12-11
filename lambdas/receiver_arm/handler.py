@@ -1,28 +1,29 @@
-"""Receiver Arm Lambda for the synchronous NOAA-20 pipeline.
+"""Receiver Arm Lambda for the synchronous NOAA-20 pipeline (DDX design 5.5).
 
-Starts the pre-provisioned sync receiver EC2 instance, waits for it to reach
-running state AND for its SSM agent to register as Online, then issues an SSM
-Run Command to arm the live-UDP listener in the background BEFORE AOS. Invoked
-directly by an EventBridge PREPASS rule (contactStatus PREPASS), not by Step
-Functions -- there is no S3 buffer in this path, so the listener must already
-be bound and ready the moment Ground Station starts streaming to the dataflow
-endpoint.
+Invoked directly by the EventBridge PREPASS rule. There is no arming command
+any more: the Dataflow Endpoint application (DDX) and the listener service
+start by themselves at boot. This Lambda only
 
-The SSM-online wait matters: EC2 "running" only means the instance has booted,
-not that the SSM agent has registered yet (scripts/deploy_aggregation.sh hits
-this same gap and explicitly polls for it -- "the SSM agent registers a little
-after the instance reports running"). Skipping this wait risks send_command
-failing with InvalidInstanceId right when it matters most: moments before AOS,
-with no S3 buffer to fall back on if the arm command is lost.
+  1. validates the contact id and writes it as the instance tag
+     ``SyncContactId`` (the listener reads it over IMDS), BEFORE the start,
+  2. starts the instance and waits for ``running`` and for SSM Online,
+  3. runs the read-only health script (``sync_receiver_health.sh``) until all
+     checks pass or ``VERIFY_TIMEOUT_SECONDS`` elapses,
+  4. emits the CloudWatch metrics ``ReceiverReadyFailure``,
+     ``DdxReadyFailure`` and ``ListenerReadyFailure`` (namespace
+     ``SyncPipeline``, dimension ``InstanceId``) and logs the time-to-ready.
 
-Terraform-side config: Python 3.12 runtime, 256 MB memory, 420s timeout (see
-lambda.tf and variables.tf's contact_pre_pass_duration_seconds for the timing
-budget this is sized against).
+Capture does not depend on this Lambda after the tag and the start: if it dies
+or fails, DDX and the listener still come up and the pass is recorded
+(an untagged start records into ``unassigned-*`` and finish adopts it).
+
+Terraform-side config: Python 3.12 runtime, 540 s timeout (design 5.5 budget).
 """
 
 import json
 import logging
 import os
+import re
 import time
 
 import boto3
@@ -32,74 +33,140 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 INSTANCE_ID = os.environ["RECEIVER_INSTANCE_ID"]
-UDP_PORT = os.environ["RECEIVER_UDP_PORT"]
-SCRIPT_PATH = "/opt/scripts/sync_receiver_arm.sh"
-SSM_EXECUTION_TIMEOUT = 120  # arming is fire-and-forget (nohup'd listener); this just starts it
+WAN_PORT = os.environ.get("RECEIVER_WAN_PORT", "55888")
+LAN_PORT = os.environ.get("RECEIVER_LAN_PORT", "50000")
+DATAFLOW_IP = os.environ.get("RECEIVER_DATAFLOW_IP", "")
+VERIFY_TIMEOUT_SECONDS = int(os.environ.get("VERIFY_TIMEOUT_SECONDS", "120"))
+
+HEALTH_SCRIPT_PATH = "/opt/scripts/sync_receiver_health.sh"
+HEALTH_EXECUTION_TIMEOUT = 60
+TAG_KEY = "SyncContactId"
+CONTACT_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")  # same syntax as the listener
+
+METRIC_NAMESPACE = "SyncPipeline"
+# Which failed health check ids feed which metric (design 5.6).
+DDX_CHECKS = ("C1", "C2", "C3", "C6", "C7")
+LISTENER_CHECKS = ("C4", "C5")
+
 RUNNING_POLL_INTERVAL_SECONDS = 5
 RUNNING_POLL_MAX_ATTEMPTS = 48  # 48 x 5s = 240s max
 STOPPED_GRACE_SECONDS = 30  # see _wait_for_running: tolerate stale "stopped" after start
 _FAILED_START_STATES = ("stopped", "stopping", "shutting-down", "terminated")
 SSM_ONLINE_POLL_INTERVAL_SECONDS = 5
 SSM_ONLINE_POLL_MAX_ATTEMPTS = 24  # 24 x 5s = 120s max
+VERIFY_RETRY_INTERVAL_SECONDS = 10
+INVOCATION_POLL_INTERVAL_SECONDS = 3
+_INVOCATION_PENDING = ("Pending", "InProgress", "Delayed", "Cancelling")
+
+
+class ReceiverNotReady(RuntimeError):
+    """Raised when the receiver did not pass its readiness checks."""
 
 
 def lambda_handler(event, context):
-    """Start the receiver EC2 instance and arm its UDP listener ahead of AOS.
+    """Tag, start and verify the receiver ahead of AOS.
 
-    Expected event keys (from eventbridge.tf's input_transformer, sourced from
-    the Ground Station Contact State Change PREPASS event detail):
-      - bucket (str): S3 bucket to eventually upload this contact's data to
-      - contact_id (str): Unique identifier for the Ground Station contact
-      - contact_time (str): Event timestamp, e.g. "2026-09-06T11:47:59Z"
+    Expected event key: ``contact_id`` (the Ground Station contact id). Other
+    keys sent by the EventBridge input transformer are ignored.
 
-    contact_date is derived here (not by the EventBridge input_transformer,
-    which substitutes whole values and cannot reformat a timestamp) as
-    YYYY/MM/DD, matching the S3 layout convention used throughout the rest of
-    this pipeline and modules/sdr_pipeline.
-
-    Returns:
-      dict with keys:
-        - command_id (str): SSM Command ID
-        - instance_id (str): EC2 instance ID
+    Returns a dict with ``instance_id``, ``contact_id`` and
+    ``time_to_ready_seconds``.
     """
-    bucket = event["bucket"]
-    contact_id = event["contact_id"]
-    contact_date = event["contact_time"].split("T")[0].replace("-", "/")
+    contact_id = event.get("contact_id")
+    if not isinstance(contact_id, str) or not CONTACT_ID_RE.match(contact_id):
+        logger.error(
+            json.dumps({"action": "receiver_arm_invalid_contact_id", "contact_id": repr(contact_id)[:80]})
+        )
+        raise ValueError(f"Invalid contact_id (expected {CONTACT_ID_RE.pattern}): {contact_id!r}")
 
     logger.info(
         json.dumps(
-            {
-                "action": "receiver_arm_start",
-                "instance_id": INSTANCE_ID,
-                "bucket": bucket,
-                "contact_id": contact_id,
-                "contact_date": contact_date,
-            }
+            {"action": "receiver_arm_start", "instance_id": INSTANCE_ID, "contact_id": contact_id}
         )
     )
 
     ec2 = boto3.client("ec2")
     ssm = boto3.client("ssm")
+    cloudwatch = boto3.client("cloudwatch")
 
+    tag_error = None
+    try:
+        _tag_contact(ec2, INSTANCE_ID, contact_id)
+    except ClientError as e:
+        # Not fatal for capture: an untagged start records into unassigned-*
+        # and finish adopts it. Start anyway, raise at the end.
+        tag_error = e
+        logger.error(
+            json.dumps(
+                {"action": "contact_tag_error", "instance_id": INSTANCE_ID, "error": str(e)}
+            )
+        )
+
+    started_at = time.monotonic()
     _start_instance(ec2, INSTANCE_ID)
-    _wait_for_running(ec2, INSTANCE_ID)
-    _wait_for_ssm_online(ssm, INSTANCE_ID)
-    command_id = _send_command(ssm, INSTANCE_ID, bucket, contact_id, contact_date)
 
+    if tag_error is not None:
+        _emit_metrics(cloudwatch, INSTANCE_ID, receiver=1, ddx=0, listener=0)
+        raise RuntimeError(
+            f"Tagging {INSTANCE_ID} with {TAG_KEY} failed (instance was started anyway): {tag_error}"
+        ) from tag_error
+
+    try:
+        _wait_for_running(ec2, INSTANCE_ID)
+        _wait_for_ssm_online(ssm, INSTANCE_ID)
+    except RuntimeError:
+        _emit_metrics(cloudwatch, INSTANCE_ID, receiver=1, ddx=0, listener=0)
+        raise
+
+    failed = _verify_until_ready(ssm, INSTANCE_ID, contact_id)
+    time_to_ready = round(time.monotonic() - started_at, 1)
+
+    if failed:
+        _emit_metrics(
+            cloudwatch,
+            INSTANCE_ID,
+            receiver=1,
+            ddx=int(any(c in DDX_CHECKS for c in failed)),
+            listener=int(any(c in LISTENER_CHECKS for c in failed)),
+        )
+        logger.error(
+            json.dumps(
+                {
+                    "action": "receiver_not_ready",
+                    "instance_id": INSTANCE_ID,
+                    "failed_checks": failed,
+                    "elapsed_seconds": time_to_ready,
+                }
+            )
+        )
+        raise ReceiverNotReady(
+            f"Receiver {INSTANCE_ID} not ready after {VERIFY_TIMEOUT_SECONDS}s: failed checks {failed}"
+        )
+
+    _emit_metrics(cloudwatch, INSTANCE_ID, receiver=0, ddx=0, listener=0)
     logger.info(
         json.dumps(
             {
                 "action": "receiver_arm_complete",
                 "instance_id": INSTANCE_ID,
-                "command_id": command_id,
+                "contact_id": contact_id,
+                "time_to_ready_seconds": time_to_ready,
             }
         )
     )
-
     return {
-        "command_id": command_id,
         "instance_id": INSTANCE_ID,
+        "contact_id": contact_id,
+        "time_to_ready_seconds": time_to_ready,
     }
+
+
+def _tag_contact(ec2, instance_id, contact_id):
+    """Write the SyncContactId tag (works on a stopped instance)."""
+    ec2.create_tags(Resources=[instance_id], Tags=[{"Key": TAG_KEY, "Value": contact_id}])
+    logger.info(
+        json.dumps({"action": "contact_tagged", "instance_id": instance_id, "contact_id": contact_id})
+    )
 
 
 def _start_instance(ec2, instance_id):
@@ -208,10 +275,8 @@ def _wait_for_ssm_online(ssm, instance_id):
     """Poll DescribeInstanceInformation until the SSM agent reports Online.
 
     EC2 'running' only means the OS has booted -- the SSM agent registers a
-    little after that (same gap scripts/deploy_aggregation.sh polls for out
-    of band). Sending the arm command before the agent is Online fails with
-    InvalidInstanceId, right before a pass with no way to retry in time.
-    Raises RuntimeError on timeout.
+    little after that. The health script is sent over SSM, so it needs the
+    agent Online. Raises RuntimeError on timeout.
     """
     for attempt in range(SSM_ONLINE_POLL_MAX_ATTEMPTS):
         resp = ssm.describe_instance_information(
@@ -241,50 +306,99 @@ def _wait_for_ssm_online(ssm, instance_id):
     )
 
 
-def _send_command(ssm, instance_id, bucket, contact_id, contact_date):
-    """Issue SSM Run Command that arms the live-UDP listener in the background.
+def _verify_until_ready(ssm, instance_id, contact_id):
+    """Run the health script every 10 s until it passes or the timeout elapses.
 
-    scripts/sync_receiver_arm.sh nohup's the listener process and returns
-    immediately -- this command completing does not mean the pass is over,
-    just that the listener is bound and ready. Step Functions later sends a
-    separate "finish" command (post-LOS) to stop the listener and run
-    RT-STPS/upload -- see step_functions.tf.
+    Returns an empty list on success, else the failed check ids of the last
+    attempt (``["unparseable"]`` / ``["command-<status>"]`` when the script
+    produced no usable JSON).
     """
-    command_line = f"{SCRIPT_PATH} {bucket} {contact_id} {contact_date} {UDP_PORT}"
+    deadline = time.monotonic() + VERIFY_TIMEOUT_SECONDS
+    attempt = 0
+    while True:
+        attempt += 1
+        failed = _run_health_check(ssm, instance_id, contact_id, deadline)
+        logger.info(
+            json.dumps(
+                {
+                    "action": "verify_attempt",
+                    "instance_id": instance_id,
+                    "attempt": attempt,
+                    "failed_checks": failed,
+                }
+            )
+        )
+        if not failed:
+            return []
+        if time.monotonic() + VERIFY_RETRY_INTERVAL_SECONDS >= deadline:
+            return failed
+        time.sleep(VERIFY_RETRY_INTERVAL_SECONDS)
 
+
+def _run_health_check(ssm, instance_id, contact_id, deadline):
+    """One SendCommand + GetCommandInvocation poll. Returns failed check ids."""
+    command_line = (
+        f"{HEALTH_SCRIPT_PATH} {contact_id} {DATAFLOW_IP} {WAN_PORT} {LAN_PORT}"
+    )
     try:
         response = ssm.send_command(
             InstanceIds=[instance_id],
             DocumentName="AWS-RunShellScript",
             Parameters={
                 "commands": [command_line],
-                "executionTimeout": [str(SSM_EXECUTION_TIMEOUT)],
+                "executionTimeout": [str(HEALTH_EXECUTION_TIMEOUT)],
             },
-            TimeoutSeconds=SSM_EXECUTION_TIMEOUT,
-            Comment=f"Arm sync receiver for contact {contact_id}",
+            TimeoutSeconds=HEALTH_EXECUTION_TIMEOUT,
+            Comment=f"Verify sync receiver for contact {contact_id}",
         )
     except ClientError as e:
         logger.error(
             json.dumps(
-                {
-                    "action": "ssm_send_command_error",
-                    "instance_id": instance_id,
-                    "error": str(e),
-                }
+                {"action": "ssm_send_command_error", "instance_id": instance_id, "error": str(e)}
             )
         )
-        raise
-
+        return ["send_command"]
     command_id = response["Command"]["CommandId"]
-    logger.info(
-        json.dumps(
-            {
-                "action": "ssm_command_sent",
-                "instance_id": instance_id,
-                "command_id": command_id,
-                "command_line": command_line,
-            }
-        )
-    )
 
-    return command_id
+    status = "Pending"
+    inv = {}
+    while True:
+        try:
+            inv = ssm.get_command_invocation(CommandId=command_id, InstanceId=instance_id)
+            status = inv.get("Status", "Pending")
+        except ClientError as e:
+            # The invocation can be unknown for a moment right after SendCommand.
+            if e.response["Error"]["Code"] != "InvocationDoesNotExist":
+                raise
+            status = "Pending"
+        if status not in _INVOCATION_PENDING:
+            break
+        if time.monotonic() >= deadline:
+            return ["timeout"]
+        time.sleep(INVOCATION_POLL_INTERVAL_SECONDS)
+
+    # The script exits 1 on a failed check but still prints its JSON.
+    try:
+        report = json.loads(inv.get("StandardOutputContent") or "")
+        if bool(report["ok"]):
+            return []
+        failed = [str(c) for c in report.get("failed", [])]
+        return failed or ["unknown"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return ["unparseable" if status == "Success" else f"command-{status}"]
+
+
+def _emit_metrics(cloudwatch, instance_id, receiver, ddx, listener):
+    """Publish the three 0/1 readiness metrics; never raises."""
+    dims = [{"Name": "InstanceId", "Value": instance_id}]
+    try:
+        cloudwatch.put_metric_data(
+            Namespace=METRIC_NAMESPACE,
+            MetricData=[
+                {"MetricName": "ReceiverReadyFailure", "Dimensions": dims, "Value": receiver, "Unit": "Count"},
+                {"MetricName": "DdxReadyFailure", "Dimensions": dims, "Value": ddx, "Unit": "Count"},
+                {"MetricName": "ListenerReadyFailure", "Dimensions": dims, "Value": listener, "Unit": "Count"},
+            ],
+        )
+    except ClientError as e:
+        logger.error(json.dumps({"action": "put_metric_error", "error": str(e)}))

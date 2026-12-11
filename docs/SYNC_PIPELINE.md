@@ -40,38 +40,67 @@ Data flow during a sync contact (source: [`diagrams/sync-contact-dataflow.yaml`]
 
 ![Sync contact data flow](diagrams/out/sync-contact-dataflow.png)
 
-Step-by-step sequence (**superseded for the receiver steps** by the DDX design, see the 2026-11-26 note above: DDX terminates DTLS, the listener starts at boot and reads `127.0.0.1:50000`, `receiver_arm` only starts and verifies; the lifecycle diagram is in the spec design):
+Step-by-step sequence of the rebuilt receiver (target state, **implemented but not yet applied**; design: [spec section 2.2](../.kiro/specs/sync-receiver-ddx/design.md)). DDX terminates DTLS on `eth1:55888` and sends plain UDP to the listener service on `127.0.0.1:50000`; the listener starts at boot, so nothing is armed per contact. `receiver_arm` tags the contact id, starts the instance and verifies readiness (read-only health script, checks C1 to C7). A `FAILED` or `AWS_FAILED` contact runs the same state machine with `outcome=failed`: finish uploads evidence, the instance stops, SNS notifies, and aggregation is skipped.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SAT as NOAA-20
+    participant GS as Ground Station
+    participant EB as EventBridge
+    participant ARM as receiver_arm Lambda
+    participant EC2 as Receiver EC2<br/>(DDX + listener service)
+    participant SFN as Step Functions
+    participant S3 as Sync bucket
+    participant AGG as Batch aggregation (shared)
+
+    Note over GS,EB: T-600 s PREPASS
+    GS->>EB: contactStatus = PREPASS
+    EB->>ARM: invoke (contact id)
+    ARM->>EC2: CreateTags SyncContactId (works while stopped)
+    ARM->>EC2: StartInstances, wait running
+    Note over EC2: boot: DDX starts with the saved stream (eth1:55888 to lo:50000),<br/>listener binds 127.0.0.1:50000, reads the tag via IMDS
+    ARM->>EC2: wait SSM Online, SSM: sync_receiver_health.sh (read-only)
+    EC2-->>ARM: JSON checks C1..C7
+    ARM->>ARM: metrics ReceiverReadyFailure / DdxReadyFailure / ListenerReadyFailure
+    Note over GS,EC2: AOS
+    GS->>EC2: DTLS to the dataflow ENI, port 55888
+    EC2->>EC2: DDX decrypts, UDP to lo:50000, listener writes the spool
+    alt contact COMPLETED
+        GS->>EB: COMPLETED
+        EB->>SFN: start (outcome=completed)
+        SFN->>EC2: SSM sync_receiver_finish.sh (rotate, evidence, raw, cadu)
+        EC2->>S3: evidence/, raw/, cadu/
+        SFN->>EC2: StopInstances
+        SFN->>AGG: aggregation (RTSTPS=on, CADU_PREFIX=cadu, PN_ENCODED=true), then visualization
+    else contact FAILED or AWS_FAILED
+        GS->>EB: FAILED
+        EB->>SFN: start (outcome=failed)
+        SFN->>EC2: SSM sync_receiver_finish.sh (evidence, raw, cadu if any)
+        EC2->>S3: evidence/, raw/
+        SFN->>EC2: StopInstances
+        SFN->>SFN: SNS notify with the evidence prefix, end (no aggregation)
+    end
+```
+
+**Superseded sequence (history, pre-DDX receiver, flown on contacts #8 and #9).** Arming by SSM at PREPASS and a plain-UDP listener on :55888; replaced by the sequence above.
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant GS as Ground Station<br/>(demod/decode)
     participant EB as EventBridge
     participant ARM as receiver_arm Lambda
     participant EC2 as Receiver EC2
     participant SFN as Step Functions
-    participant AGG as AWS Batch aggregation<br/>(shared with async)
-    participant VIZ as VIIRS visualization<br/>(shared with async)
-
     Note over GS: T-600s PREPASS
     GS->>EB: contactStatus = PREPASS
-    EB->>ARM: invoke directly (no S3 buffer to fall back on)
+    EB->>ARM: invoke directly
     ARM->>EC2: start instance, wait running + SSM Online
-    ARM->>EC2: SSM: sync_receiver_arm.sh (nohup UDP listener, returns immediately)
-    Note over SAT,GS: T+0 AOS
-    SAT->>GS: X-band downlink
-    GS->>EC2: UncodedFrames over UDP, live (QPSK demod + Viterbi + NRZ-M, no RS, no PN)
-    Note over SAT,GS: T+~10m LOS
+    ARM->>EC2: SSM: sync_receiver_arm.sh (nohup UDP listener)
+    GS->>EC2: UncodedFrames over UDP on :55888 (this was in fact DTLS: fault 5)
     GS->>EB: contactStatus = COMPLETED
     EB->>SFN: StartExecution
     SFN->>EC2: SSM: sync_receiver_finish.sh (stop listener, upload)
-    EC2-->>SFN: cadu/combined.cadu + raw/raw_capture.bin in S3
-    SFN->>EC2: stop instance (cost)
-    SFN->>AGG: SubmitBatchAggregation (RTSTPS=on, CADU_PREFIX=cadu, PN_ENCODED=true)
-    AGG->>AGG: RT-STPS (pristine jpss1, pn node kept) -> RDR
-    AGG->>AGG: CSPP viirs_sdr.sh -> SDR + GEO HDF5 (assets from the SDR bucket)
-    SFN->>VIZ: StartVisualization (same orchestrator Lambda)
 ```
 
 > **Shared chain (2026-11-20).** Following the architecture principle "converge early,
@@ -87,11 +116,10 @@ sequenceDiagram
 |---|---|---|
 | Ground Station config | `AntennaDownlinkDemodDecodeConfig` (QPSK, Viterbi 1/2, NRZ-M, `UncodedFramesEgress`), tracking config, dataflow endpoint config, mission profile `noaa20_sync` | [`groundstation.tf`](../infra/modules/sync_pipeline/groundstation.tf) |
 | Receiver network | Dedicated EC2 + SG, dataflow endpoint group bound to its ENI. *(The "managed prefix list" wording was superseded on 2026-11-23: the SG is self-referencing UDP in/out plus HTTPS egress. The receiver itself is superseded by the DDX design.)* | [`ec2.tf`](../infra/modules/sync_pipeline/ec2.tf) |
-| Pre-AOS arm | **Superseded** (DDX spec): `receiver_arm` Lambda will tag the contact id, start EC2 and verify readiness; no SSM arming. Today: start EC2, poll running + SSM Online, `SendCommand` to arm the listener | [`lambda.tf`](../infra/modules/sync_pipeline/lambda.tf), [`lambdas/receiver_arm/handler.py`](../lambdas/receiver_arm/handler.py) |
-| Live listener | **Superseded** (DDX spec): a boot-time service reading `127.0.0.1:50000`. Today: UDP socket bound before AOS, strips a VITA-49-style header per packet, writes the decoded CCSDS frame stream to disk, plus a raw tee of every payload | [`scripts/sync_receiver_listen.py`](../scripts/sync_receiver_listen.py) |
-| Post-LOS handoff | Stop listener, upload the raw tee then the frame capture to S3 (no RT-STPS on the receiver) | [`scripts/sync_receiver_finish.sh`](../scripts/sync_receiver_finish.sh) |
-| Orchestration | Step Functions: wait, `FinishReceiver` (SSM), poll, stop EC2, `SubmitBatchAggregation`, `StartVisualization` | [`step_functions.tf`](../infra/modules/sync_pipeline/step_functions.tf) |
-| Aggregation (**shared**) | The async pipeline's on-demand Batch aggregation job (`...-agg-queue`, `...-aggregation`, SDR image): `RTSTPS=on CADU_PREFIX=cadu PN_ENCODED=true`, `OUTPUT_BUCKET` = sync bucket, `ASSETS_BUCKET` = SDR bucket | [`infra/modules/batch_compute/`](../infra/modules/batch_compute/), [`scripts/aggregation_entrypoint.sh`](../scripts/aggregation_entrypoint.sh) |
+| Pre-AOS step | `receiver_arm` Lambda: validate contact id, tag `SyncContactId`, start EC2, wait running + SSM Online, run the read-only health script until C1..C7 pass or 120 s elapse, emit `ReceiverReadyFailure` / `DdxReadyFailure` / `ListenerReadyFailure`. No arming command exists. *(Superseded: SSM arm of a listener on :55888.)* | [`lambda.tf`](../infra/modules/sync_pipeline/lambda.tf), [`lambdas/receiver_arm/handler.py`](../lambdas/receiver_arm/handler.py), [`scripts/sync_receiver_health.sh`](../scripts/sync_receiver_health.sh) |
+| DDX + live listener | `rtlogic-ddx` (AWS app) decrypts the DTLS stream on `eth1:55888` and sends UDP to `127.0.0.1:50000`; `sync-receiver-listener.service` starts at boot, follows the contact id from the instance tag, writes `spool/<contact>/{combined.cadu,raw_capture.bin}`. *(Superseded: UDP socket on :55888 bound by the arm script.)* | [`scripts/sync_receiver_listen.py`](../scripts/sync_receiver_listen.py), [`scripts/sync_receiver_provision.sh`](../scripts/sync_receiver_provision.sh) |
+| Post-LOS handoff | `sync_receiver_finish.sh <bucket> <contact> <date> [outcome]`: rotate the listener segment, build the evidence bundle, upload `evidence/`, `raw/`, then `cadu/` (SSE-KMS). Exit 1 only if `outcome=completed` and the frame capture is empty. No RT-STPS on the receiver | [`scripts/sync_receiver_finish.sh`](../scripts/sync_receiver_finish.sh) |
+| Orchestration | Step Functions: wait, `FinishReceiver` (SSM, with `outcome`), poll, stop EC2, then `outcome=failed` -> `NotifyEvidence` (SNS) and end, else `SubmitBatchAggregation`, `StartVisualization` | [`step_functions.tf`](../infra/modules/sync_pipeline/step_functions.tf) || Aggregation (**shared**) | The async pipeline's on-demand Batch aggregation job (`...-agg-queue`, `...-aggregation`, SDR image): `RTSTPS=on CADU_PREFIX=cadu PN_ENCODED=true`, `OUTPUT_BUCKET` = sync bucket, `ASSETS_BUCKET` = SDR bucket | [`infra/modules/batch_compute/`](../infra/modules/batch_compute/), [`scripts/aggregation_entrypoint.sh`](../scripts/aggregation_entrypoint.sh) |
 | Triggers | PREPASS → Lambda direct invoke; COMPLETED → state machine. Both filtered on this module's `missionProfileArn` | [`eventbridge.tf`](../infra/modules/sync_pipeline/eventbridge.tf) |
 | Alarms | EC2 status checks (with auto-recovery), Lambda errors, Step Functions failures, receiver readiness, `/opt/scripts` drift → shared SNS topic | [`monitoring.tf`](../infra/modules/sync_pipeline/monitoring.tf) |
 
@@ -142,6 +170,14 @@ can change the header length by up to 5 words, which the fixed 7-word assumption
 account for.
 
 ## Packet-format validation gate (REL-5)
+
+> **Updated 2026-12-11 (DDX receiver, implemented, not yet applied).** The gate is still open, but
+> two things below changed: the listener now derives the VITA-49 header length from the header's
+> flag bits instead of a fixed 7-word/28-byte header (spec `sync-receiver-ddx` task 1.1, with
+> per-reason drop counters), and it reads the stream DDX decrypts on `127.0.0.1:50000` instead of
+> the raw DTLS socket on `:55888`. The raw tee is kept, so the first real capture still answers the
+> layout question. Statements below about "the current parser" and `sync_receiver_arm.sh`
+> describe the pre-DDX receiver (the listener is now a boot-time service; see the spec).
 
 **The sync path is not flight-ready until the packet format has been validated against a
 real traffic capture.** The current parser assumes a 7-word/28-byte VITA-49 header — the

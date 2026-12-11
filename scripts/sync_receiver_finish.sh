@@ -40,6 +40,10 @@ CONTACT_DATE="${3:?contact_date}"
 OUTCOME="${4:-completed}"
 
 LOG_FILE="${FINISH_LOG_FILE:-/var/log/sync_receiver_finish.log}"
+# LOG_FILE stays the cumulative local history; RUN_LOG holds only this run and is
+# what gets uploaded (F7: the uploaded log must not carry earlier contacts).
+RUN_LOG="${LOG_FILE}.run"
+: > "$RUN_LOG"
 KMS_KEY_ID="${KMS_KEY_ID:-70451aac-a58c-4a93-be24-4587cd55a795}"
 SPOOL_DIR="${SYNC_SPOOL_DIR:-/var/lib/sync_receiver/spool}"
 RUN_DIR="${SYNC_RUN_DIR:-/run/sync_receiver}"
@@ -60,12 +64,12 @@ log_json() {
     local timestamp
     timestamp=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
     printf '{"timestamp":"%s","level":"%s","contact_id":"%s","message":"%s"}\n' \
-        "$timestamp" "$level" "$CONTACT_ID" "$message" | tee -a "$LOG_FILE"
+        "$timestamp" "$level" "$CONTACT_ID" "$message" | tee -a "$LOG_FILE" "$RUN_LOG"
 }
 
 # Runs on EVERY exit, including the failure exits (R6 / design 5.7 step 6).
 upload_logs() {
-    aws s3 cp "$LOG_FILE" "${S3_PREFIX}/logs/sync_receiver_finish.log" \
+    aws s3 cp "$RUN_LOG" "${S3_PREFIX}/logs/sync_receiver_finish.log" \
         --sse aws:kms --sse-kms-key-id "$KMS_KEY_ID" >/dev/null 2>&1 || true
 }
 trap upload_logs EXIT

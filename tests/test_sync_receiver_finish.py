@@ -415,3 +415,15 @@ def test_failing_ddx_curl_does_not_fail_finish(tmp_path):
         STUB_CURL = saved
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "/cadu/combined.cadu" in log
+def test_uploaded_finish_log_has_only_current_run(tmp_path):
+    _write(tmp_path / "finish.log", "OLD-CONTACT-LINE-1\nOLD-CONTACT-LINE-2\n")
+    _segment(tmp_path, CONTACT, raw="raw", cadu="frames")
+    proc, _, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    up = list((tmp_path / "uploads").glob("*logs_sync_receiver_finish.log"))
+    assert len(up) == 1
+    text = up[0].read_text()
+    assert "OLD-CONTACT-LINE" not in text
+    assert "Finishing contact=c1" in text
+    # the local history is kept
+    assert "OLD-CONTACT-LINE-1" in (tmp_path / "finish.log").read_text()

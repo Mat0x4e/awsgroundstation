@@ -64,6 +64,13 @@ case "$*" in
 esac
 """
 
+STUB_JOURNALCTL = r"""#!/bin/bash
+echo "journalctl $*" >> "$STUB_ROOT/journalctl.log"
+for a in "$@"; do
+    if [ "$a" = "boot" ]; then echo "Failed to parse timestamp: boot"; exit 1; fi
+done
+echo "journal-lines-of-$*"
+"""
 STUB_PLAIN = r"""#!/bin/bash
 echo "stub-output-of-$(basename "$0")"
 """
@@ -105,7 +112,8 @@ def _run(root: Path, *, outcome: "str | None" = None, rotate: str = "ok",
     _write(root / "bin" / "aws", STUB_AWS, True)
     _write(root / "bin" / "systemctl", STUB_SYSTEMCTL, True)
     _write(root / "bin" / "curl", STUB_CURL, True)
-    for name in ("journalctl", "ip", "ss"):
+    _write(root / "bin" / "journalctl", STUB_JOURNALCTL, True)
+    for name in ("ip", "ss"):
         _write(root / "bin" / name, STUB_PLAIN, True)
     env = {
         "PATH": f"{_u(root / 'bin')}:/usr/local/bin:/usr/bin:/bin",
@@ -367,3 +375,19 @@ def test_same_inputs_with_completed_exit_one_after_evidence(tmp_path):
     assert "/evidence/evidence.tar.gz" in log, "P1: evidence uploaded before the failure exit"
     assert "/raw/raw_capture.bin" in log
     assert "/cadu/" not in log
+# --- DR-1 fixes: F4 journals, U6 DDX statistics, F7 per-run log -----------------
+def _member_text(root: Path, suffix: str) -> str:
+    files = list((root / "uploads").glob("*evidence_evidence.tar.gz"))
+    with tarfile.open(files[0]) as tf:
+        for m in tf.getmembers():
+            if m.name.endswith(suffix):
+                return tf.extractfile(m).read().decode()
+    raise AssertionError(f"{suffix} not in bundle")
+def test_journals_use_current_boot_not_since_boot(tmp_path):
+    _segment(tmp_path, CONTACT, raw="raw", cadu="frames")
+    proc, _, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    for name in ("journal-rtlogic-ddx.txt", "journal-listener.txt", "journal-install-scripts.txt"):
+        text = _member_text(tmp_path, name)
+        assert "Failed to parse timestamp" not in text, name
+        assert "journal-lines-of--u" in text and " -b " in text, text

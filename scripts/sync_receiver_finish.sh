@@ -167,9 +167,9 @@ build_evidence() {
     collect_file user-data.log /var/log/user-data.log
     collect_file provisioned "${STATE_DIR}/provisioned"
     collect_file provisioning.failed "${STATE_DIR}/provisioning.failed"
-    collect journal-rtlogic-ddx.txt journalctl -u rtlogic-ddx --since boot --no-pager
-    collect journal-listener.txt journalctl -u sync-receiver-listener --since boot --no-pager
-    collect journal-install-scripts.txt journalctl -u sync-receiver-install-scripts --since boot --no-pager
+    collect journal-rtlogic-ddx.txt journalctl -u rtlogic-ddx -b --no-pager
+    collect journal-listener.txt journalctl -u sync-receiver-listener -b --no-pager
+    collect journal-install-scripts.txt journalctl -u sync-receiver-install-scripts -b --no-pager
     collect ddx-streams.json curl -sS --max-time 10 "$REST_URL"
     collect_file status.json "${RUN_DIR}/status.json"
     collect_file last_rotation.json "${RUN_DIR}/last_rotation.json"

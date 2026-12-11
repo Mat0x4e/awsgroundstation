@@ -50,6 +50,7 @@ ROTATE_WAIT_SECONDS="${ROTATE_WAIT_SECONDS:-15}"
 EVIDENCE_CAP_BYTES=$((50 * 1024 * 1024))
 PER_FILE_CAP_BYTES=$((4 * 1024 * 1024))
 REST_URL="${DDX_REST_URL:-http://localhost:80/rest/dataDefender/_attribute/streamConfigs/}"
+REST_BASE="${DDX_REST_BASE:-http://localhost:80/rest/}"
 IMDS_BASE="${IMDS_BASE:-http://169.254.169.254}"
 S3_PREFIX="s3://${BUCKET}/contacts/${CONTACT_DATE}/${CONTACT_ID}"
 
@@ -171,6 +172,12 @@ build_evidence() {
     collect journal-listener.txt journalctl -u sync-receiver-listener -b --no-pager
     collect journal-install-scripts.txt journalctl -u sync-receiver-install-scripts -b --no-pager
     collect ddx-streams.json curl -sS --max-time 10 "$REST_URL"
+    # DDX statistics (DR-1 14.7 / U6): best-effort, a failed curl never fails finish.
+    local attr
+    for attr in streamStatuses overviewStatus healthStatus healthStatusMsg compositeStatus compositeStatusMsg; do
+        collect "ddx-${attr}.json" curl -sS --max-time 10 "${REST_BASE}dataDefender/_attribute/${attr}/"
+    done
+    collect ddx-projectVersion.json curl -sS --max-time 10 "${REST_BASE}systemMonitor/_attribute/projectVersion/"
     collect_file status.json "${RUN_DIR}/status.json"
     collect_file last_rotation.json "${RUN_DIR}/last_rotation.json"
     if [ -n "$SEGMENT_DIR" ]; then

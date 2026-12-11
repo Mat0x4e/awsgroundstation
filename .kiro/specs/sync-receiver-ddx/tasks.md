@@ -199,7 +199,7 @@ fails.
     what it does today first). Confirm SNS publish permission in the plan. Verify: validate; plan;
     `aws events test-event-pattern` with the recorded #9 event is run in task 12.2, not here.
     - _Requirements: R7.1, R7.2, R7.3, R12.1_
-  - [ ] 9.6 `monitoring.tf` + `ssm_drift_check.tf`: alarms `DdxReadyFailure`, `ListenerReadyFailure`
+  - [x] 9.6 `monitoring.tf` + `ssm_drift_check.tf`: alarms `DdxReadyFailure`, `ListenerReadyFailure`
     (shape of `receiver_ready_failure`, shared SNS topic, `notBreaching`), `ReceiverReadyFailure`
     text updated; drift document also checks the `/opt/scripts` set (arm removed; health, inject,
     provision added), the three units, `systemctl is-enabled rtlogic-ddx`, saved stream device and

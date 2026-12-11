@@ -78,7 +78,7 @@ resource "aws_cloudwatch_metric_alarm" "receiver_instance_status_check" {
 
 resource "aws_cloudwatch_metric_alarm" "receiver_arm_lambda_errors" {
   alarm_name          = "${var.project_name}-sync-receiver-arm-lambda-errors"
-  alarm_description   = "Receiver Arm Lambda raised an error -- the UDP listener may not be armed before AOS"
+  alarm_description   = "Receiver Arm Lambda raised an error -- the receiver may not have been tagged, started or verified before AOS"
   namespace           = "AWS/Lambda"
   metric_name         = "Errors"
   statistic           = "Sum"
@@ -167,7 +167,7 @@ resource "aws_cloudwatch_metric_alarm" "sync_pipeline_execution_timeouts" {
 #
 # Mirror of sdr_pipeline/monitoring.tf's opt_drift alarm. The SSM association in
 # ssm_drift_check.tf emits OptDriftDetected=1 (namespace SyncPipeline) when
-# a receiver helper script (/opt/scripts/sync_receiver_*.sh) is missing or not executable.
+# a receiver script, systemd unit or the saved DDX stream drifted (see ssm_drift_check.tf).
 #
 # The receiver is normally stopped between passes. treat_missing_data=notBreaching
 # means no data during stopped periods is not treated as drift.
@@ -175,7 +175,7 @@ resource "aws_cloudwatch_metric_alarm" "sync_pipeline_execution_timeouts" {
 
 resource "aws_cloudwatch_metric_alarm" "opt_drift" {
   alarm_name          = "${var.project_name}-sync-receiver-opt-drift"
-  alarm_description   = "Hand-installed /opt/scripts/sync_receiver_* helper missing or not executable on sync receiver EC2 -- manual restoration required before next pass (OE-2)"
+  alarm_description   = "Sync receiver drift: /opt/scripts set, sync-receiver units, rtlogic-ddx enablement or the saved DDX stream differ from the provisioned state -- restore (re-run sync_receiver_provision.sh over SSM) before the next pass (OE-2)"
   namespace           = "SyncPipeline"
   metric_name         = "OptDriftDetected"
   statistic           = "Maximum"
@@ -200,24 +200,29 @@ resource "aws_cloudwatch_metric_alarm" "opt_drift" {
 }
 
 ###############################################################################
-# Task 9.1 (REL-5) — PREPASS receiver-readiness alarm
+# PREPASS receiver-readiness alarms (REL-5, rebuilt for the DDX receiver)
 #
-# PREVENTIVE signal: the Python receiver script (sync_receiver_listen.py) emits
-# ReceiverReadyFailure=1 (namespace "SyncPipeline") when the UDP listener did
-# NOT confirm bound+receiving within the pre-pass window; 0 on success. This
-# alarm fires during/around PREPASS so an operator learns of the arming failure
-# BEFORE the pass is fully lost -- unlike the detective receiver_arm_lambda_errors
-# alarm above, which only surfaces that the Arm Lambda itself errored, not
-# whether the socket actually bound and saw first packets.
+# PREVENTIVE signals, emitted by the receiver_arm Lambda (not by the instance)
+# after its health-script verify loop, namespace SyncPipeline, dimension
+# InstanceId, value 0 on success and 1 on failure (design 5.5, 5.6):
+#   ReceiverReadyFailure  any check failed, or SSM never became Online
+#   DdxReadyFailure       DDX service, stream, WAN bind or route pin (C1 to C3, C6)
+#   ListenerReadyFailure  listener service or contact id match (C4, C5)
+# The split names the cause in the alarm. They fire during PREPASS, before AOS, so
+# an operator learns of the failure while there is still time to act -- unlike the
+# detective receiver_arm_lambda_errors alarm, which only says the Lambda raised.
 #
-# IAM: the receiver EC2 role already holds a namespace-conditioned
-# cloudwatch:PutMetricData statement (Sid "PutMetricDataDriftCheck", condition
-# cloudwatch:namespace = "SyncPipeline") added in Wave 3. No new IAM is needed.
+# The metrics carry the InstanceId dimension, so the alarms must name it too
+# (a CloudWatch alarm without dimensions does not match a dimensioned metric). A
+# replaced instance changes the id and the alarms follow in the same change.
+#
+# IAM: the Lambda role holds a namespace-conditioned cloudwatch:PutMetricData
+# (lambda.tf, Sid PutMetricDataReadiness).
 ###############################################################################
 
 resource "aws_cloudwatch_metric_alarm" "receiver_ready_failure" {
   alarm_name          = "${var.project_name}-sync-receiver-ready-failure"
-  alarm_description   = "Receiver UDP listener did not confirm bound+receiving during PREPASS -- pass may be lost (REL-5)"
+  alarm_description   = "Receiver readiness verify failed during PREPASS (a health check failed or SSM never came Online) -- pass may be lost. See the receiver_arm log for the failed check ids (REL-5)"
   namespace           = "SyncPipeline"
   metric_name         = "ReceiverReadyFailure"
   statistic           = "Maximum"
@@ -226,9 +231,12 @@ resource "aws_cloudwatch_metric_alarm" "receiver_ready_failure" {
   threshold           = 0
   comparison_operator = "GreaterThanThreshold"
 
+  dimensions = {
+    InstanceId = aws_instance.receiver.id
+  }
+
   # The metric is only emitted around PREPASS. No data between passes is not
-  # a failure -- it means the listener was not armed (instance stopped), which
-  # is the expected state.
+  # a failure: the receiver is stopped, which is the expected state.
   treat_missing_data = "notBreaching"
 
   alarm_actions = [var.sns_topic_arn]
@@ -239,6 +247,55 @@ resource "aws_cloudwatch_metric_alarm" "receiver_ready_failure" {
   })
 }
 
+resource "aws_cloudwatch_metric_alarm" "ddx_ready_failure" {
+  alarm_name          = "${var.project_name}-sync-ddx-ready-failure"
+  alarm_description   = "DDX not ready during PREPASS (service, stream config, WAN bind on the dataflow IP or route pin failed) -- no DTLS session can be accepted"
+  namespace           = "SyncPipeline"
+  metric_name         = "DdxReadyFailure"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+
+  dimensions = {
+    InstanceId = aws_instance.receiver.id
+  }
+
+  treat_missing_data = "notBreaching"
+
+  alarm_actions = [var.sns_topic_arn]
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-sync-ddx-ready-failure"
+    Service = "sync-pipeline"
+  })
+}
+
+resource "aws_cloudwatch_metric_alarm" "listener_ready_failure" {
+  alarm_name          = "${var.project_name}-sync-listener-ready-failure"
+  alarm_description   = "Listener service not ready during PREPASS (not bound, no heartbeat, or contact id not propagated from the instance tag) -- frames would not be filed under the contact"
+  namespace           = "SyncPipeline"
+  metric_name         = "ListenerReadyFailure"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+
+  dimensions = {
+    InstanceId = aws_instance.receiver.id
+  }
+
+  treat_missing_data = "notBreaching"
+
+  alarm_actions = [var.sns_topic_arn]
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-sync-listener-ready-failure"
+    Service = "sync-pipeline"
+  })
+}
 ###############################################################################
 # Swallowed visualization failure (sync mirror of sdr_pipeline)
 #

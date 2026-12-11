@@ -1,0 +1,142 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - AWSCloud
+
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Part 9 - dry run harness - real principals, replayed and injected traffic"
+      Align: center
+
+    AWSCloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: vertical
+      Align: center
+      Children:
+        - Region
+
+    Region:
+      Type: AWS::Region
+      Title: "eu-central-1"
+      Direction: vertical
+      Children:
+        - DataRow
+        - ControlRow
+
+    DataRow:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Canary
+        - Receiver
+        - Evidence
+        - Aggregation
+
+    ControlRow:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Arm
+        - Inject
+        - Machine
+
+    Canary:
+      Type: AWS::Lambda::Function
+      Title: "Canary"
+      Align: center
+
+    Receiver:
+      Type: AWS::EC2::Instance
+      Title: "Receiver: DDX + listener"
+      Align: center
+
+    Evidence:
+      Type: AWS::S3::Bucket
+      Title: "S3 evidence + frames"
+      Align: center
+
+    Aggregation:
+      Type: AWS::Batch
+      Title: "Shared aggregation"
+      Align: center
+
+    Arm:
+      Type: AWS::Lambda::Function
+      Title: "receiver_arm (real role)"
+      Align: center
+
+    Inject:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Systems Manager"
+      Title: "Run Command: inject"
+      Align: center
+
+    Machine:
+      Type: AWS::StepFunctions::StateMachine
+      Title: "Finish state machine"
+      Align: center
+
+  Links:
+    - Source: Canary
+      SourcePosition: E
+      Target: Receiver
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "ClientHello"
+
+    - Source: Receiver
+      SourcePosition: E
+      Target: Evidence
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "finish"
+
+    - Source: Evidence
+      SourcePosition: E
+      Target: Aggregation
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    - Source: Arm
+      SourcePosition: N
+      Target: Receiver
+      TargetPosition: S
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal
+      Labels:
+        SourceRight:
+          Title: "tag, start"
+
+    - Source: Inject
+      SourcePosition: N
+      Target: Receiver
+      TargetPosition: S
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal
+      Labels:
+        SourceRight:
+          Title: "lo:50000"
+
+    - Source: Machine
+      SourcePosition: N
+      Target: Aggregation
+      TargetPosition: S
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal

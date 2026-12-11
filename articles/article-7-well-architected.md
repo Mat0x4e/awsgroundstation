@@ -6,7 +6,7 @@ The first version of this ground station received NOAA-20 and produced calibrate
 |---|---|---|---|---|
 | 18 | ~$1-2 on Batch Spot | ~$110-130 | 10 | 28 values, 13 files |
 
-[Part 1](./article-1-cloud-opensource.md) and [Part 2](./article-2-nasa-software.md) cover how a pass becomes imagery. [Part 5](./article-5-mission-planning.md) covers how the pass is chosen. This part covers the architecture underneath.
+[Part 1](./article-1-cloud-opensource.md) and [Part 2](./article-2-nasa-software.md) cover how a pass becomes imagery. [Part 5](./article-5-mission-planning.md) covers how the pass is chosen. This part covers the architecture underneath. [Part 8](./article-8-synchronous-reception.md) describes the synchronous path and [Part 9](./article-9-testing-lessons.md) the testing procedure and lessons.
 
 ## Starting state
 

@@ -2,7 +2,7 @@
 
 AWS Ground Station delivers a downlink in two ways. Asynchronous delivery writes raw digitized radio to S3 after the contact. Synchronous delivery demodulates and decodes on the antenna side and streams the decoded frames to a receiver during the contact. The second mode moves roughly thirty times less data, but it removes the safety net: the receiver must be ready before the satellite rises, and the stream is encrypted with DTLS, which a plain UDP socket cannot read. This article describes the mechanics of the synchronous path as built for NOAA-20: delivery modes, the dataflow endpoint, the DTLS layer, the receiver lifecycle, the packet framing and the network patterns that make it work.
 
-This is Part 8. [Part 7](./article-7-well-architected.md) explains why the two paths share everything after the frames. [Part 3](./article-3-pragmatic-pivot.md) and [Part 4](./article-4-file-formats.md) cover the asynchronous chain and the file formats. Part 9 covers the testing procedure and lessons.
+This is Part 8. [Part 7](./article-7-well-architected.md) explains why the two paths share everything after the frames. [Part 3](./article-3-pragmatic-pivot.md) and [Part 4](./article-4-file-formats.md) cover the asynchronous chain and the file formats. [Part 9](./article-9-testing-lessons.md) covers the testing procedure and lessons.
 
 ## Two delivery modes
 

@@ -171,6 +171,14 @@ account for.
 
 ## Packet-format validation gate (REL-5)
 
+> **Updated 2026-12-11 (DDX receiver, implemented, not yet applied).** The gate is still open, but
+> two things below changed: the listener now derives the VITA-49 header length from the header's
+> flag bits instead of a fixed 7-word/28-byte header (spec `sync-receiver-ddx` task 1.1, with
+> per-reason drop counters), and it reads the stream DDX decrypts on `127.0.0.1:50000` instead of
+> the raw DTLS socket on `:55888`. The raw tee is kept, so the first real capture still answers the
+> layout question. Statements below about "the current parser" and `sync_receiver_arm.sh`
+> describe the pre-DDX receiver (the listener is now a boot-time service; see the spec).
+
 **The sync path is not flight-ready until the packet format has been validated against a
 real traffic capture.** The current parser assumes a 7-word/28-byte VITA-49 header — the
 same fixed layout used by the DigIF reference scripts. AWS documents the demod/decode

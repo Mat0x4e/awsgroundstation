@@ -112,8 +112,8 @@ fails.
     check: remove the retry loop and the test must fail. Delegate: `python`. Verify: pytest green.
     - _Requirements: R1.6, R1.7, R1.8, R2.1, R2.3, R2.4, R2.5, R2.6, R4.1, R4.10, R13.6_
 
-- [ ] 6. **`receiver_arm` Lambda (`lambdas/receiver_arm/handler.py`)**
-  - [ ] 6.1 Rewrite per design 5.5: validate contact id (reject = no tag, no start); `CreateTags`
+- [x] 6. **`receiver_arm` Lambda (`lambdas/receiver_arm/handler.py`)**
+  - [x] 6.1 Rewrite per design 5.5: validate contact id (reject = no tag, no start); `CreateTags`
     `SyncContactId` BEFORE `StartInstances`; tag failure does not stop the start but raises at the end;
     keep `_wait_for_running` and stale-`stopped` grace; `_wait_for_ssm_online` <=120 s; verify loop
     (`AWS-RunShellScript` health script, `GetCommandInvocation` poll 3 s, retry every 10 s until pass

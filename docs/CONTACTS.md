@@ -744,11 +744,13 @@ No contact booked. Live-faithful dry run of the rebuilt receiver (rule: `.kiro/s
 
 ---
 
-## Contact #10 (planned) - first sync contact on the DDX receiver
+## Contact #10 - first sync contact on the DDX receiver
 
 | Property | Value |
 |----------|-------|
-| **Status** | PLANNED - not reserved (reservation needs the owner's explicit go-ahead) |
+| **Contact ID** | `16b87802-bf7a-45b3-8624-e5fc7e69516d` |
+| **Status** | SCHEDULED (reserved 2026-12-12 with the owner's go-ahead; pre-checks: `main` 1e4f91b = AWS, plan No changes, receiver `stopped`, no other contact scheduled) |
+| **Pre-pass / post-pass** | 11:00:44 / 11:23:45 UTC (PREPASS -> `receiver_arm` at ~11:00:44, 10 min before AOS) |
 | **Ground Station** | Stockholm 1 |
 | **Visibility** | 2026-12-13 11:10:44 - 11:21:45 UTC (12:10 - 12:21 CET), ~11 min |
 | **Max elevation** | 80.0 deg |

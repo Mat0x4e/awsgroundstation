@@ -40,6 +40,10 @@ CONTACT_DATE="${3:?contact_date}"
 OUTCOME="${4:-completed}"
 
 LOG_FILE="${FINISH_LOG_FILE:-/var/log/sync_receiver_finish.log}"
+# LOG_FILE stays the cumulative local history; RUN_LOG holds only this run and is
+# what gets uploaded (F7: the uploaded log must not carry earlier contacts).
+RUN_LOG="${LOG_FILE}.run"
+: > "$RUN_LOG"
 KMS_KEY_ID="${KMS_KEY_ID:-70451aac-a58c-4a93-be24-4587cd55a795}"
 SPOOL_DIR="${SYNC_SPOOL_DIR:-/var/lib/sync_receiver/spool}"
 RUN_DIR="${SYNC_RUN_DIR:-/run/sync_receiver}"
@@ -50,6 +54,7 @@ ROTATE_WAIT_SECONDS="${ROTATE_WAIT_SECONDS:-15}"
 EVIDENCE_CAP_BYTES=$((50 * 1024 * 1024))
 PER_FILE_CAP_BYTES=$((4 * 1024 * 1024))
 REST_URL="${DDX_REST_URL:-http://localhost:80/rest/dataDefender/_attribute/streamConfigs/}"
+REST_BASE="${DDX_REST_BASE:-http://localhost:80/rest/}"
 IMDS_BASE="${IMDS_BASE:-http://169.254.169.254}"
 S3_PREFIX="s3://${BUCKET}/contacts/${CONTACT_DATE}/${CONTACT_ID}"
 
@@ -59,12 +64,12 @@ log_json() {
     local timestamp
     timestamp=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
     printf '{"timestamp":"%s","level":"%s","contact_id":"%s","message":"%s"}\n' \
-        "$timestamp" "$level" "$CONTACT_ID" "$message" | tee -a "$LOG_FILE"
+        "$timestamp" "$level" "$CONTACT_ID" "$message" | tee -a "$LOG_FILE" "$RUN_LOG"
 }
 
 # Runs on EVERY exit, including the failure exits (R6 / design 5.7 step 6).
 upload_logs() {
-    aws s3 cp "$LOG_FILE" "${S3_PREFIX}/logs/sync_receiver_finish.log" \
+    aws s3 cp "$RUN_LOG" "${S3_PREFIX}/logs/sync_receiver_finish.log" \
         --sse aws:kms --sse-kms-key-id "$KMS_KEY_ID" >/dev/null 2>&1 || true
 }
 trap upload_logs EXIT
@@ -167,10 +172,16 @@ build_evidence() {
     collect_file user-data.log /var/log/user-data.log
     collect_file provisioned "${STATE_DIR}/provisioned"
     collect_file provisioning.failed "${STATE_DIR}/provisioning.failed"
-    collect journal-rtlogic-ddx.txt journalctl -u rtlogic-ddx --since boot --no-pager
-    collect journal-listener.txt journalctl -u sync-receiver-listener --since boot --no-pager
-    collect journal-install-scripts.txt journalctl -u sync-receiver-install-scripts --since boot --no-pager
+    collect journal-rtlogic-ddx.txt journalctl -u rtlogic-ddx -b --no-pager
+    collect journal-listener.txt journalctl -u sync-receiver-listener -b --no-pager
+    collect journal-install-scripts.txt journalctl -u sync-receiver-install-scripts -b --no-pager
     collect ddx-streams.json curl -sS --max-time 10 "$REST_URL"
+    # DDX statistics (DR-1 14.7 / U6): best-effort, a failed curl never fails finish.
+    local attr
+    for attr in streamStatuses overviewStatus healthStatus healthStatusMsg compositeStatus compositeStatusMsg; do
+        collect "ddx-${attr}.json" curl -sS --max-time 10 "${REST_BASE}dataDefender/_attribute/${attr}/"
+    done
+    collect ddx-projectVersion.json curl -sS --max-time 10 "${REST_BASE}systemMonitor/_attribute/projectVersion/"
     collect_file status.json "${RUN_DIR}/status.json"
     collect_file last_rotation.json "${RUN_DIR}/last_rotation.json"
     if [ -n "$SEGMENT_DIR" ]; then

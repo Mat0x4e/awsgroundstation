@@ -3,7 +3,7 @@
 Read-only inspection of the AWS Ground Station dataflow endpoint application AMI, done to
 design the sync receiver rebuild after contact #9 (see
 [`LESSONS_SYNC_FIRST_CONTACTS.md`](LESSONS_SYNC_FIRST_CONTACTS.md), fault 5). Desk research
-that preceded it: `.agents/tasks/ddx-dataflow-endpoint-2026-11-26/findings.md` (untracked).
+that preceded it: [`DDX_DESK_RESEARCH_2026-11-26.md`](DDX_DESK_RESEARCH_2026-11-26.md) (historical; corrected points listed in its banner).
 
 ## Method
 

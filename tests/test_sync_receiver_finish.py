@@ -64,6 +64,13 @@ case "$*" in
 esac
 """
 
+STUB_JOURNALCTL = r"""#!/bin/bash
+echo "journalctl $*" >> "$STUB_ROOT/journalctl.log"
+for a in "$@"; do
+    if [ "$a" = "boot" ]; then echo "Failed to parse timestamp: boot"; exit 1; fi
+done
+echo "journal-lines-of-$*"
+"""
 STUB_PLAIN = r"""#!/bin/bash
 echo "stub-output-of-$(basename "$0")"
 """
@@ -105,7 +112,8 @@ def _run(root: Path, *, outcome: "str | None" = None, rotate: str = "ok",
     _write(root / "bin" / "aws", STUB_AWS, True)
     _write(root / "bin" / "systemctl", STUB_SYSTEMCTL, True)
     _write(root / "bin" / "curl", STUB_CURL, True)
-    for name in ("journalctl", "ip", "ss"):
+    _write(root / "bin" / "journalctl", STUB_JOURNALCTL, True)
+    for name in ("ip", "ss"):
         _write(root / "bin" / name, STUB_PLAIN, True)
     env = {
         "PATH": f"{_u(root / 'bin')}:/usr/local/bin:/usr/bin:/bin",
@@ -367,3 +375,55 @@ def test_same_inputs_with_completed_exit_one_after_evidence(tmp_path):
     assert "/evidence/evidence.tar.gz" in log, "P1: evidence uploaded before the failure exit"
     assert "/raw/raw_capture.bin" in log
     assert "/cadu/" not in log
+# --- DR-1 fixes: F4 journals, U6 DDX statistics, F7 per-run log -----------------
+def _member_text(root: Path, suffix: str) -> str:
+    files = list((root / "uploads").glob("*evidence_evidence.tar.gz"))
+    with tarfile.open(files[0]) as tf:
+        for m in tf.getmembers():
+            if m.name.endswith(suffix):
+                return tf.extractfile(m).read().decode()
+    raise AssertionError(f"{suffix} not in bundle")
+def test_journals_use_current_boot_not_since_boot(tmp_path):
+    _segment(tmp_path, CONTACT, raw="raw", cadu="frames")
+    proc, _, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    for name in ("journal-rtlogic-ddx.txt", "journal-listener.txt", "journal-install-scripts.txt"):
+        text = _member_text(tmp_path, name)
+        assert "Failed to parse timestamp" not in text, name
+        assert "journal-lines-of--u" in text and " -b " in text, text
+def test_ddx_statistics_in_evidence_and_failed_curl_tolerated(tmp_path):
+    _segment(tmp_path, CONTACT, raw="raw", cadu="frames")
+    proc, _, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    names, _ = _evidence_members(tmp_path)
+    joined = "\n".join(names)
+    for expected in ("ddx-streamStatuses.json", "ddx-overviewStatus.json", "ddx-healthStatus.json",
+                     "ddx-compositeStatus.json", "ddx-projectVersion.json"):
+        assert expected in joined, f"{expected} missing from {names}"
+    curl = (tmp_path / "curl.log").read_text()
+    assert "http://localhost:80/rest/dataDefender/_attribute/streamStatuses/" in curl
+    assert "http://localhost:80/rest/systemMonitor/_attribute/projectVersion/" in curl
+def test_failing_ddx_curl_does_not_fail_finish(tmp_path):
+    _segment(tmp_path, CONTACT, raw="raw", cadu="frames")
+    # _run rewrites the stubs, so patch the stub text for this run only
+    global STUB_CURL
+    saved = STUB_CURL
+    STUB_CURL = "#!/bin/bash\nexit 7\n"
+    try:
+        proc, log, _ = _run(tmp_path)
+    finally:
+        STUB_CURL = saved
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "/cadu/combined.cadu" in log
+def test_uploaded_finish_log_has_only_current_run(tmp_path):
+    _write(tmp_path / "finish.log", "OLD-CONTACT-LINE-1\nOLD-CONTACT-LINE-2\n")
+    _segment(tmp_path, CONTACT, raw="raw", cadu="frames")
+    proc, _, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    up = list((tmp_path / "uploads").glob("*logs_sync_receiver_finish.log"))
+    assert len(up) == 1
+    text = up[0].read_text()
+    assert "OLD-CONTACT-LINE" not in text
+    assert "Finishing contact=c1" in text
+    # the local history is kept
+    assert "OLD-CONTACT-LINE-1" in (tmp_path / "finish.log").read_text()

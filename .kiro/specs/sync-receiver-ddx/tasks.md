@@ -317,58 +317,60 @@ fails.
     credentials substituted). Delegate: orchestrator. Verify: checklist in the CONTACTS entry.
     - _Requirements: R10.2_
 
-- [ ] 14. **Run the dry run (orchestrator drives, real principals)**
-  - [ ] 14.1 **Cold starts x3 (design 9.2 step 1):** invoke the real `receiver_arm` with a
+- [x] 14. **Run the dry run (orchestrator drives, real principals)**
+  - [x] 14.1 **Cold starts x3 (design 9.2 step 1):** invoke the real `receiver_arm` with a
     PREPASS-shaped event (`dryrun-0001`; one run UUID-shaped, row 6) from `stopped`, three consecutive
     stop/start cycles; record time-to-ready each time and compare with the pre-pass budget; apply the
     5.5 decision rule if p95 + 120 s exceeds the pre-pass. Verify: Lambda log fields quoted;
     health JSON C1..C7 pass each time.
     - _Requirements: R10.2, R10.3, R5.6, R5.7_
-  - [ ] 14.2 **ClientHello replay (step 2):** invoke the canary `dtls_replay` -> `pass`
+  - [x] 14.2 **ClientHello replay (step 2):** invoke the canary `dtls_replay` -> `pass`
     (HelloVerifyRequest/ServerHello); negative control to a closed port -> `no_reply`. Verify:
     responses quoted.
     - _Requirements: R10.4, R9.1, R9.2_
-  - [ ] 14.3 **Injection + COMPLETED path (steps 3-4):** SSM runs `sync_receiver_inject.py`
+  - [x] 14.3 **Injection + COMPLETED path (steps 3-4):** SSM runs `sync_receiver_inject.py`
     (all variants, optional rate test 5b with `UdpRcvbufErrors` and disk check); start the real state
     machine with the COMPLETED input and the same contact id; expect finish, evidence + raw + cadu in
     S3, instance stopped, Batch aggregation ending at the expected `AggregationFailure` (strict
     zero-RDR). Verify by evidence: S3 objects with fresh timestamps, `segment.json` counters = injected
     counts, evidence content matches R6.4 (not the Step Functions exit code).
     - _Requirements: R10.5, R6.4, R13.4_
-  - [ ] 14.4 **FAILED path (step 5):** `dryrun-0002`, `outcome = failed`: evidence in S3, instance
+  - [x] 14.4 **FAILED path (step 5):** `dryrun-0002`, `outcome = failed`: evidence in S3, instance
     stopped, no Batch job, SNS received. Verify: S3 listing, EC2 state, absence of a Batch job.
     - _Requirements: R10.6, R7.2, R7.3_
-  - [ ] 14.5 **Tag behaviours (step 6):** change tag mid-run (segment switch), inject before the tag
+  - [x] 14.5 **Tag behaviours (step 6):** change tag mid-run (segment switch), inject before the tag
     exists (`unassigned` adoption), reuse an uploaded id (refused). Verify: `segment.json` and finish
     WARN/adoption record.
     - _Requirements: R10.7, R4.5, R4.6, R6.2, R6.6_
-  - [ ] 14.6 **Alarm paths (step 7):** stop `rtlogic-ddx` by SSM -> `DdxReadyFailure` alarms; restore;
+  - [x] 14.6 **Alarm paths (step 7):** stop `rtlogic-ddx` by SSM -> `DdxReadyFailure` alarms; restore;
     stop the listener unit -> `ListenerReadyFailure`; restore; instance left `stopped`. Verify: alarm
     state history.
     - _Requirements: R8.1, R5.5_
-  - [ ] 14.7 **Discovery (step 8, U6):** record DDX REST paths exposing stream statistics; add them
+  - [x] 14.7 **Discovery (step 8, U6):** record DDX REST paths exposing stream statistics; add them
     to the finish evidence list (a follow-up commit on `sync_receiver_finish.sh` by `python`, with its
     test) and to `design.md`'s U6 via a review note, not by editing the locked spec. Verify: finish
     test green with the new paths.
+    - Done: script change committed on `dryrun/dr-1` (1f04132); see the DR-1 run log in
+      `docs/SYNC_DRY_RUN.md` (section "2026-12-11 -- DR-1", findings F4-F8).
     - _Requirements: R6.4_
-  - [ ] 14.8 **Termination of the dry run:** stop the instance, confirm no Batch job or state machine
+  - [x] 14.8 **Termination of the dry run:** stop the instance, confirm no Batch job or state machine
     execution is left running, delete temporary test S3 prefixes only if the user agrees (they are
     evidence). Verify: describe-instances `stopped`.
     - _Requirements: R10.2_
 
-- [ ] 15. **Close the dry run**
-  - [ ] 15.1 Append the run log to `docs/SYNC_DRY_RUN.md` (what ran, evidence, timings, deviations
+- [x] 15. **Close the dry run**
+  - [x] 15.1 Append the run log to `docs/SYNC_DRY_RUN.md` (what ran, evidence, timings, deviations
     seen, findings). Delegate: `docs`. Verify: commit contains the run log.
     - _Requirements: R10.1, R14.3_
-  - [ ] 15.2 `docs/CONTACTS.md` entry updated with results per deviation row; `docs/LESSONS_SYNC_FIRST_CONTACTS.md`
+  - [x] 15.2 `docs/CONTACTS.md` entry updated with results per deviation row; `docs/LESSONS_SYNC_FIRST_CONTACTS.md`
     status updated. Delegate: `docs`.
     - _Requirements: R10.1, R14.3_
-  - [ ] 15.3 **Say the unvalidated residuals to the user BEFORE any booking (R10.8):** full DTLS
+  - [x] 15.3 **Say the unvalidated residuals to the user BEFORE any booking (R10.8):** full DTLS
     handshake with the real Ground Station client, DDX framing inside DTLS, real payload layout and
     packet-type mix (U1, U2), real rate. State it in the conversation, and record it. Verify: message
     posted; user acknowledgement noted.
     - _Requirements: R10.8, R1 (risk R1)_
-  - [ ] 15.4 Final learning backport: fill the dry-run findings into `aws-knowledge.md` and the
+  - [x] 15.4 Final learning backport: fill the dry-run findings into `aws-knowledge.md` and the
     `aws-ground-station` skill. Delegate: `docs`.
     - _Requirements: R14.3_
 

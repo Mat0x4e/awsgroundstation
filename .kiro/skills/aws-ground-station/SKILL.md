@@ -104,4 +104,8 @@ Full entries (symptom / incorrect / correct) are in `.kiro/steering/aws-knowledg
 - **Stale stopped state**: a `DescribeInstances` right after `StartInstances` can show the old `stopped` and `StateReason`; judge by transition, not by the first poll.
 - **Guards**: anchor test paths on `__file__` and assert a non-empty scan; `/*` in a string is not a comment; heredoc bodies are values.
 - **Test interpreter**: keep `test_env` on 3.12 (production Lambda runtime); cp312 wheels do not import on 3.14.
-- [PLACEHOLDER task 15.4: dry-run and first-contact learnings.]
+- **Dry run DR-1 (2026-12-11)** [practice]: cold start from `stopped` to C1-C7 pass is ~88.6 s (one 32 s outlier), well inside the 600 s pre-pass. DDX answers a replayed real ClientHello with a HelloVerifyRequest (48 B, handshake type 3) in ~5 ms; that is the only DTLS proof possible without a Ground Station peer.
+- **DDX REST statistics** [practice]: `http://localhost:80/rest/dataDefender/_attribute/streamStatuses/` (per-stream `wanPackets*`, `wanProtocol` = "Awaiting Configuration" before a peer, `dataPacketsReceived`) and `.../overviewStatus/`; counters are per DDX start; unknown attribute -> HTTP 400. Collected by finish into the evidence (`ddx-*.json`).
+- **DDX monitor quirks** [practice]: `systemMonitor` reports `chronySynchronized = false` although `chronyc tracking` shows Amazon Time Sync at us-level offset; trust chronyc. The AMI's `aws-groundstation-startup.service` fails at boot (no `WorkingDirectory`); DDX runs from the baked software regardless.
+- **Evidence gaps found only live**: `journalctl --since boot` is invalid (use `-b`); the shared Batch execution role must hold log writes on every job's awslogs group (aggregation logs had never reached CloudWatch). Both in `aws-knowledge.md`.
+- [PLACEHOLDER: first-DDX-contact learnings.]

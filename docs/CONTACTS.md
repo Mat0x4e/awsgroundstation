@@ -694,3 +694,80 @@ Evidence saved: `contacts/2026/11/26/ccc4fe43-eb79-4ac3-9ebe-80d44330908a/raw/ra
 (sha256 `62705a9f...`) and `logs/sync_receiver_listen.log` in the sync bucket. No state machine
 ran (contact FAILED, the COMPLETED rule did not fire); the receiver was stopped manually at
 14:30 UTC after the evidence was saved.
+
+---
+
+## Dry run DR-1 - DDX receiver, before the next sync contact (spec sync-receiver-ddx tasks 13-15)
+
+No contact booked. Live-faithful dry run of the rebuilt receiver (rule: `.kiro/steering/delegation-and-safety.md`
+"Dry runs: as close to live conditions as possible"; design section 9). Recorded BEFORE the run (task 13.1).
+
+### Deviation table (design 9.1, updated with the cutover results)
+
+| # | Deviation from a live contact | How it is validated otherwise | Residual |
+|---|-------------------------------|-------------------------------|----------|
+| 1 | No Ground Station peer: the DTLS handshake is only probed by replaying contact #9's real ClientHello | Canary `dtls_replay` of the real 143-byte datagram from the receiver subnet and security group; expected answer HelloVerifyRequest or ServerHello; negative control to a closed port expects `no_reply` | Full handshake and Ground Station client behaviour after the server hello NOT validated |
+| 2 | No DDX WAN framing/packing inside DTLS | None available (a plain DTLS client cannot speak DDX framing) | DDX forwarding and the bytes it emits NOT validated (accepted risk, stated before booking) |
+| 3 | Payload is synthetic VITA-49 injected at the loopback listener port, not emitted by DDX | `sync_receiver_inject.py` flag variants (7-word, shorter, trailer, context, truncated); raw tee kept | Real layout and packet-type mix NOT validated (U1) |
+| 4 | PREPASS and COMPLETED arrive as direct invocation / `StartExecution`, not from EventBridge | Input shapes from the rules' input transformers; deployed patterns tested with `test-event-pattern` on 2026-12-11; EventBridge to Lambda path worked live on #9 | None material |
+| 5 | FAILED path started by hand with `outcome = failed` | FAILED event recorded live on contact #8 (2026-11-22 11:23:59 UTC) is the fixture; the deployed `contact-failed-sync` rule matched it (and not COMPLETED) on 2026-12-11 | None material (gap G4 closed) |
+| 6 | Contact id `dryrun-NNNN`, not a UUID | Same regex and code path; one cold start uses a UUID-shaped id | None |
+| 7 | No real rate (tens of Mbit/s for about 12 min) | Optional rate-limited injection (step 5b): `UdpRcvbufErrors` and disk | Real burstiness |
+| 8 | Ground Station-created ENI and the eu-north-1 to eu-central-1 transport not exercised | Proven on #9 (ENI created, 946 ClientHellos arrived); the canary uses the same subnet and security group | None new |
+| 9 | Start state, principals, roles, Lambda, SSM, KMS, security group, subnet | Identical to live: `stopped` start, real `receiver_arm` Lambda and role, real instance profile | None |
+| 10 | Cutover deviations: none open. Findings F1-F3 (DDX REST shape, EIP association on replacement, eth1 default route) were fixed and verified at cutover (tasks 12.4-12.6) | 12.6 evidence: health C1-C4, C6, C7 pass; C5 needs a contact tag | None |
+
+### Preflight (task 13.2)
+
+- [x] Deviations listed above with their validation, committed before the first dry-run action.
+- [x] Receiver instance `stopped` (checked 2026-12-11).
+- [x] AWS SSO session fresh (checked before the run).
+- [x] The real `receiver_arm` Lambda, the real state machine, the real roles and instance profile are used; no operator credentials substituted for a principal under test. Operator credentials are used only to start the run (invoke, start-execution) and to read evidence, as an operator would.
+- [x] `main` matches AWS (`terraform plan`: No changes, 2026-12-11).
+
+### Results per row (task 15.2, run 2026-12-11; run log in [`SYNC_DRY_RUN.md`](SYNC_DRY_RUN.md))
+
+| # | Result | Residual after the run |
+|---|--------|------------------------|
+| 1 | Canary `dtls_replay`: `pass`, HelloVerifyRequest (48 B, handshake type 3) from `172.31.23.74:55888` in 5.2 ms, attempt 1 (repeated at 14.7: 6.2 ms). Closed port 55999: `no_reply` | Unchanged: full handshake and Ground Station client behaviour not validated |
+| 2 | Not testable; DDX `streamStatuses` now in the evidence so the first contact will show `wanProtocol`, `wanPackets*` and `dataPacketsReceived` | Unchanged (accepted) |
+| 3 | All 5 flag variants: `segment.json` counters equal the injector's expectation (10 050 packets, 6 030 frames, 2 010 context, 2 010 truncated) | Unchanged (U1) |
+| 4 | Shapes accepted by `receiver_arm` and the state machine; the inbox shows every expected SNS mail | None material |
+| 5 | FAILED path: evidence + raw + cadu in S3, SNS mail received, no Batch job, instance stopped | None material |
+| 6 | UUID-shaped id `78017f77-...` armed, captured and finished like `dryrun-NNNN` | None |
+| 7 | 5b: 1.4 MB at 50 Mbit/s in 0.225 s, `UdpRcvbufErrors` 0, rcvbuf 32 MiB | Real 12-minute rate not validated |
+| 8 | Not exercised (as planned) | None new |
+| 9 | Every start from `stopped` through the real `receiver_arm`; time-to-ready 88.5-88.8 s (one 32.1 s) vs 600 s pre-pass | None |
+| 10 | New findings F4 (journals), F6 (aggregation logs), F7 (finish log) fixed (commits `fc4afa2`, `e3cc751`, `5c929d0`, plus 14.7 `1f04132`), applied 2026-12-11 (3 in-place changes, re-plan No changes) and verified on a boot (`dryrun-0008`). F5 (AMI startup unit) recorded; F8 (chrony) closed: synced to Amazon Time Sync | None open |
+
+**Residual risks acknowledged by the project owner before booking (R10.8), 2026-12-11:** rows 1-3 and 7.
+
+---
+
+## Contact #10 (planned) - first sync contact on the DDX receiver
+
+| Property | Value |
+|----------|-------|
+| **Status** | PLANNED - not reserved (reservation needs the owner's explicit go-ahead) |
+| **Ground Station** | Stockholm 1 |
+| **Visibility** | 2026-12-13 11:10:44 - 11:21:45 UTC (12:10 - 12:21 CET), ~11 min |
+| **Max elevation** | 80.0 deg |
+| **Mission profile** | sync demod/decode `arn:aws:groundstation:eu-central-1:471112743408:mission-profile/2e719f99-35f5-4720-b974-ba177036c1ee` |
+| **Receiver** | `i-01c2d0e58332a7217`, `ami-0da9217abb117f5a1` (DDX 2.6.2), `c6i.xlarge`, dataflow IP `172.31.23.74:55888` |
+| **Estimated cost** | ~11 min x $10/min narrowband = ~$110 |
+| **Fallback** | 2026-12-18 11:16:57 - 11:27:59 UTC, 86.4 deg |
+
+**Readiness (before reserving).** DR-1 passed with fixes F4/F6/F7 applied and verified
+(`dryrun-0008`); `main` to match AWS once PR `dryrun/dr-1` merges (the applied changes are on that
+branch). Residual risks acknowledged 2026-12-11 (DR-1 rows 1-3, 7): full DTLS handshake with the
+real Ground Station client, DDX framing inside DTLS, real payload layout and packet mix, real rate.
+
+**Deviations from live conditions:** none - this is the live contact. What it validates for the
+first time is exactly the DR-1 residual list above.
+
+**Watch during the pass.** PREPASS -> `receiver_arm` time-to-ready (expect ~89 s); alarms
+`sync-ddx-ready-failure`, `sync-listener-ready-failure`, `sync-receiver-ready-failure` must stay
+OK (the corporate mail client files SNS mails under Promotions: watch the folder, or rely on a
+second channel if added). After the pass: evidence `ddx-streamStatuses.json` (`wanProtocol`,
+`wanPacketsReceived`, `dataPacketsReceived`), `segment.json` counters, then products under
+`products/<date>/<contact>/` with a non-zero `ProductsWritten` after upload.

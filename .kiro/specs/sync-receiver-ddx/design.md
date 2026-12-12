@@ -3,7 +3,7 @@
 Requirements: [`requirements.md`](requirements.md) (ids `R<n>.<m>` below). Facts this design rests
 on are in [`docs/DDX_AMI_INSPECTION.md`](../../../docs/DDX_AMI_INSPECTION.md),
 [`docs/LESSONS_SYNC_FIRST_CONTACTS.md`](../../../docs/LESSONS_SYNC_FIRST_CONTACTS.md) and the
-untracked desk research `.agents/tasks/ddx-dataflow-endpoint-2026-11-26/findings.md`. Labels:
+desk research [`docs/DDX_DESK_RESEARCH_2026-11-26.md`](../../../docs/DDX_DESK_RESEARCH_2026-11-26.md) (historical). Labels:
 **[verified]** seen on the AMI or in this account, **[doc]** AWS documentation / AWS template,
 **[assumed]** reasoned, not seen.
 

@@ -720,3 +720,17 @@ Found while building `tests/test_terraform_ascii.py` (G11). A guard that cannot 
 ❌ INCORRECT: `10-sync-receiver-no-default-route.conf` with `[DHCPv4] UseGateway=false` (overridden), or `UseGateway` under `[DHCPv6]` (the key does not exist there).
 ✅ CORRECT: name the drop-in `zz-sync-receiver-no-default-route.conf` so it sorts last, use `[IPv6AcceptRA]` for the IPv6 side, and fail loudly at boot if `ip route show default dev eth1` is not empty.
 **Rule**: a drop-in that must override a vendor or agent-generated one needs a name that sorts after it; verify the effective result (`networkctl status`, `ip route`), not the file content.
+---
+## journalctl -- `--since boot` Is Invalid; Use `-b`; Test Stubs Must Reject Invalid Arguments
+**Symptom**: the finish script's journal capture failed on the instance with `Failed to parse timestamp: boot` (DR-1, 2026-12-11), while its unit tests were green.
+**Root cause**: `--since` takes a timestamp, not the word `boot`. The current boot is selected with `-b`. The test stub for `journalctl` accepted any arguments and returned canned output, so the invalid form was never rejected.
+❌ INCORRECT: `journalctl --since boot -u <unit>`, and a stub that is `exit 0` for any argv.
+✅ CORRECT: `journalctl -b -u <unit>` (or `--since "<real timestamp>"`), and a stub that validates its arguments like the real tool: exit non-zero with the real error text for `--since boot`.
+**Rule**: a stub of an external CLI must fail on the argument forms the real tool rejects; a stub that accepts everything proves only that the script calls something.
+---
+## AWS Batch -- The awslogs Driver Needs logs:CreateLogStream / PutLogEvents on the Execution Role
+**Symptom**: a Batch job succeeds and exits 0, but its CloudWatch log group is empty. CloudTrail shows `AccessDenied` on `CreateLogStream` / `PutLogEvents` with "no identity-based policy allows" (DR-1 F6, 2026-12-11).
+**Root cause**: the awslogs log driver writes with the job's execution role, not the job role. Without those two actions on the job's log group, the container still runs and exits normally; only the logs are lost.
+❌ INCORRECT: treat a green job and exit code 0 as proof the logging is wired.
+✅ CORRECT: grant `logs:CreateLogStream` and `logs:PutLogEvents` on the job's log group ARN (`...:log-group:<name>:*`) to the execution role, and after the first job check that a log stream exists (`aws logs describe-log-streams`).
+**Rule**: an empty log group after a successful job is a permissions symptom, not "no output". Verify a log stream exists after the first run of any new Batch job definition.

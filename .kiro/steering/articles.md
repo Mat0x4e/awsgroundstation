@@ -11,8 +11,10 @@ Load this file before drafting or editing any article.
 
 ## Author & publication context
 
-Written by an **AWS Certified Architect and Business Analyst**, for the
-**AWS Ambassador program**. Two consequences for every article:
+Written from an architect and business-analyst perspective, for the
+**AWS Ambassador program**. Do not name credentials, titles or programme
+membership in the article text; the voice is impersonal. Two consequences for
+every article:
 
 - **Honest, critical assessment of AWS.** Show the value AWS genuinely brings —
   and say plainly where it costs too much, imposes a constraint, or is the wrong
@@ -46,6 +48,58 @@ processing background — introduce those terms in one line when first used.
    engineering lessons.
 4. **File formats** — the chain `.pcap`/VITA-49 → `.cs8` → `.cadu` → RDR HDF5 →
    SDR+GEO HDF5 → GeoTIFF; theme "strip a container, add meaning".
+
+## Series entries 7-9 and maintenance
+
+Articles 5 and 6 are outside this section. Entries 7-9 cover the synchronous
+(demodulated) reception path and its validation:
+
+7. **Well-Architected** (`articles/article-7-well-architected.md`) - how the
+   architecture was brought to Well-Architected alignment.
+8. **Synchronous reception** (`articles/article-8-synchronous-reception.md`) -
+   principles of sync satellite communication: DigIF vs demod/decode, the
+   receiver, and where the sync and async paths converge.
+9. **Testing and lessons** (`articles/article-9-testing-lessons.md`) - test
+   procedure (dry runs, first contacts) and lessons learned.
+
+### Source documents per article
+
+A change in a listed source that contradicts or extends the article requires an
+article update.
+
+Article 7 sources:
+- `docs/ARCHITECTURE.md` - e.g. a new component, a changed convergence point.
+- `.kiro/specs/sync-receiver-ddx/design.md` section 11 - e.g. a changed
+  Well-Architected pillar assessment.
+- `docs/LESSONS_SYNC_FIRST_CONTACTS.md` - e.g. a new lesson with an
+  architectural consequence.
+- `.kiro/steering/delegation-and-safety.md` - e.g. a changed apply or
+  dry-run rule.
+- `docs/OPERATOR_RUNBOOK.md` - e.g. a changed operating procedure.
+
+Article 8 sources:
+- `docs/SYNC_PIPELINE.md` - e.g. a changed stage, format or data flow.
+- `docs/DDX_AMI_INSPECTION.md` - e.g. a new finding on the receiver AMI.
+- `.kiro/specs/sync-receiver-ddx/design.md` sections 1, 2, 5 - e.g. a changed
+  goal, architecture or receiver design.
+- `docs/GLOSSARY.md` - e.g. a redefined term used in the article.
+- `.kiro/skills/aws-ground-station/` - e.g. a corrected Ground Station fact.
+- `.kiro/steering/aws-knowledge.md` - e.g. a new verified AWS gotcha.
+
+Article 9 sources:
+- `docs/LESSONS_SYNC_FIRST_CONTACTS.md` - e.g. a new or revised lesson.
+- `docs/SYNC_DRY_RUN.md` - e.g. a new dry-run run log.
+- `docs/CONTACTS.md` - e.g. a new contact result (success, failure, numbers).
+- `.kiro/specs/sync-receiver-ddx/tasks.md` - e.g. a new finding recorded in
+  the tasks.
+- `.kiro/specs/sync-receiver-ddx/design.md` section 9 - e.g. a resolved
+  deviation in the design register.
+
+### Maintenance rule
+
+When a listed source changes in a way that contradicts or extends an article,
+update the article in the same change set, or open a follow-up note in the
+article's `Status` line.
 
 ## Tone rules
 

@@ -1,0 +1,152 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - AWSCloud
+
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Part 8 - synchronous reception - live stream, DTLS, then the shared chain"
+      Align: center
+
+    AWSCloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: vertical
+      Align: center
+      Children:
+        - Region
+
+    Region:
+      Type: AWS::Region
+      Title: "eu-central-1"
+      Direction: vertical
+      Children:
+        - DataRow
+        - ControlRow
+
+    DataRow:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Gs
+        - Receiver
+        - Frames
+        - Aggregation
+
+    ControlRow:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Events
+        - Arm
+        - Machine
+
+    Gs:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Demod/decode"
+      Align: center
+
+    Receiver:
+      Type: AWS::EC2::Instance
+      Title: "Receiver: DDX + listener"
+      Align: center
+
+    Frames:
+      Type: AWS::S3::Bucket
+      Title: "S3 CADU frames"
+      Align: center
+
+    Aggregation:
+      Type: AWS::Batch
+      Title: "Shared aggregation"
+      Align: center
+
+    Events:
+      Type: AWS::Events::Rule
+      Title: "EventBridge"
+      Align: center
+
+    Arm:
+      Type: AWS::Lambda::Function
+      Title: "receiver_arm"
+      Align: center
+
+    Machine:
+      Type: AWS::StepFunctions::StateMachine
+      Title: "Finish + stop"
+      Align: center
+
+  Links:
+    - Source: Gs
+      SourcePosition: E
+      Target: Receiver
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "DTLS 55888"
+
+    - Source: Receiver
+      SourcePosition: E
+      Target: Frames
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "upload"
+
+    - Source: Frames
+      SourcePosition: E
+      Target: Aggregation
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    - Source: Events
+      SourcePosition: E
+      Target: Arm
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "PREPASS"
+
+    - Source: Events
+      SourcePosition: S
+      Target: Machine
+      TargetPosition: S
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal
+      Labels:
+        TargetLeft:
+          Title: "COMPLETED/FAILED"
+
+    - Source: Arm
+      SourcePosition: N
+      Target: Receiver
+      TargetPosition: S
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal
+      Labels:
+        SourceRight:
+          Title: "start, verify"
+
+    - Source: Machine
+      SourcePosition: N
+      Target: Aggregation
+      TargetPosition: S
+      TargetArrowHead:
+        Type: Open
+      Type: orthogonal

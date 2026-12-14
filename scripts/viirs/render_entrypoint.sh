@@ -89,6 +89,9 @@ trap on_exit EXIT
 IN_DIR="${RENDER_IN_DIR:-/tmp/input}"
 OUT_DIR="${RENDER_OUT_DIR:-/tmp/output}"
 SCRIPTS_DIR="${RENDER_SCRIPTS_DIR:-/opt/scripts}"
+# visualize_nasa.py lists the products that failed in this run here (one id per
+# line: true_color, thermal). Kept OUTSIDE ${OUT_DIR} so it is never uploaded.
+FAILED_FILE="${RENDER_STATE_DIR:-/tmp}/failed_products.txt"
 
 # Matplotlib must not try to open a display inside the container.
 export MPLBACKEND="Agg"
@@ -110,8 +113,11 @@ upload_products() {
         --sse aws:kms --sse-kms-key-id "${KMS_KEY_ID}" || rc=$?
     [ "$rc" -eq 0 ] || return "$rc"
 
+    # Count what THIS run uploaded: the files in ${OUT_DIR}. Listing the S3
+    # prefix instead would also count stale objects from earlier runs (contact
+    # #10: 6 reported, 3 written) -- a false success.
     local count
-    count=$(aws s3 ls "$dest" --recursive 2>/dev/null | wc -l | tr -d ' ' || echo "0")
+    count=$(find "${OUT_DIR}" -type f | wc -l | tr -d ' ')
 
     aws cloudwatch put-metric-data \
         --namespace SDRPipeline \
@@ -126,6 +132,57 @@ upload_products() {
 }
 
 # ---------------------------------------------------------------------------
+# handle_failed_products <rc>: a product that failed in THIS run must not stay
+# presented as current. For each failed product (nasa branch):
+#   - its partial local files are dropped so they are not published, and
+#   - the objects of an EARLIER run under products/<date>/<contact>/ are moved
+#     (copy, then remove) to products/<date>/<contact>/superseded/<UTC ts>/.
+#     Nothing is lost; the stale files just stop being current.
+# The failed list comes from visualize_nasa.py (${FAILED_FILE}). If the
+# renderer died before writing it (SIGKILL/OOM), a product with no PNG in
+# ${OUT_DIR} is treated as failed. Never fatal: the render's exit code wins.
+# ---------------------------------------------------------------------------
+handle_failed_products() {
+    local render_rc="$1"
+    [ "$RENDER_BRANCH" = "nasa" ] || return 0
+    local dest="s3://${INPUT_BUCKET}/products/${CONTACT_DATE}/${CONTACT_ID}/"
+    local failed=()
+    local p
+    if [ -f "${FAILED_FILE}" ]; then
+        while IFS= read -r p; do
+            [ -n "$p" ] && failed+=("$p")
+        done < "${FAILED_FILE}"
+    elif [ "$render_rc" -ne 0 ]; then
+        for p in true_color thermal; do
+            [ -f "${OUT_DIR}/viirs_nasa_${p}_${CONTACT_ID}.png" ] || failed+=("$p")
+        done
+    fi
+    [ "${#failed[@]}" -gt 0 ] || return 0
+
+    local stamp
+    stamp=$(date -u '+%Y%m%dT%H%M%SZ')
+    for p in "${failed[@]}"; do
+        ts_log "ERROR" "product FAILED in this run: ${p}"
+        rm -f "${OUT_DIR}/viirs_nasa_${p}_${CONTACT_ID}".*
+        local names n
+        names=$(aws s3 ls "$dest" 2>/dev/null | awk '$1 != "PRE" {print $4}' | grep "^viirs_nasa_${p}_" || true)
+        if [ -z "$names" ]; then
+            ts_log "INFO" "no earlier ${p} product under ${dest} to supersede"
+            continue
+        fi
+        for n in $names; do
+            if aws s3 cp "${dest}${n}" "${dest}superseded/${stamp}/${n}" \
+                   --sse aws:kms --sse-kms-key-id "${KMS_KEY_ID}" \
+               && aws s3 rm "${dest}${n}"; then
+                ts_log "WARN" "superseded stale ${p} product from an earlier run: ${n} -> superseded/${stamp}/${n}"
+            else
+                ts_log "ERROR" "could not supersede stale ${n} (copy or remove failed): it is still presented as current"
+            fi
+        done
+    done
+}
+
+# ---------------------------------------------------------------------------
 # salvage_and_exit <rc>: the renderer exited non-zero. Upload whatever finished
 # (PNG/JSON written before the failing step), then exit with the ORIGINAL code
 # so the job still fails and the EXIT trap emits VisualizationFailed. A salvage
@@ -134,6 +191,7 @@ upload_products() {
 salvage_and_exit() {
     local render_rc="$1"
     set +e
+    handle_failed_products "$render_rc"
     if [ -d "${OUT_DIR}" ] && [ -n "$(find "${OUT_DIR}" -type f ! -name '*.part' 2>/dev/null | head -n 1)" ]; then
         ts_log "WARN" "renderer failed (rc=${render_rc}); salvaging finished products from ${OUT_DIR}"
         upload_products || ts_log "ERROR" "salvage upload failed (non-fatal; original rc=${render_rc} kept)"
@@ -260,7 +318,10 @@ else
     ts_log "INFO" "=== nasa build: running NASA visualization pipeline ==="
 
     RENDER_RC=0
+    mkdir -p "$(dirname "${FAILED_FILE}")"
+    rm -f "${FAILED_FILE}"
     python3 ${SCRIPTS_DIR}/viirs/visualize_nasa.py \
+        --failed-products-file "${FAILED_FILE}" \
         --input-dir       ${IN_DIR}/sdr \
         --output-dir      ${OUT_DIR} \
         --contact-id      "${CONTACT_ID}" \

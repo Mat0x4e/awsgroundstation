@@ -394,7 +394,12 @@ class TestBug3DoubleStretch:
                 "--enable-destripe", "true",
             ])
 
-        assert ret == 0, f"main() returned {ret} (True Color should succeed)"
+        # No M15/GMTCO stubs: the thermal product is requested and cannot be
+        # produced, so the job fails honestly (exit 1) while True Color is done.
+        assert ret == 1, f"main() returned {ret} (thermal missing must fail the run)"
+        assert (tmp_path / "out" / "viirs_nasa_true_color_test001.png").exists(), (
+            "True Color must still be rendered"
+        )
 
         # 3 bands (i1, i2, i3):
         #   Before fix: 3 (pre-stretch in orchestrator) + 3 (assemble) = 6

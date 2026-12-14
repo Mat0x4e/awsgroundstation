@@ -263,6 +263,13 @@ class TestGranuleAccounting:
         assert "sdrstatus=unknown" in _status_args(log)
         assert "--value 1" in log
 
+    def test_non_viirs_pass_is_skipped_healthy_metric_0(self, sandbox):
+        proc, log = _run(sandbox, RDR_MODE="none", **ASYNC)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "sdrstatus=skipped" in _status_args(log)
+        assert "--value 0" in log and "--metric-name SdrGranulesFailed" in log
+        assert "[ERROR]" not in proc.stdout
+
     def test_last_summary_wins(self, sandbox):
         text = SUMMARY.format(n=1, m=2, k=0) + SUMMARY.format(n=2, m=2, k=2)
         proc, log = _run(sandbox, **_cspp_out(sandbox[0], text), **SYNC)

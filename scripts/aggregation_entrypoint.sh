@@ -317,7 +317,7 @@ fi
     # ("Continuing...") and exits 0, so a green job hid 5 of 8 lost granules on
     # contact #10 (controllers SIGKILLed, CalledProcessError(-9)). Parse the LAST
     # "N out of M granules processed, K successfully" line, publish it as
-    # logs/sdr_status.json (metadata sdrstatus=complete|partial|unknown, read by the
+    # logs/sdr_status.json (metadata sdrstatus=complete|partial|unknown|skipped, read by the
     # state machines) and as CloudWatch SDRPipeline/SdrGranulesFailed.
     # DECISION: K < M does NOT fail the job (exit stays 0). Partial products are
     # uploaded above and the state machine must still render them; the state machine
@@ -333,7 +333,14 @@ fi
         fi
         KILLED_COUNT=$(grep -c 'CalledProcessError(-9' "$CSPP_LOG" || true)
     fi
-    if [ -z "$GR_M" ]; then
+    if [ -z "${VIIRS_RDR:-}" ]; then
+        # Non-VIIRS pass: CSPP was intentionally skipped (Step 7a). Healthy, not degraded:
+        # the state machines accept sdrstatus=skipped. Metric is 0 (nothing was lost).
+        SDR_STATUS="skipped"
+        GR_FAILED=0
+        GR_N=0; GR_M=0; GR_K=0
+        ts_log "INFO" "Step 8b: no VIIRS RDR, CSPP skipped -- sdrstatus=skipped"
+    elif [ -z "$GR_M" ]; then
         SDR_STATUS="unknown"
         GR_FAILED=1
         GR_N=0; GR_M=0; GR_K=0

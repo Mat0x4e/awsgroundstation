@@ -43,6 +43,23 @@ if [ "$1" = "s3" ] && [ "$2" = "cp" ]; then
     case "$3" in
         s3://*static_luts_j01*) cp "$STUB_ROOT/luts.tgz" "$4" ;;
     esac
+elif [ "$1" = "cloudwatch" ]; then
+    # reject invalid aws-cli usage like the real CLI (stubs must not accept anything)
+    [ "$2" = "put-metric-data" ] || { echo "invalid cloudwatch subcommand $2" >&2; exit 252; }
+    shift 2
+    ns=""; name=""; val=""; dim=""; unit=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --namespace) ns="$2"; shift 2 ;;
+            --metric-name) name="$2"; shift 2 ;;
+            --value) val="$2"; shift 2 ;;
+            --dimensions) dim="$2"; shift 2 ;;
+            --unit) unit="$2"; shift 2 ;;
+            *) echo "invalid argument $1" >&2; exit 252 ;;
+        esac
+    done
+    case "$val" in ''|*[!0-9]*) echo "invalid --value $val" >&2; exit 252 ;; esac
+    [ "$unit" = "Count" ] && [ -n "$ns" ] && [ -n "$name" ] && [ -n "$dim" ] || { echo "missing args" >&2; exit 252; }
 elif [ "$1" = "s3" ] && [ "$2" = "sync" ]; then
     case "$3" in
         s3://*/lut-cache/*) mkdir -p "$4"; : > "$4/package" ;;
@@ -61,7 +78,9 @@ esac
 """
 
 STUB_CSPP = r"""#!/bin/bash
-# viirs_sdr.sh --work-dir DIR -p 4 RDR
+# viirs_sdr.sh --work-dir DIR -p N RDR
+echo "$@" > "$STUB_ROOT/cspp.args"
+[ -n "${CSPP_OUT_FILE:-}" ] && cat "$CSPP_OUT_FILE"
 [ "${SDR_MODE:-ok}" = "ok" ] && : > "$2/SVM15_x.h5"
 exit 0
 """
@@ -174,3 +193,96 @@ class TestAssetsBucket:
     def test_sync_with_assets_bucket_uses_it(self, sandbox):
         proc, log = _run(sandbox, **SYNC)
         assert "s3://assets-bucket/software/" in log
+
+
+# ---------------------------------------------------------------------------
+# Contact #10 (2026-12-13): CSPP controllers SIGKILLed (-9) under -p 4, CSPP
+# printed "8 out of 8 granules processed, 3 successfully" and the job stayed green.
+# ---------------------------------------------------------------------------
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "cspp_sdr_contact10_excerpt.log"
+SUMMARY = "( Granule J01 Completed without problems.  {n} out of {m} granules processed, {k} successfully )\n"
+
+
+def _cspp_out(root: Path, text: str) -> dict:
+    f = root / "cspp_out.log"
+    f.write_text(text)
+    return {"CSPP_OUT_FILE": _u(f)}
+
+
+def _call_index(log: str, needle: str) -> int:
+    for i, line in enumerate(log.splitlines()):
+        if needle in line:
+            return i
+    raise AssertionError(f"{needle!r} not in aws log:\n{log}")
+
+
+def _status_args(log: str) -> str:
+    return next(l for l in log.splitlines() if "logs/sdr_status.json" in l)
+
+
+class TestCsppParallelism:
+    def test_cspp_runs_with_p2_not_p4(self, sandbox):
+        proc, _ = _run(sandbox, **SYNC)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        args = (sandbox[0] / "cspp.args").read_text().split()
+        assert args[args.index("-p") + 1] == "2"
+
+
+class TestGranuleAccounting:
+    def test_real_contact10_log_is_partial_and_still_exits_zero(self, sandbox):
+        env = {"CSPP_OUT_FILE": _u(FIXTURE)}
+        proc, log = _run(sandbox, **env, **SYNC)
+        assert proc.returncode == 0, "partial run must exit 0 so the render still happens"
+        assert "sdrstatus=partial" in _status_args(log)
+        assert "--value 5" in log and "--metric-name SdrGranulesFailed" in log
+        assert "ContactId=c1" in log and "--namespace SDRPipeline" in log
+        assert "[ERROR]" in proc.stdout and "3 of 8" in proc.stdout
+        assert "5 controller(s) killed" in proc.stdout
+        status = [p for p in sandbox[0].rglob("sdr_status.json")]
+        assert status, "status file must be written locally before upload"
+        assert '"granules_failed": 5' in status[0].read_text()
+
+    def test_complete_run(self, sandbox):
+        out = _cspp_out(sandbox[0], SUMMARY.format(n=8, m=8, k=8))
+        proc, log = _run(sandbox, **out, **SYNC)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "sdrstatus=complete" in _status_args(log)
+        assert "--value 0" in log
+
+    def test_zero_ok_is_partial(self, sandbox):
+        out = _cspp_out(sandbox[0], SUMMARY.format(n=4, m=4, k=0))
+        proc, log = _run(sandbox, **out, **SYNC)
+        assert proc.returncode == 0
+        assert "sdrstatus=partial" in _status_args(log)
+        assert "--value 4" in log
+
+    def test_missing_summary_is_unknown_metric_1(self, sandbox):
+        out = _cspp_out(sandbox[0], "no summary here\n")
+        proc, log = _run(sandbox, **out, **SYNC)
+        assert proc.returncode == 0
+        assert "sdrstatus=unknown" in _status_args(log)
+        assert "--value 1" in log
+
+    def test_last_summary_wins(self, sandbox):
+        text = SUMMARY.format(n=1, m=2, k=0) + SUMMARY.format(n=2, m=2, k=2)
+        proc, log = _run(sandbox, **_cspp_out(sandbox[0], text), **SYNC)
+        assert "sdrstatus=complete" in _status_args(log)
+
+    def test_status_and_metric_come_after_sdr_upload(self, sandbox):
+        out = _cspp_out(sandbox[0], SUMMARY.format(n=2, m=2, k=1))
+        _, log = _run(sandbox, **out, **SYNC)
+        sdr = next(i for i, l in enumerate(log.splitlines()) if "s3 sync" in l and "/sdr/" in l)
+        status = _call_index(log, "logs/sdr_status.json")
+        metric = _call_index(log, "put-metric-data")
+        assert sdr < status < metric
+
+    def test_status_still_written_when_sdr_upload_fails(self, sandbox):
+        root = sandbox[0]
+        aws = root / "bin/aws"
+        aws.write_bytes(aws.read_bytes().replace(
+            b'elif [ "$1" = "s3" ] && [ "$2" = "sync" ]; then\n    case "$3" in',
+            b'elif [ "$1" = "s3" ] && [ "$2" = "sync" ]; then\n    case "$4" in s3://*/sdr/) exit 1 ;; esac\n    case "$3" in', 1))
+        out = _cspp_out(root, SUMMARY.format(n=2, m=2, k=2))
+        proc, log = _run(sandbox, **out, **SYNC)
+        assert proc.returncode != 0, "a failed SDR upload must still fail the job"
+        assert "logs/sdr_status.json" in log

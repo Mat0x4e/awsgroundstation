@@ -749,7 +749,7 @@ No contact booked. Live-faithful dry run of the rebuilt receiver (rule: `.kiro/s
 | Property | Value |
 |----------|-------|
 | **Contact ID** | `16b87802-bf7a-45b3-8624-e5fc7e69516d` |
-| **Status** | SCHEDULED (reserved 2026-12-12 with the owner's go-ahead; pre-checks: `main` 1e4f91b = AWS, plan No changes, receiver `stopped`, no other contact scheduled) |
+| **Status** | COMPLETED - **first sync contact to deliver data** (reserved 2026-12-12 with the owner's go-ahead; pre-checks: `main` 1e4f91b = AWS, plan No changes, receiver `stopped`, no other contact scheduled) |
 | **Pre-pass / post-pass** | 11:00:44 / 11:23:45 UTC (PREPASS -> `receiver_arm` at ~11:00:44, 10 min before AOS) |
 | **Ground Station** | Stockholm 1 |
 | **Visibility** | 2026-12-13 11:10:44 - 11:21:45 UTC (12:10 - 12:21 CET), ~11 min |
@@ -773,3 +773,34 @@ OK (the corporate mail client files SNS mails under Promotions: watch the folder
 second channel if added). After the pass: evidence `ddx-streamStatuses.json` (`wanProtocol`,
 `wanPacketsReceived`, `dataPacketsReceived`), `segment.json` counters, then products under
 `products/<date>/<contact>/` with a non-zero `ProductsWritten` after upload.
+
+### Result (verified by evidence, 2026-12-14)
+
+| Stage | Evidence | Result |
+|-------|----------|--------|
+| Ground Station | `describe-contact`: `COMPLETED`, no error | PASS |
+| DDX (DTLS session) | evidence `ddx-streamStatuses.json`: `wanProtocol = IRP`, `wanPacketsReceived` 946 101, errored/lost/dropped/reordered 0, `wanRtt` 5 ms; `overviewStatus` wanQuality/ddQuality 99, `totalLost` 0 | PASS - DR-1 residual rows 1 and 2 (handshake, DDX framing) now validated |
+| Listener | `segment.json`: 1 219 512 packets = 1 219 512 frames (1 024 B each, 1.25 GB), drops 0, padded 0, `contact_source = tag`, opened 11:10:39, closed 11:27:47; `UdpRcvbufErrors` 0 | PASS |
+| Real payload layout (U1) | `header_stats`: every packet `type=3, C=1, T=0, TSI=1, TSF=2` (extension data packet), no context packets | Known now: residual row 3 validated |
+| Real rate (row 7) | full ~11-min pass with 0 receive-buffer errors and 0 drops | PASS |
+| Upload order | evidence 11:27:49, raw 11:27:49, cadu 11:27:52 (all 1.2 GiB) | PASS |
+| Aggregation (shared chain) | RT-STPS: 5 RDR (RVIRS 501 MiB, RCRIS, RATMS, RONPS, ROTCS); CSPP: 75 SDR/GEO files, 3 VIIRS granules (t1116106, t1119003, t1120261); logs now also in CloudWatch (F6 fix) | PASS |
+| Visualization (1st) | render Batch job `7c62976d-...` killed, exit 137 (OOM at 16 GiB) during the true-colour GeoTIFF export after the PNG was written; nothing uploaded. Execution still shows SUCCEEDED (`StartVisualization` only dispatches) | FAIL - finding F9 |
+| Visualization (re-run 2026-12-14, `ENABLE_GEOTIFF=false`) | job `7d5109aa-...` exit 0, "2 succeeded, 0 failed"; `products/2026/12/13/16b87802-.../` true colour + thermal PNG and JSON (4 files, 13:20:53 UTC); log "ProductsWritten metric published: count=4" | PASS (PNG only) |
+
+**Observations and findings.**
+- **F9 (render OOM).** GeoTIFF export of a wide high-latitude swath (lat 53.8-81.6, lon -36.6 to 65.0)
+  exceeds 16 GiB and the kill loses the already-written PNG. Fix in progress on `fix/render-geotiff-oom`
+  (render image rebuild needed).
+- **Imagery quality.** The thermal composite is correctly geolocated (coasts of Norway, Svalbard and
+  Iceland align; cloud systems over the Norwegian and Barents seas). The true-colour composite is not
+  usable: mid-December, most of the swath north of ~67 N is in polar night, and it renders as
+  rectangular granule blocks with striping and a saturated band. Both carry fill-value blocks (dark red
+  in thermal), visible granule seams, and the title metadata reads `unknown / Orbit 0` (the CSPP SDRs
+  lack `N_Granule_ID`). To be addressed in the render, separately from F9.
+- **Granule coverage.** The VIIRS RDR spans 11:10:28-11:21:50 but CSPP produced granules only from
+  11:16:10; the opening part of the pass was dropped again (same pattern as contacts #5 and #6, cause
+  not proven). The last granule's I/M band files are near-empty (32 KB).
+- **Counter mismatch.** DDX `dataPacketsReceived` 937 576 vs listener 1 219 512 packets with no drops:
+  the meaning of the DDX counter is not established.
+- Products land in the sync bucket (`groundstation-noaa20-sync-output-471112743408`), not the async SDR bucket.

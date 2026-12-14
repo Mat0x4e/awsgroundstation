@@ -404,7 +404,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
 
       EvaluateAggregationHealth = {
         Type    = "Choice"
-        Comment = "OOM or lost granules -> degraded (still rendered, then failed); complete -> normal path"
+        Comment = "OOM or lost granules -> degraded (still rendered, then failed); complete or skipped -> normal path"
         Choices = [
           {
             And = [
@@ -416,7 +416,14 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
           {
             And = [
               { Variable = "$.sdr_status.Metadata.sdrstatus", IsPresent = true },
-              { Variable = "$.sdr_status.Metadata.sdrstatus", StringEquals = "complete" }
+              {
+                Or = [
+                  { Variable = "$.sdr_status.Metadata.sdrstatus", StringEquals = "complete" },
+                  # skipped = no VIIRS RDR (non-VIIRS pass, CSPP intentionally not run): healthy.
+                  # degraded, partial, unknown and a missing object fall to Default (fail closed).
+                  { Variable = "$.sdr_status.Metadata.sdrstatus", StringEquals = "skipped" }
+                ]
+              }
             ]
             Next = "StartVisualization"
           }

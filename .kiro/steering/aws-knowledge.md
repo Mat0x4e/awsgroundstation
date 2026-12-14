@@ -780,3 +780,20 @@ CORRECT: thin the swath to `MAX_TRIANGULATION_POINTS` (3 M, ~2 GiB) with a unifo
 ✅ CORRECT: place each pixel by its own lat/lon: bin to a regular lat/lon grid in bounded chunks (cell >= source pixel, <= 16 M cells), leave empty cells alpha 0 (so time gaps and swath edges stay empty), then imshow that RGBA grid (`_resample_rgb_to_latlon_grid`). A per-pixel RGB pcolormesh of ~29 M I-band cells is too heavy.
 **Related causes found on contact #10**: (1) per-band masks differ (any-band-masked 32.9 % vs all-bands-masked 30.0 % of granule 0) and each band was zero-filled alone, so a pixel valid in 1-2 bands showed as a saturated colour: draw a pixel only if R, G and B are all valid (union mask, NaN, applied before the stretch); (2) `destripe` assumed 16 detectors (I-bands have 32; M-bands 16) and subtracted the whole per-column median then clipped at 0 (mean 0.437 -> 0.055, 35 % of pixels forced to 0): subtract only the detector's bias relative to the other detectors.
 **Night granules**: reflective I-band files of a `100% night` granule are ~33 KB all-fill with `ReflectanceFactors` = -999.3; detect via `N_Granule_Status` / factors and skip the granule (and its GEO) before reading, not as an error.
+
+## Matplotlib pcolormesh -- Needs FINITE Coordinates; Masking Them Does Not Help (Drop the Rows, Split the Mesh)
+**Symptom**: `ValueError: x and y arguments to pcolormesh cannot have non-finite values or be of type numpy.ma.MaskedArray with masked values`; the thermal product failed only once all granules were present (contact #10, 8 granules).
+**Measured**: GMTCO of granules 2 and 6 carry a whole fill scan at the tail (last 16 M-band rows = 1 scan, all 3200 columns < -900; GITCO: last 32 rows). The other 6 granules have no fill. Fill is whole scans, never swath-edge pixels.
+❌ INCORRECT: `np.ma.masked_where(invalid, lat)` before `pcolormesh` (masked coordinate arrays are rejected too), or filling the coordinates (the mesh would stretch cells over the hole).
+✅ CORRECT: drop rows with any non-finite lat/lon and draw each valid run as its own `pcolormesh` (`_split_at_invalid_rows`, on top of the time-gap split); NaN data cells are fine, NaN coordinates are not.
+**Rule**: a test for this must use a Axes whose `pcolormesh` enforces the real rule (finite, unmasked coordinates); a bare MagicMock accepts anything.
+
+## Metrics That Count a Prefix Count Stale Objects (and "Partial Success" Is a False Success)
+**Symptom**: render job 321f3650 published `ProductsWritten count=6` for 3 new files and exited 0 although thermal failed ("1 succeeded, 1 failed ... exit 0 (partial success)").
+❌ INCORRECT: `aws s3 ls <prefix> --recursive | wc -l` as the number of products written; exit 0 when only some requested products were made.
+✅ CORRECT: count the files of THIS run (the local output dir that was just synced); exit non-zero when any requested product failed, AFTER uploading the ones that succeeded; move the failed product's files of earlier runs to `superseded/<UTC timestamp>/` (copy + remove, nothing lost) so they are not presented as current.
+**Note**: the supersede step needs `s3:DeleteObject` on `products/*` of the bucket in use. The render job role has it on the pipeline bucket but NOT on the sync bucket (`iam.tf`, "no DeleteObject"): without it the copy succeeds and the stale file stays current (logged as ERROR).
+**Rule**: a metric must be computed from what the job itself produced, never from a listing of a shared prefix; a job that did not produce every requested product must fail.
+
+## Swath Edge Straightness Is Not Evidence of a Renderer Cut
+Contact #10 true colour: east edge near-vertical at ~46E, west edge curved. Measured on GITCO: column 0 (east) stays within 45.97-46.96E over 41.9-61.5N while column 6399 (west) moves 3-11 deg per granule; the renderer grid's opaque extent equals the GEO extent within one cell (<= 0.025 deg) for every granule. It is real geometry; the south edge is the first scan line of the first granule. Compare drawn extent with GEO extent per granule before suspecting the renderer (see tests/test_render_swath_edges.py).

@@ -585,12 +585,14 @@ resource "aws_batch_job_definition" "aggregation" {
   container_properties = jsonencode({
     image = var.sdr_ecr_image_url
 
-    # 8 vCPU / 16 GiB: matches the fan-out chunk job and the CodeBuild
-    # BUILD_GENERAL1_2XLARGE baseline. CSPP viirs_sdr.sh is called with -p 4
-    # (4 parallel processors); 8 vCPU leaves headroom for RT-STPS + overhead.
+    # 8 vCPU / 30 GiB (30720 MiB). Only m6i.2xlarge (32 GiB, ECS registers
+    # roughly 31 GiB) can host this job; c6i.2xlarge (16 GiB) cannot, so Batch
+    # always picks m6i for it (instance types left unchanged on purpose).
+    # CSPP viirs_sdr.sh runs with -p 2: contact #10 lost 5 of 8 granules to
+    # OOM kills at -p 4 with 16 GiB. Raised as extra headroom, not instead of -p 2.
     resourceRequirements = [
       { type = "VCPU", value = "8" },
-      { type = "MEMORY", value = "16384" },
+      { type = "MEMORY", value = "30720" },
     ]
 
     # Three-step bootstrap: download entrypoint from S3, make executable, exec.
@@ -694,10 +696,11 @@ resource "aws_batch_job_definition" "render" {
     # sdr-pipeline image. This is the whole point of the separate viirs repo.
     image = var.viirs_ecr_image_url
 
-    # 8 vCPU / 16 GiB: matches the aggregation job def.
+    # 8 vCPU / 30 GiB (30720 MiB): same as the aggregation job def. Needs
+    # m6i.2xlarge (32 GiB); c6i.2xlarge (16 GiB) cannot host a job over 16 GiB.
     resourceRequirements = [
       { type = "VCPU", value = "8" },
-      { type = "MEMORY", value = "16384" },
+      { type = "MEMORY", value = "30720" },
     ]
 
     # Execute the entrypoint baked into the image via COPY scripts/ -> /opt/scripts/.

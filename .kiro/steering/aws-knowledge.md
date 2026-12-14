@@ -742,3 +742,24 @@ INCORRECT: triangulate all valid pixels and "bound memory" by evaluating the gri
 CORRECT: thin the swath to `MAX_TRIANGULATION_POINTS` (3 M, ~2 GiB) with a uniform stride BEFORE building the interpolator (keep first/last row and column so the extent is preserved); cap the output grid (`MAX_GRID_PIXELS`) and write rows straight into rasterio windows (`dst.write(strip, window=...)`) instead of holding the grid; write to `<name>.tif.part` and `os.replace` on success; save the PNG sidecar JSON BEFORE the GeoTIFF step; in the entrypoint, on a non-zero renderer exit upload what is finished (`salvage_and_exit`), then exit with the ORIGINAL code so the job still fails and `VisualizationFailed` fires.
 **Why**: an OOM kill is SIGKILL: no Python `except` runs, but the parent bash survives (the log shows "37 Killed python3 ..." then the entrypoint's own exit), so the shell is the only place that can still flush `/tmp/output`. A best-effort `try/except` around the export cannot protect against a kill.
 **Rule**: estimate memory from the input point count for any Delaunay / kd-tree / interpolation step (measure ~700 B/point for qhull), not from the output size; and in a container entrypoint, upload finished artefacts on the failure path before exiting. Test it: spy on the `LinearNDInterpolator` constructor with a wide high-latitude swath and assert the point count, and run the real entrypoint under bash with stub `aws`/`python3` (`tests/test_render_entrypoint.py`).
+
+
+## CSPP SDR -- Geo Controllers SIGKILLed Under Parallelism; a Green Aggregation Job Hides Lost Granules
+
+**Symptom**: Contact #10 (2026-12-13): the aggregation Batch job ended SUCCEEDED / exit 0, but `cspp_sdr.log` shows `ProSdrViirsGeoController.exe failed ... CalledProcessError(-9, ...)` for 5 of 8 granules ("0 out of 26 products produced") and the final line `8 out of 8 granules processed, 3 successfully`. `describe-jobs` carried `reason: "OutOfMemoryError: Container killed due to memory usage"` on a SUCCEEDED job. The render then covered only 3 granules.
+
+**Incorrect pattern (❌)**:
+```bash
+viirs_sdr.sh --work-dir "$WORK_DIR/sdr" -p 4 "$VIIRS_RDR" >> "$CSPP_LOG" 2>&1   # 4 concurrent controllers
+# job status / exit code treated as proof the granules were produced
+```
+
+**Correct pattern (✅)**:
+```bash
+viirs_sdr.sh --work-dir "$WORK_DIR/sdr" -p 2 "$VIIRS_RDR" >> "$CSPP_LOG" 2>&1   # ~6 GiB margin in 16 GiB
+# then parse the LAST "N out of M granules processed, K successfully" line,
+# upload logs/sdr_status.json (metadata sdrstatus=complete|partial|unknown) AFTER the SDR upload,
+# and emit SDRPipeline/SdrGranulesFailed (ContactId) = M-K, best effort.
+```
+
+**Why it happens**: each geo+cal controller peaks at roughly 4-5 GiB (bound from one run, not measured). Four concurrent ones exceeded the 16384 MiB container limit and the kernel OOM killer took the children (exit -9), not the entrypoint. CSPP logs "Continuing..." and exits 0, so Batch reports SUCCEEDED. Exit codes and job status say nothing about granule counts: verify by evidence (the CSPP summary, the products). The entrypoint keeps exit 0 on a partial run on purpose: partial products are uploaded and must still be rendered; the state machine then ends FAILED (AggregationDegraded) and the alarm fires. Test stubs for `aws cloudwatch put-metric-data` must reject invalid arguments.

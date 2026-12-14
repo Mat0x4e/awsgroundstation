@@ -88,6 +88,9 @@ could not see.)
 
 - One concern per commit. Stage specific files by name; never `git add -A` / `git add .`.
 - Never commit directly to `main`/`master`; work on a branch and open a PR.
+- The owner opens and merges PRs (the agent cannot authenticate to GitHub). Whenever asking for a
+  PR to be opened or merged, ALWAYS give the compare link AND a ready-to-paste title and
+  description (summary, tested/verified, not included). A bare link is not enough.
 - Never commit AWS credentials or secrets.
 
 ## Source of truth

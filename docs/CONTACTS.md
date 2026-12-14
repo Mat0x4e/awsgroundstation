@@ -799,7 +799,17 @@ second channel if added). After the pass: evidence `ddx-streamStatuses.json` (`w
   the granule blocks are offset from each other with straight-edged steps (around 10 W-0 and near
   Oslo), which points to a geolocation or mosaicking fault (precedent: contact #5, where the renderer
   mirrored the geolocated grid). To verify against the GEO lat/lon arrays, the predicted ground track
-  and an independent reference image. The true-colour composite is not
+  and an independent reference image.
+  **Verified 2026-12-14 (read-only investigation):** the GEO data IS correctly geolocated - GEO nadir
+  column within 2.0 km of the onboard `SCPosition` ephemeris and 1.5 km of SGP4 with a fresh TLE;
+  coarse agreement with the NASA GIBS VIIRS I5 daily mosaic. The blocks, stripes and steps are
+  renderer/reader faults: (a) only fill code 65535 is masked, so 65533 (bow-tie deletion, 12.9 % of
+  each M15 granule) and 65534 (missing scans) render as ~381 K; (b) granules are concatenated across a
+  real 85 s / 557 km gap and `pcolormesh(shading="auto")` stretches the edge rows into it; (c) granule
+  metadata is read from the HDF5 root instead of `/Data_Products/<product>/<product>_Gran_0`.
+  **Coverage:** the RDR holds all 8 granules from 11:10:30; CSPP SIGKILLed the geo controllers of 5 of
+  them (`-p 4` on the 16 GiB aggregation container; OOM likely, not confirmed), so the loss is NOT the
+  contact #5/#6 opening-granule mechanism and is recoverable from `rdr/`. The true-colour composite is not
   usable: mid-December, most of the swath north of ~67 N is in polar night, and it renders as
   rectangular granule blocks with striping and a saturated band. Both carry fill-value blocks (dark red
   in thermal), visible granule seams, and the title metadata reads `unknown / Orbit 0` (the CSPP SDRs

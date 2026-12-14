@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 import matplotlib.ticker as mticker
 import numpy as np
+import warnings
 from pathlib import Path
 
 import cartopy.crs as ccrs
@@ -604,6 +605,11 @@ class CartopyRenderer:
 
         is_thermal = any(kw in mode.lower() for kw in self._THERMAL_KEYWORDS)
 
+        # Missing granules leave real time gaps inside the concatenated swath
+        # (contact #10: 557 km). Draw each contiguous run separately so no
+        # cell is stretched across a hole.
+        segments = _split_along_track(lat, lon)
+
         if is_thermal:
             band = data[:, :, 0] if data.ndim == 3 else data
             # Guard against non-finite lat/lon coordinates (Bug #2 fix).
@@ -611,17 +617,25 @@ class CartopyRenderer:
             # pcolormesh skips non-finite cells instead of raising ValueError.
             lat, lon, band = _sanitise_thermal_coords(lat, lon, band)
             vmin_k, vmax_k = self.NASA_THERMAL_RANGE
-            pcm = ax.pcolormesh(
-                lon,
-                lat,
-                band,
-                transform=data_crs,
-                cmap=self.THERMAL_CMAP,
-                vmin=vmin_k,
-                vmax=vmax_k,
-                shading="auto",
-                zorder=1,
-            )
+            pcm = None
+            for r0, r1 in segments:
+                if r1 - r0 < 2:
+                    continue
+                seg_pcm = ax.pcolormesh(
+                    lon[r0:r1],
+                    lat[r0:r1],
+                    band[r0:r1],
+                    transform=data_crs,
+                    cmap=self.THERMAL_CMAP,
+                    vmin=vmin_k,
+                    vmax=vmax_k,
+                    shading="auto",
+                    zorder=1,
+                )
+                if pcm is None:
+                    pcm = seg_pcm
+            if pcm is None:
+                raise ValueError("render_nasa: no along-track segment has 2+ rows")
             # Primary colorbar in Kelvin
             cbar = fig.colorbar(pcm, ax=ax, fraction=0.03, pad=0.04, shrink=0.8)
             cbar.set_label("Température de brillance (K)", fontsize=7, color="white")
@@ -643,15 +657,24 @@ class CartopyRenderer:
                 rgb = np.stack(
                     [np.clip(data, 0.0, 1.0)] * 3, axis=-1
                 )
-            # Use imshow bounded by derived bbox
-            ax.imshow(
-                rgb,
-                origin="upper",
-                extent=[bbox.lon_min, bbox.lon_max, bbox.lat_min, bbox.lat_max],
-                transform=data_crs,
-                interpolation="bilinear",
-                zorder=1,
-            )
+            # One imshow per contiguous run, each bounded by its own bbox, so
+            # the image is not stretched over the gap between granules.
+            for r0, r1 in segments:
+                s_lat = lat[r0:r1][np.isfinite(lat[r0:r1])]
+                s_lon = lon[r0:r1][np.isfinite(lon[r0:r1])]
+                if s_lat.size == 0 or s_lon.size == 0:
+                    continue
+                ax.imshow(
+                    rgb[r0:r1],
+                    origin="upper",
+                    extent=[
+                        float(s_lon.min()), float(s_lon.max()),
+                        float(s_lat.min()), float(s_lat.max()),
+                    ],
+                    transform=data_crs,
+                    interpolation="bilinear",
+                    zorder=1,
+                )
 
         self._add_overlays(ax, bbox)
         self._add_poi_labels(ax, bbox)
@@ -678,6 +701,59 @@ class CartopyRenderer:
 def _round_to(value: float, step: float) -> float:
     """Round *value* down to the nearest multiple of *step*."""
     return np.floor(value / step) * step
+
+
+_EARTH_RADIUS_KM = 6371.0
+# A step between consecutive rows is a data gap when it exceeds this many
+# times the median row spacing (contact #10: 557 km hole vs 0.74 km rows).
+_GAP_FACTOR = 5.0
+
+
+def _split_along_track(
+    lat: np.ndarray,
+    lon: np.ndarray,
+    gap_factor: float = _GAP_FACTOR,
+) -> list[tuple[int, int]]:
+    """Split a concatenated swath into row ranges separated by time gaps.
+
+    Granules are concatenated along axis 0 even when granules are missing
+    between them. Drawing the result as one mesh stretches the two edge rows
+    across the hole (contact #10: ~280 km each way). This returns
+    ``[(start, stop), ...]`` row ranges (stop exclusive) such that no range
+    contains a step larger than ``gap_factor`` x the median row spacing.
+    Always returns at least one range covering all rows.
+    """
+    n_rows, n_cols = lat.shape[0], lat.shape[1]
+    whole = [(0, n_rows)]
+    if n_rows < 3:
+        return whole
+
+    c = n_cols // 2
+    sl = slice(max(c - 2, 0), c + 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)  # all-NaN rows
+        clat = np.nanmean(np.asarray(lat, dtype=np.float64)[:, sl], axis=1)
+        clon = np.nanmean(np.asarray(lon, dtype=np.float64)[:, sl], axis=1)
+    rows = np.flatnonzero(np.isfinite(clat) & np.isfinite(clon))
+    if rows.size < 3:
+        return whole
+
+    la = np.radians(clat[rows])
+    lo = np.radians(clon[rows])
+    dla = np.diff(la)
+    dlo = np.diff(lo)
+    h = np.sin(dla / 2) ** 2 + np.cos(la[:-1]) * np.cos(la[1:]) * np.sin(dlo / 2) ** 2
+    dist = 2 * _EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(h, 0.0, 1.0)))
+    per_row = dist / np.diff(rows)  # km per row, also across NaN rows
+    median = float(np.median(per_row))
+    if median <= 0:
+        return whole
+
+    cuts = rows[1:][per_row > gap_factor * median]
+    if cuts.size == 0:
+        return whole
+    bounds = [0, *[int(x) for x in cuts], n_rows]
+    return [(a, b) for a, b in zip(bounds[:-1], bounds[1:]) if b > a]
 
 
 def _sanitise_thermal_coords(

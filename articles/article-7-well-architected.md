@@ -42,6 +42,8 @@ Adding the sync (demod/decode) path raised a structural question: build a second
 
 The remaining differences are parameters. The antenna output keeps pseudo-noise (PN) randomization and SatDump removes it, so the shared job runs with `PN_ENCODED=true` for sync and `false` for async. Each path also keeps its own output bucket, so that IAM scoping stays per pipeline; merging the buckets is the next candidate and is not done.
 
+The dry run showed the same principle at work for operations. One gap in the shared Batch execution role, missing log-stream permissions, hid the aggregation logs of both paths. The sync dry run found it and one fix covered both. Logging is a deliverable to verify, not an assumption.
+
 Consequences: the receiver only captures and uploads, so no hand-installed prerequisite remains on it; every sync capture is replayable from S3; a fix to the shared chain lands once.
 
 ## Deviation register and accepted debt
@@ -54,7 +56,7 @@ A finding does not always become a change. The sync receiver design records 10 d
 | 28 non-ASCII values in Terraform arguments in 13 files outside `sync_pipeline` | Such characters pass `terraform validate` but fail `apply` at resource creation; a guard blocks new ones and a known-debt test pins the count | Separate change after the cutover |
 | Python runtime: six Lambdas on 3.12 and the render image on `python:3.12-slim`, with 3.14 as the target | 3.12 Lambda deprecation is 2028-10-31; the on-instance receiver scripts stay on the AMI's system Python 3.9 | Separate change after the cutover and the first DDX contact |
 
-Other recorded tradeoffs are a single region without disaster recovery, a receiver in one Availability Zone and use of the default VPC. The register's rule is that a documented tradeoff passes review and an undocumented one is a finding.
+Other recorded tradeoffs are a single region, a receiver in one Availability Zone and the default VPC. A documented tradeoff passes review; an undocumented one is a finding.
 
 ## Change discipline
 
@@ -78,18 +80,16 @@ Verification uses artifacts, not exit codes: products under the pass prefix, a n
 
 The antenna dominates the cost of a contact at roughly $110-130, against roughly $1-2 of compute. Well-Architected work therefore does not reduce the bill materially. Its value is in the other direction: a contact that costs $110-130 must not be wasted by a silent failure, an unreplayable capture or an accidental booking. Two measures address exactly that. An alarm on zero products turns an invisible failure into a notification. A replayable capture in S3 turns a lost decode into a re-run. The budget guardrail exists because an enabled scheduler once reserved two unintended paid contacts.
 
-The framework also has a cost in effort. Every change passes four gates and, for infrastructure, an explicit agreement before apply. That is slower than editing a file. In exchange the backlog of review findings closed without reopening, and the state of the account can be rebuilt from the repository. For a demonstrator with a single operator, some pillar items remain deliberately unmet, and the register states which.
+The framework also has a cost in effort. Every change passes four gates and, for infrastructure, an explicit agreement before apply. In exchange the review findings closed without reopening, and the account can be rebuilt from the repository. Some pillar items remain deliberately unmet, and the register states which.
 
 ## Lessons that generalise
 
 - A review is credible only if each finding points to a confirmed line of code.
 - Tolerances that are sound in isolation (partial-pass tolerance, caught render failures) need a signal, otherwise their combination hides failure.
-- A decision that was never made, such as the choice of CodeBuild as batch engine, should be recorded as a decision once its original reason disappears.
 - Debt is acceptable when it has a reason, an owner-visible tracker entry and a trigger.
 
 ## Status
-
-The async path has flown end to end on Batch with alarms on its outcomes. The sync path has not delivered frames: contacts #8 and #9 failed, the receiver was rebuilt around the dataflow endpoint application and the cutover was applied on 2026-12-11. The dry run is pending, and the packet format remains unvalidated until a real contact.
+The dry run passed with fixes applied. The first DDX contact (December 2026) completed and delivered frames, RDR and SDR. One render out-of-memory failure is being fixed. Imagery quality issues, granule coverage at the start of the pass and renderer artifacts, remain open.
 
 ## Sources in the repository
 

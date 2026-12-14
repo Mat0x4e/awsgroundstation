@@ -928,6 +928,14 @@ def main(argv: list[str] | None = None) -> int:
              "to save alongside the local products copy (see output/README.md).",
     )
     ap.add_argument(
+        "--sdr-dir",
+        metavar="DIR",
+        default=None,
+        help="Optional: local dir with GMTCO_*.h5 and SVM15_*.h5. Adds two non-critical "
+             "checks (scripts/verify_geometry.py): GEO nadir vs onboard SCPosition "
+             "(WARN > 10 km) and M15 fill-leak (WARN if BT > 305 K after masking).",
+    )
+    ap.add_argument(
         "--log-level",
         default="WARNING",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -963,6 +971,13 @@ def main(argv: list[str] | None = None) -> int:
         date_path=args.date,
         window_hours=args.window_hours,
     )
+
+    if args.sdr_dir:
+        # Non-critical: warn-only, never changes the overall verdict.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from verify_geometry import run_geometry_checks
+
+        rows.extend(run_geometry_checks(args.sdr_dir))
 
     _print_table(rows)
 

@@ -742,3 +742,41 @@ INCORRECT: triangulate all valid pixels and "bound memory" by evaluating the gri
 CORRECT: thin the swath to `MAX_TRIANGULATION_POINTS` (3 M, ~2 GiB) with a uniform stride BEFORE building the interpolator (keep first/last row and column so the extent is preserved); cap the output grid (`MAX_GRID_PIXELS`) and write rows straight into rasterio windows (`dst.write(strip, window=...)`) instead of holding the grid; write to `<name>.tif.part` and `os.replace` on success; save the PNG sidecar JSON BEFORE the GeoTIFF step; in the entrypoint, on a non-zero renderer exit upload what is finished (`salvage_and_exit`), then exit with the ORIGINAL code so the job still fails and `VisualizationFailed` fires.
 **Why**: an OOM kill is SIGKILL: no Python `except` runs, but the parent bash survives (the log shows "37 Killed python3 ..." then the entrypoint's own exit), so the shell is the only place that can still flush `/tmp/output`. A best-effort `try/except` around the export cannot protect against a kill.
 **Rule**: estimate memory from the input point count for any Delaunay / kd-tree / interpolation step (measure ~700 B/point for qhull), not from the output size; and in a container entrypoint, upload finished artefacts on the failure path before exiting. Test it: spy on the `LinearNDInterpolator` constructor with a wide high-latitude swath and assert the point count, and run the real entrypoint under bash with stub `aws`/`python3` (`tests/test_render_entrypoint.py`).
+
+---
+
+## VIIRS SDR -- uint16 Fill Codes 65528-65535 Must ALL Be Masked, Not Just 65535
+
+**Symptom**: contact #10 (2026-12-13) product PNG has dark-red blocks, stripes along the swath edges and a red rim; M15 brightness temperature reads ~381 K (saturated at vmax 305 K) on 13-20 % of every granule.
+❌ INCORRECT: `fill_mask = raw == 65535` (`sdr_reader.py`), then calibrate everything else with the radiance factors.
+✅ CORRECT: `fill_mask = raw >= 65528` (65528-65535 are all fill: 65533 = bow-tie deleted pixels, 65534 = missing/lost scans, 65535 = missing).
+**Why**: CSPP SDR files use a block of reserved uint16 codes. 65533 hits detector rows 0, 1, 14, 15 of every 16-row scan (316,416 px = 12.9 % of each M15 granule); 65534 marks whole lost scans (178,432 px in g3). Left unmasked they are calibrated as real radiances. Measured: 100 % of the cells above 305 K were fill codes, while valid BT was a sensible 204-281 K.
+**Rule**: mask the whole reserved fill range, and use a fill-leak detector in validation: the fraction of M15 pixels above 305 K should be ~0. Test with real counts, not a single 65535 pixel.
+
+---
+
+## Geolocation -- Never Judge It From a Coastline Overlay Drawn by the Renderer
+
+**Symptom**: a pass was declared "correctly placed: the coastlines line up" from the product PNG, yet the image had large artifacts and the claim had no data behind it.
+❌ INCORRECT: look at the renderer's own coastline/map overlay and conclude the swath is georeferenced correctly.
+✅ CORRECT: validate the GEO arrays against an independent ephemeris: the GEO nadir column (columns 1599/1600 of GMTCO, middle row of each scan) versus the onboard `SCPosition` (ECEF, per scan) sub-satellite point (contact #10: 2.0 km), and versus SGP4 from a fresh TLE (1.5 km). Also check GEO has no fill, nadir latitude is monotonic along track and longitude monotonic across track.
+**Why**: the overlay and the swath are both drawn by the same renderer from the same projection, so agreement proves only that the renderer is self-consistent. A mirrored or shifted swath would still sit on its own coastlines. A stale TLE is a trap too: the committed `scripts/tle/noaa20.tle` was 201 km off 103 days after epoch.
+**Rule**: a coastline overlay is never evidence of geolocation. Use the nadir-vs-`SCPosition` comparison (and a coarse GIBS mosaic check for gross errors only).
+
+---
+
+## Matplotlib pcolormesh -- Concatenating Granules Across a Time Gap Stretches Cells Over the Gap
+
+**Symptom**: straight-edged steps and a "vertical smear" band between two granules in the product PNG. In contact #10 the 3 granules were joined with `np.ma.concatenate(axis=0)` although granule 1 and 2 are separated by 85 s = 557 km of missing data.
+❌ INCORRECT: concatenate granules along track in file order and draw one `pcolormesh(lon, lat, band, shading="auto")`.
+✅ CORRECT: draw each granule with its own `pcolormesh`, or insert a masked separator row when the along-track distance between granules exceeds a few pixel spacings, or use `shading="flat"` with explicit corners and mask cells whose corners are far apart.
+**Why**: with same-shape data and coordinates `shading="auto"` is "nearest": cell corners are midpoints between neighbouring pixel centres, so the two edge rows bordering the hole are stretched ~280 km each into it. The data is fine; the gap is real missing input (contiguous granules, like g2 -> g3 at 0.7 km, show no artifact).
+**Rule**: before joining granules, compare the nadir distance between consecutive granule edges with the pixel spacing (0.74 km M-band); a larger value means a gap and the granules must not share a mesh.
+
+## Matplotlib imshow + extent -- Misplaces a Curved Swath; Use Per-Pixel Geometry (and Union the Band Masks)
+
+**Symptom**: the True Color PNG of a swath is an axis-aligned rectangle (contact #10: ~54-61N, 3-48E) while the thermal (pcolormesh) is correctly curved. Colour seams and stripes on top.
+❌ INCORRECT: `ax.imshow(rgb, extent=[lon_min, lon_max, lat_min, lat_max])` for swath data. imshow maps the array linearly into the box and ignores per-pixel lat/lon, so every pixel not on the box axes is misplaced.
+✅ CORRECT: place each pixel by its own lat/lon: bin to a regular lat/lon grid in bounded chunks (cell >= source pixel, <= 16 M cells), leave empty cells alpha 0 (so time gaps and swath edges stay empty), then imshow that RGBA grid (`_resample_rgb_to_latlon_grid`). A per-pixel RGB pcolormesh of ~29 M I-band cells is too heavy.
+**Related causes found on contact #10**: (1) per-band masks differ (any-band-masked 32.9 % vs all-bands-masked 30.0 % of granule 0) and each band was zero-filled alone, so a pixel valid in 1-2 bands showed as a saturated colour: draw a pixel only if R, G and B are all valid (union mask, NaN, applied before the stretch); (2) `destripe` assumed 16 detectors (I-bands have 32; M-bands 16) and subtracted the whole per-column median then clipped at 0 (mean 0.437 -> 0.055, 35 % of pixels forced to 0): subtract only the detector's bias relative to the other detectors.
+**Night granules**: reflective I-band files of a `100% night` granule are ~33 KB all-fill with `ReflectanceFactors` = -999.3; detect via `N_Granule_Status` / factors and skip the granule (and its GEO) before reading, not as an error.

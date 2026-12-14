@@ -50,7 +50,7 @@ class SDRReader:
 
         physical_value = raw_uint16 × scale + offset
 
-    Fill pixels (``raw_uint16 == 65535``) are masked before calibration so
+    Fill pixels (``raw_uint16 >= 65528``, every VIIRS fill code) are masked before calibration so
     that the scale/offset arithmetic is never applied to sentinel values.
 
     Constants
@@ -68,6 +68,9 @@ class SDRReader:
     """
 
     FILL_VALUE_INT: int = 65535
+    # VIIRS SDR uint16 fill codes occupy 65528..65535 (65533 = bow-tie
+    # deleted pixel, 65534 = missing scan, 65535 = missing, others = error).
+    FILL_THRESHOLD_INT: int = 65528
     REFLECTANCE_DATASET: str = "Reflectance"
     RADIANCE_DATASET: str = "Radiance"
     REFLECTANCE_FACTORS: str = "ReflectanceFactors"
@@ -96,7 +99,7 @@ class SDRReader:
         -------
         np.ma.MaskedArray
             Float32 masked array of shape ``(H, W)``.  Pixels where the raw
-            value equalled 65535 are masked (``fill_value=np.nan``).
+            value was >= 65528 (fill codes) are masked (``fill_value=np.nan``).
 
         Raises
         ------
@@ -128,7 +131,7 @@ class SDRReader:
         -------
         np.ma.MaskedArray
             Float32 masked array of shape ``(H, W)``.  Pixels where the raw
-            value equalled 65535 are masked (``fill_value=np.nan``).
+            value was >= 65528 (fill codes) are masked (``fill_value=np.nan``).
 
         Raises
         ------
@@ -229,7 +232,7 @@ class SDRReader:
             offset = float(factors_flat[1])
 
         # -- Fill-value mask (applied before arithmetic) ------------------
-        fill_mask = raw == self.FILL_VALUE_INT
+        fill_mask = raw >= self.FILL_THRESHOLD_INT
 
         # -- Linear calibration -------------------------------------------
         calibrated = raw.astype(np.float32) * scale + offset

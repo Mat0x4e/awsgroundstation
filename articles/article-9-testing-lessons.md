@@ -69,27 +69,19 @@ F1 is a fixture lesson. The fixture had been written from the shape of the confi
 
 F2 and F3 are ordering problems: an address re-associated with the terminated instance, and a drop-in file that sorted before the generated network file and lost to it. Both appear only on a real apply and a real boot. Measured at cutover: provisioning took about 64 seconds and the listener was ready at about 69 seconds of uptime.
 
-## Stale state
+## Findings the dry run added
+The dry run on the rebuilt receiver (2026-12-11) found defects in evidence and observability, not in capture.
+- Journals were empty. The finish script called `journalctl --since boot`, which journalctl rejects, and the test stub accepted any argument.
+- Aggregation container logs never reached CloudWatch. The shared Batch execution role lacked log-stream permissions, which affected both delivery paths. One policy change fixed both.
+- Alarm mails arrived, but the corporate mail client filed them in a low-priority folder. An alarm nobody sees before AOS protects nothing.
 
-The first attempt of the 2026-11-23 dry run aborted at no contact cost. The start check read `stopped` with the previous failure's reason 91 ms after `StartInstances`, while the instance then started normally. The unit test had encoded the same assumption. The check now fails only after a transition out of `stopped` or a grace period. A stale state reason is not evidence of a current failure.
+Measured: cold start to ready in about 89 s, against the 600 s pre-pass; a replayed ClientHello answered by a HelloVerifyRequest in about 5 ms, with a closed-port control that got no reply; injected counters exactly as expected. The fixes were verified on a second boot.
 
-## Phrase the risk at the right level
-
-Before contact 9 the accepted risk read "real packet format unverified". The broader assumption was "real protocol unverified", and the narrow wording hid the missing DTLS layer. Each accepted risk is now written as the widest assumption it rests on, and the provider's customer-side requirements (role, security group pattern, endpoint software, image) are read before the custom part is designed.
-
-## What cannot be validated before a paid contact
-
-- Ground Station's behaviour as a DTLS client beyond the first handshake message.
-- The bytes DDX emits for real data, and so the real VITA-49 layout.
-- The transport from the Stockholm antenna to the receiver region.
-- CSPP and visualization on synchronous data, which need real frames.
-- Real data rates and burstiness, only partly covered by an optional rate-limited injection.
-
-Each is stated before booking; a miss costs one contact.
+## What the first real contact settled
+The first DDX contact (December 2026) validated the residuals acknowledged before booking: the handshake, DDX framing, the payload layout and the sustained rate. It also found one failure no test could: the render job was killed out of memory on a wide high-latitude swath. The state machine still reported success, because it only dispatches the render. Verify by product, not by status.
 
 ## Status
-
-Two contacts have failed and none has delivered a frame. The rebuilt receiver is applied; its dry run is pending, and the rows above remain unvalidated until a real contact. No result in this article demonstrates a working synchronous pass.
+The dry run passed with fixes applied. The first DDX contact completed and delivered frames, RDR and SDR. The render out-of-memory failure is being fixed. Imagery quality issues, granule coverage at the start of the pass and renderer artifacts, remain open.
 
 ## Sources in the repository
 

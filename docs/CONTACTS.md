@@ -792,8 +792,14 @@ second channel if added). After the pass: evidence `ddx-streamStatuses.json` (`w
 - **F9 (render OOM).** GeoTIFF export of a wide high-latitude swath (lat 53.8-81.6, lon -36.6 to 65.0)
   exceeds 16 GiB and the kill loses the already-written PNG. Fix in progress on `fix/render-geotiff-oom`
   (render image rebuild needed).
-- **Imagery quality.** The thermal composite is correctly geolocated (coasts of Norway, Svalbard and
-  Iceland align; cloud systems over the Norwegian and Barents seas). The true-colour composite is not
+- **Imagery quality.** Geolocation of the thermal composite is **NOT verified** (correction
+  2026-12-14: an earlier version of this entry said it was correctly geolocated; that was inferred
+  from the coastline overlay, which the renderer draws independently of the data and therefore
+  proves nothing). The data shows no land/sea or cloud edge that can be matched to a coastline, and
+  the granule blocks are offset from each other with straight-edged steps (around 10 W-0 and near
+  Oslo), which points to a geolocation or mosaicking fault (precedent: contact #5, where the renderer
+  mirrored the geolocated grid). To verify against the GEO lat/lon arrays, the predicted ground track
+  and an independent reference image. The true-colour composite is not
   usable: mid-December, most of the swath north of ~67 N is in polar night, and it renders as
   rectangular granule blocks with striping and a saturated band. Both carry fill-value blocks (dark red
   in thermal), visible granule seams, and the title metadata reads `unknown / Orbit 0` (the CSPP SDRs

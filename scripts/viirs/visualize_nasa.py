@@ -186,7 +186,9 @@ def _bbox_from_geo(lat: np.ma.MaskedArray, lon: np.ma.MaskedArray) -> BoundingBo
 def _swath_width_km(lat: np.ma.MaskedArray, lon: np.ma.MaskedArray) -> float:
     """Estimate swath width in km from the GEO lat/lon arrays.
 
-    Uses the longitude span at the centre latitude as a rough approximation.
+    Median great-circle distance between the first and last column of each
+    scan row (cross-track), ~3040-3050 km for VIIRS.  Not the longitude span
+    of the mosaic, which grows with the along-track extent.
 
     Parameters
     ----------
@@ -201,11 +203,18 @@ def _swath_width_km(lat: np.ma.MaskedArray, lon: np.ma.MaskedArray) -> float:
         Estimated swath width in kilometres.
     """
     try:
-        centre_lat = float(lat.mean())
-        lon_span = float(lon.max()) - float(lon.min())
-        # 1 degree of longitude ≈ 111.32 × cos(lat) km
-        km_per_deg = 111.32 * abs(np.cos(np.deg2rad(centre_lat)))
-        return round(lon_span * km_per_deg, 1)
+        la = np.ma.filled(lat.astype(float), np.nan)
+        lo = np.ma.filled(lon.astype(float), np.nan)
+        phi1, phi2 = np.deg2rad(la[:, 0]), np.deg2rad(la[:, -1])
+        dlam = np.deg2rad(lo[:, -1] - lo[:, 0])
+        # Haversine, sphere of mean radius 6371 km
+        a = (np.sin((phi2 - phi1) / 2) ** 2
+             + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2) ** 2)
+        dist = 2 * 6371.0 * np.arcsin(np.sqrt(a))
+        dist = dist[np.isfinite(dist)]
+        if dist.size == 0:
+            return 0.0
+        return round(float(np.median(dist)), 1)
     except Exception:
         return 0.0
 

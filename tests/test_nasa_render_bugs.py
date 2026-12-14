@@ -447,3 +447,44 @@ class TestBug3DoubleStretch:
             f"3 bands with destripe enabled. Expected 3 (once per band in "
             f"assemble_true_color only). Before fix: 6 calls (double-stretch)."
         )
+
+
+# ---------------------------------------------------------------------------
+# Bug #4: _swath_width_km reported the mosaic longitude span (4049.7 km on
+# contact #10) instead of the cross-track width (~3040-3050 km for VIIRS).
+# ---------------------------------------------------------------------------
+
+def _synthetic_swath(half_width_km: float = 1522.0, rows: int = 50, cols: int = 9):
+    """Northbound swath along lon 20E, 55N..80N, great-circle cross-track."""
+    r_earth = 6371.0
+    phi = np.deg2rad(np.linspace(55.0, 80.0, rows))[:, None]
+    delta = (np.linspace(-half_width_km, half_width_km, cols) / r_earth)[None, :]
+    theta = np.where(delta < 0, 3 * np.pi / 2, np.pi / 2)
+    d = np.abs(delta)
+    lat2 = np.arcsin(np.sin(phi) * np.cos(d) + np.cos(phi) * np.sin(d) * np.cos(theta))
+    lon2 = np.deg2rad(20.0) + np.arctan2(
+        np.sin(theta) * np.sin(d) * np.cos(phi), np.cos(d) - np.sin(phi) * np.sin(lat2)
+    )
+    return np.ma.masked_invalid(np.rad2deg(lat2)), np.ma.masked_invalid(np.rad2deg(lon2))
+
+
+class TestBug4SwathWidth:
+    def test_swath_width_is_cross_track_distance(self):
+        vn = _load_visualize_nasa()
+        lat, lon = _synthetic_swath()
+        assert 3030.0 <= vn._swath_width_km(lat, lon) <= 3060.0
+
+    def test_swath_width_independent_of_along_track_extent(self):
+        """Longitude span of the mosaic grows with the pass; the width must not."""
+        vn = _load_visualize_nasa()
+        lat, lon = _synthetic_swath(rows=50)
+        short = vn._swath_width_km(lat[:10], lon[:10])
+        full = vn._swath_width_km(lat, lon)
+        assert abs(short - full) < 40.0
+
+    def test_swath_width_ignores_masked_rows(self):
+        vn = _load_visualize_nasa()
+        lat, lon = _synthetic_swath()
+        lat[5:10] = np.ma.masked
+        lon[5:10] = np.ma.masked
+        assert 3030.0 <= vn._swath_width_km(lat, lon) <= 3060.0

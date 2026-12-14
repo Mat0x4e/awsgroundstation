@@ -144,6 +144,37 @@ class SDRReader:
             factors_name=self.RADIANCE_FACTORS,
         )
 
+    def is_night_only(self, h5_path: Path) -> bool:
+        """True if a reflective-band granule carries no daytime data.
+
+        Reflective bands (I1-I3) of a granule that is 100 % night are written
+        as a ~33 KB all-fill file: ``N_Granule_Status`` is ``'100% night ...'``
+        and the ``ReflectanceFactors`` are the fill value (-999.3). Either
+        marker is enough. A file that cannot be inspected is NOT treated as
+        night (the normal reader then reports the real error).
+        """
+        try:
+            with h5py.File(h5_path, "r") as h5file:
+                status: list[str] = []
+
+                def _visitor(name: str, obj: h5py.HLObject) -> None:
+                    if "N_Granule_Status" in obj.attrs:
+                        for v in np.asarray(obj.attrs["N_Granule_Status"]).ravel():
+                            status.append(
+                                v.decode("ascii", "ignore") if isinstance(v, bytes) else str(v)
+                            )
+
+                h5file.visititems(_visitor)
+                if any("night" in s.lower() for s in status):
+                    return True
+                group = self._find_sdr_group(h5file)
+                if self.REFLECTANCE_FACTORS in group:
+                    scale = float(np.asarray(group[self.REFLECTANCE_FACTORS][()]).ravel()[0])
+                    return scale < -900.0
+        except Exception:  # noqa: BLE001 - inspection only, never fatal
+            return False
+        return False
+
     # ------------------------------------------------------------------ #
     # Private helpers                                                       #
     # ------------------------------------------------------------------ #

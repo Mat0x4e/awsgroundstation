@@ -107,11 +107,18 @@ def test_true_color_images_do_not_span_the_gap(tmp_path):
     rgb = np.full(lat.shape + (3,), 0.5, dtype=np.float32)
     with patch("pathlib.Path.mkdir"):
         ax, _ = _render("True Color", rgb, lat, lon)
-    calls = ax.imshow.call_args_list
-    assert len(calls) == 2, "one imshow per contiguous run expected"
-    for call in calls:
-        lo, hi = call.kwargs["extent"][2], call.kwargs["extent"][3]
-        assert (hi - lo) * KM_PER_DEG < MAX_CELL_KM
+    # The swath is resampled to ONE lat/lon grid (per-pixel geometry); the hole
+    # between the runs must be fully transparent, not interpolated across.
+    img = ax.imshow.call_args.args[0]
+    y0, y1 = ax.imshow.call_args.kwargs["extent"][2:4]
+    row_lat = y0 + (np.arange(img.shape[0]) + 0.5) * (y1 - y0) / img.shape[0]
+    empty = (img[..., 3] == 0).all(axis=1)
+    longest = run = 0
+    for e in empty:
+        run = run + 1 if e else 0
+        longest = max(longest, run)
+    assert longest * (y1 - y0) / img.shape[0] * KM_PER_DEG > 0.8 * GAP_KM
+    assert (~empty).sum() * (y1 - y0) / img.shape[0] * KM_PER_DEG < 2 * MAX_CELL_KM
 
 
 def test_contiguous_swath_is_a_single_segment():

@@ -426,6 +426,10 @@ class TestBug3DoubleStretch:
             )),
             # Inject spy-wrapped renderer
             patch.object(vn_mod, "ImageRenderer", return_value=real_renderer),
+            # Day granules (night detection reads the HDF5 attrs)
+            patch.object(vn_mod, "SDRReader", return_value=MagicMock(
+                is_night_only=MagicMock(return_value=False),
+            )),
         ):
             cs_calls.clear()
             ret = vn.main([

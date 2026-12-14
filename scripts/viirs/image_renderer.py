@@ -23,6 +23,8 @@ stretch is applied::
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 
@@ -48,7 +50,7 @@ class ImageRenderer:
     GAMMA: float = 0.5
     PERCENTILE_LOW: int = 2
     PERCENTILE_HIGH: int = 98
-    VIIRS_DETECTORS: int = 16
+    VIIRS_DETECTORS: int = 32  # I-bands (I1-I3): 32 detectors per scan; M-bands have 16
 
     # ------------------------------------------------------------------ #
     # Public interface                                                      #
@@ -122,9 +124,9 @@ class ImageRenderer:
     def destripe(self, band: np.ma.MaskedArray) -> np.ma.MaskedArray:
         """Correct inter-detector striping by subtracting column-wise medians.
 
-        VIIRS images lines sequentially using 16 detectors arranged in an
+        VIIRS images lines sequentially using 32 detectors (I-bands) arranged in an
         along-scan array.  Lines are assigned to detectors cyclically: line 0
-        -> detector 0, line 1 -> detector 1, ..., line 15 -> detector 15, line 16
+        -> detector 0, line 1 -> detector 1, ..., line 31 -> detector 31, line 32
         -> detector 0 again, etc.  Each detector has a slightly different
         radiometric response, producing horizontal stripes every 16 lines.
 
@@ -169,25 +171,27 @@ class ImageRenderer:
             data = np.asarray(band, dtype=np.float32).copy()
 
         n_rows = data.shape[0]
+        n_det = self.VIIRS_DETECTORS
 
-        for detector in range(self.VIIRS_DETECTORS):
-            row_indices = np.arange(detector, n_rows, self.VIIRS_DETECTORS)
-            if row_indices.size == 0:
-                continue
+        # Masked pixels -> NaN so the medians ignore them.
+        work = np.where(original_mask, np.nan, data)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)  # all-NaN
+            all_median = np.nanmedian(work, axis=0)  # per column, all rows
 
-            # Build a masked sub-array for this detector's rows so that
-            # np.ma.median excludes masked (invalid) pixels from the statistic.
-            det_data = data[row_indices, :]
-            det_mask = original_mask[row_indices, :]
-            det_masked = np.ma.masked_array(det_data, mask=det_mask)
-
-            # Per-column median computed only from unmasked pixels.
-            # For fully-masked columns the median is masked; fill with 0.0
-            # (neutral correction -- do not modify those columns).
-            col_median_ma = np.ma.median(det_masked, axis=0)
-            col_median = np.ma.filled(col_median_ma, fill_value=0.0).astype(np.float32)
-
-            data[row_indices, :] -= col_median
+            for detector in range(n_det):
+                row_indices = np.arange(detector, n_rows, n_det)
+                if row_indices.size == 0:
+                    continue
+                det_median = np.nanmedian(work[row_indices, :], axis=0)
+                # Bias of this detector RELATIVE to the other detectors, as one
+                # robust scalar (median over columns): per-column estimates
+                # carry scene noise larger than the stripe itself. Columns with
+                # no valid data give NaN and are ignored (neutral correction).
+                diff = det_median - all_median
+                diff = diff[np.isfinite(diff)]
+                bias = float(np.median(diff)) if diff.size else 0.0
+                data[row_indices, :] -= np.float32(bias)
 
         clipped = np.clip(data, 0.0, 1.0).astype(np.float32)
         return np.ma.masked_array(clipped, mask=original_mask)
@@ -222,9 +226,24 @@ class ImageRenderer:
         np.ndarray
             Float32 RGB array of shape ``(H, W, 3)`` with values in ``[0, 1]``.
         """
-        red = self.gamma_correct(self.contrast_stretch(i1))
-        green = self.gamma_correct(self.contrast_stretch(i2))
-        blue = self.gamma_correct(self.contrast_stretch(i3))
+        # A pixel is usable only if R, G and B are ALL valid. Per-band masks
+        # differ (contact #10: any-band-masked 32.9 % vs all-bands-masked
+        # 30.0 % of granule 0), and zero-filling each band on its own turned
+        # the pixels valid in only one or two bands into saturated single-
+        # colour pixels (colour seams). Apply the union mask to every band
+        # BEFORE the stretch so the percentiles use the same pixels too, and
+        # mark unusable pixels NaN so the renderer draws them transparent.
+        combined = (
+            np.ma.getmaskarray(i1) | np.ma.getmaskarray(i2) | np.ma.getmaskarray(i3)
+        )
+        bands = [
+            np.ma.masked_array(np.ma.getdata(b), mask=combined) for b in (i1, i2, i3)
+        ]
+        red, green, blue = (
+            self.gamma_correct(self.contrast_stretch(b)) for b in bands
+        )
 
         # Stack along the last axis to form (H, W, 3).
-        return np.stack([red, green, blue], axis=-1).astype(np.float32)
+        rgb = np.stack([red, green, blue], axis=-1).astype(np.float32)
+        rgb[combined] = np.nan
+        return rgb

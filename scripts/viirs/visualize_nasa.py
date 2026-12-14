@@ -292,6 +292,37 @@ def _read_radiance_concat(
     return _concat_masked([sdr_reader.read_radiance(f) for f in h5_files])
 
 
+class _TrueColorSkipped(Exception):
+    """No daylight granule: True Color is skipped (not a failure)."""
+
+
+def _drop_night_granules(
+    sdr_reader: SDRReader,
+    i1_files: list[Path],
+    i2_files: list[Path],
+    i3_files: list[Path],
+    igeo_files: list[Path],
+) -> tuple[list[Path], list[Path], list[Path], list[Path]]:
+    """Drop granules whose reflective bands are night-only (aligned lists).
+
+    The four lists are token-reconciled (same length, same order), so index i
+    is one granule. A granule is dropped if ANY of its I1/I2/I3 files is
+    night-only, together with its GEO file.
+    """
+    keep = []
+    for idx, trio in enumerate(zip(i1_files, i2_files, i3_files)):
+        if any(sdr_reader.is_night_only(f) for f in trio):
+            logger.info("True Color — skipping night-only granule %s", trio[0].name)
+        else:
+            keep.append(idx)
+    return (
+        [i1_files[i] for i in keep],
+        [i2_files[i] for i in keep],
+        [i3_files[i] for i in keep],
+        [igeo_files[i] for i in keep],
+    )
+
+
 def _read_geo_iband_concat(
     geo_reader: GEOReader, h5_files: list[Path]
 ) -> tuple[np.ma.MaskedArray, np.ma.MaskedArray]:
@@ -427,6 +458,13 @@ def main(argv: list[str] | None = None) -> int:
         if not igeo_files:
             raise FileNotFoundError("No I-band GEO files (GITCO, or GIGTO) found")
 
+        if len(i1_files) == len(i2_files) == len(i3_files) == len(igeo_files):
+            i1_files, i2_files, i3_files, igeo_files = _drop_night_granules(
+                sdr_reader, i1_files, i2_files, i3_files, igeo_files
+            )
+            if not i1_files:
+                raise _TrueColorSkipped("all granules are night-only")
+
         logger.info("True Color — reading I1/I2/I3 reflectance (%d granules each)", len(i1_files))
         i1 = _read_reflectance_concat(sdr_reader, i1_files)
         i2 = _read_reflectance_concat(sdr_reader, i2_files)
@@ -509,6 +547,9 @@ def main(argv: list[str] | None = None) -> int:
         # PNG + JSON are the primary product — count success now so a later
         # (optional) GeoTIFF failure cannot discard a good render.
         success_count += 1
+
+    except _TrueColorSkipped as skip:
+        logger.info("True Color skipped: %s", skip)
 
     except Exception as exc:  # noqa: BLE001
         logger.error("True Color rendering failed: %s", exc, exc_info=True)

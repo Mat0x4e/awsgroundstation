@@ -649,32 +649,27 @@ class CartopyRenderer:
             ax2.set_ylabel("°C", fontsize=7, color="white")
             plt.setp(ax2.yaxis.get_ticklabels(), color="white")
         else:
-            # RGB True Color — normalise to [0, 1] and use imshow over pcolormesh
-            # for correct colour rendering; pcolormesh only supports scalar fields
+            # RGB True Color. imshow(extent=bbox) ignores per-pixel geolocation
+            # (it maps the array linearly into an axis-aligned rectangle, so a
+            # curved swath is drawn as a box). Instead, resample every pixel to
+            # its own lat/lon cell on a regular grid (bounded memory), leave
+            # empty cells transparent, and draw that grid.
             if data.ndim == 3:
-                rgb = np.clip(data, 0.0, 1.0)
+                rgb = np.ma.filled(data, np.nan)
             else:
-                rgb = np.stack(
-                    [np.clip(data, 0.0, 1.0)] * 3, axis=-1
-                )
-            # One imshow per contiguous run, each bounded by its own bbox, so
-            # the image is not stretched over the gap between granules.
-            for r0, r1 in segments:
-                s_lat = lat[r0:r1][np.isfinite(lat[r0:r1])]
-                s_lon = lon[r0:r1][np.isfinite(lon[r0:r1])]
-                if s_lat.size == 0 or s_lon.size == 0:
-                    continue
-                ax.imshow(
-                    rgb[r0:r1],
-                    origin="upper",
-                    extent=[
-                        float(s_lon.min()), float(s_lon.max()),
-                        float(s_lat.min()), float(s_lat.max()),
-                    ],
-                    transform=data_crs,
-                    interpolation="bilinear",
-                    zorder=1,
-                )
+                rgb = np.stack([np.ma.filled(data, np.nan)] * 3, axis=-1)
+            grid = _resample_rgb_to_latlon_grid(rgb, lat, lon, segments)
+            if grid is None:
+                raise ValueError("render_nasa: no valid true-colour pixel to draw")
+            rgba, extent = grid
+            ax.imshow(
+                rgba,
+                origin="lower",
+                extent=extent,
+                transform=data_crs,
+                interpolation="nearest",
+                zorder=1,
+            )
 
         self._add_overlays(ax, bbox)
         self._add_poi_labels(ax, bbox)
@@ -754,6 +749,120 @@ def _split_along_track(
         return whole
     bounds = [0, *[int(x) for x in cuts], n_rows]
     return [(a, b) for a, b in zip(bounds[:-1], bounds[1:]) if b > a]
+
+
+# True-colour resampling bounds (render job limit is 16 GiB; the I-band swath
+# of a 3-granule contact is ~29 M pixels). Grid: <= 16 M cells (192 MB of
+# float32 sums + 64 MB counts + 64 MB uint8 RGBA); pixels are binned in chunks.
+TC_MAX_GRID_CELLS = 16_000_000
+# Never go finer than the source: ~0.9 km lat x ~0.45 km lon at 60N holds
+# >= 1 I-band pixel (0.375 km) per cell, so the swath interior has no holes.
+TC_MIN_RES_DEG = 0.008
+TC_CHUNK_PIXELS = 4_000_000
+# An empty cell is filled when at least this many of its 8 neighbours hold data
+# (closes isolated holes at the swath edge, never bridges a gap).
+TC_FILL_MIN_NEIGHBOURS = 5
+
+
+def _valid_rgb_pixels(
+    rgb: np.ndarray, la: np.ndarray, lo: np.ndarray
+) -> np.ndarray:
+    """Pixels drawn only if lat, lon AND all of R, G, B are finite."""
+    return np.isfinite(la) & np.isfinite(lo) & np.isfinite(rgb).all(axis=-1)
+
+
+def _resample_rgb_to_latlon_grid(
+    rgb: np.ndarray,
+    lat: np.ndarray,
+    lon: np.ndarray,
+    segments: list[tuple[int, int]],
+) -> tuple[np.ndarray, list[float]] | None:
+    """Bin an (H, W, 3) swath into a regular lat/lon RGBA grid.
+
+    Every pixel is placed at its own (lat, lon) cell and cells are averaged, so
+    a curved swath keeps its shape and a time gap between runs stays empty.
+    Pixels with a non-finite coordinate or any non-finite channel are
+    transparent. Returns ``(rgba_uint8 (ny, nx, 4), [lon0, lon1, lat0, lat1])``
+    with row 0 = southernmost (use ``origin="lower"``), or None if nothing is
+    valid. Memory is bounded by TC_MAX_GRID_CELLS and TC_CHUNK_PIXELS.
+    """
+    n_cols = lat.shape[1]
+    step = max(1, TC_CHUNK_PIXELS // max(n_cols, 1))
+    chunks = [
+        (a, min(a + step, r1)) for r0, r1 in segments for a in range(r0, r1, step)
+    ]
+
+    # Pass 1: extent of the valid pixels.
+    lat_min = lon_min = np.inf
+    lat_max = lon_max = -np.inf
+    for a, b in chunks:
+        ok = _valid_rgb_pixels(rgb[a:b], lat[a:b], lon[a:b])
+        if not ok.any():
+            continue
+        la, lo = lat[a:b][ok], lon[a:b][ok]
+        lat_min, lat_max = min(lat_min, float(la.min())), max(lat_max, float(la.max()))
+        lon_min, lon_max = min(lon_min, float(lo.min())), max(lon_max, float(lo.max()))
+    if not np.isfinite(lat_min):
+        return None
+
+    res = max(TC_MIN_RES_DEG, (max(lon_max - lon_min, lat_max - lat_min)) / 4000.0)
+    nx = int(np.floor((lon_max - lon_min) / res)) + 1
+    ny = int(np.floor((lat_max - lat_min) / res)) + 1
+    if nx * ny > TC_MAX_GRID_CELLS:
+        res *= float(np.sqrt(nx * ny / TC_MAX_GRID_CELLS))
+        nx = int(np.floor((lon_max - lon_min) / res)) + 1
+        ny = int(np.floor((lat_max - lat_min) / res)) + 1
+
+    # Pass 2: accumulate sums and counts per cell.
+    n_cells = nx * ny
+    sums = np.zeros((3, n_cells), dtype=np.float32)
+    count = np.zeros(n_cells, dtype=np.int32)
+    for a, b in chunks:
+        px = rgb[a:b]
+        ok = _valid_rgb_pixels(px, lat[a:b], lon[a:b])
+        if not ok.any():
+            continue
+        ix = np.clip(((lon[a:b][ok] - lon_min) / res).astype(np.int64), 0, nx - 1)
+        iy = np.clip(((lat[a:b][ok] - lat_min) / res).astype(np.int64), 0, ny - 1)
+        idx = iy * nx + ix
+        count += np.bincount(idx, minlength=n_cells).astype(np.int32)
+        vals = np.clip(px[ok], 0.0, 1.0)
+        for c in range(3):
+            sums[c] += np.bincount(idx, weights=vals[:, c], minlength=n_cells)
+        del ix, iy, idx, vals
+
+    filled = count > 0
+    sums = sums.reshape(3, ny, nx)
+    count = count.reshape(ny, nx)
+    filled = filled.reshape(ny, nx)
+    mean = np.zeros((3, ny, nx), dtype=np.float32)
+    np.divide(sums, np.maximum(count, 1), out=mean, where=filled[None])
+    del sums
+
+    # Close isolated holes: empty cell with enough populated neighbours.
+    nb_n = np.zeros((ny, nx), dtype=np.uint8)
+    nb_sum = np.zeros((3, ny, nx), dtype=np.float32)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy == 0 and dx == 0:
+                continue
+            ys = slice(max(dy, 0), ny + min(dy, 0))
+            yd = slice(max(-dy, 0), ny + min(-dy, 0))
+            xs = slice(max(dx, 0), nx + min(dx, 0))
+            xd = slice(max(-dx, 0), nx + min(-dx, 0))
+            nb_n[yd, xd] += filled[ys, xs]
+            nb_sum[:, yd, xd] += np.where(filled[ys, xs], mean[:, ys, xs], 0.0)
+    holes = (~filled) & (nb_n >= TC_FILL_MIN_NEIGHBOURS)
+    mean[:, holes] = nb_sum[:, holes] / nb_n[holes]
+    filled = filled | holes
+    del nb_sum, nb_n
+
+    rgba = np.zeros((ny, nx, 4), dtype=np.uint8)
+    for c in range(3):
+        rgba[..., c] = np.where(filled, np.round(mean[c] * 255.0), 0).astype(np.uint8)
+    rgba[..., 3] = np.where(filled, 255, 0).astype(np.uint8)
+    extent = [lon_min, lon_min + nx * res, lat_min, lat_min + ny * res]
+    return rgba, extent
 
 
 def _sanitise_thermal_coords(

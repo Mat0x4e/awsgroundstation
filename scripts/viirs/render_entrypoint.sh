@@ -84,8 +84,64 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# Working directories. Defaults are the in-image paths; overridable so the
+# entrypoint can be exercised in tests (tests/test_render_entrypoint.py).
+IN_DIR="${RENDER_IN_DIR:-/tmp/input}"
+OUT_DIR="${RENDER_OUT_DIR:-/tmp/output}"
+SCRIPTS_DIR="${RENDER_SCRIPTS_DIR:-/opt/scripts}"
+
 # Matplotlib must not try to open a display inside the container.
 export MPLBACKEND="Agg"
+
+# ---------------------------------------------------------------------------
+# upload_products: sync ${OUT_DIR} to S3 and emit ProductsWritten AFTER the
+# sync (DISPATCH-VS-COMPLETION, REL-4). Used by the success path AND by the
+# salvage path when the renderer failed or was killed (e.g. OOM, rc=137), so a
+# finished PNG is never lost because a later product (GeoTIFF) died.
+# Returns the sync's exit code; the metric emit is always non-fatal.
+# ---------------------------------------------------------------------------
+upload_products() {
+    local dest="s3://${INPUT_BUCKET}/products/${CONTACT_DATE}/${CONTACT_ID}/"
+    local rc=0
+    # An interrupted GeoTIFF export leaves <name>.tif.part -- never upload it.
+    find "${OUT_DIR}" -name '*.part' -type f -delete 2>/dev/null || true
+
+    aws s3 sync "${OUT_DIR}/" "$dest" \
+        --sse aws:kms --sse-kms-key-id "${KMS_KEY_ID}" || rc=$?
+    [ "$rc" -eq 0 ] || return "$rc"
+
+    local count
+    count=$(aws s3 ls "$dest" --recursive 2>/dev/null | wc -l | tr -d ' ' || echo "0")
+
+    aws cloudwatch put-metric-data \
+        --namespace SDRPipeline \
+        --metric-name ProductsWritten \
+        --unit Count \
+        --value "${count}" \
+        --dimensions "Name=ContactId,Value=${CONTACT_ID}" \
+        || echo "WARNING: ProductsWritten metric publish failed (non-fatal)"
+
+    ts_log "INFO" "ProductsWritten metric published: contact_id=${CONTACT_ID} count=${count}"
+    return 0
+}
+
+# ---------------------------------------------------------------------------
+# salvage_and_exit <rc>: the renderer exited non-zero. Upload whatever finished
+# (PNG/JSON written before the failing step), then exit with the ORIGINAL code
+# so the job still fails and the EXIT trap emits VisualizationFailed. A salvage
+# failure is logged but never replaces the render's exit code.
+# ---------------------------------------------------------------------------
+salvage_and_exit() {
+    local render_rc="$1"
+    set +e
+    if [ -d "${OUT_DIR}" ] && [ -n "$(find "${OUT_DIR}" -type f ! -name '*.part' 2>/dev/null | head -n 1)" ]; then
+        ts_log "WARN" "renderer failed (rc=${render_rc}); salvaging finished products from ${OUT_DIR}"
+        upload_products || ts_log "ERROR" "salvage upload failed (non-fatal; original rc=${render_rc} kept)"
+    else
+        ts_log "WARN" "renderer failed (rc=${render_rc}); no finished products to salvage"
+    fi
+    exit "$render_rc"
+}
 
 ts_log "INFO" "render_entrypoint.sh starting: RENDER_BRANCH=${RENDER_BRANCH} contact=${CONTACT_ID} date=${CONTACT_DATE}"
 
@@ -100,10 +156,10 @@ if [ "$RENDER_BRANCH" = "satdump" ]; then
     # -----------------------------------------------------------------------
     ts_log "INFO" "=== satdump pre_build: downloading SatDump VIIRS outputs from S3 ==="
 
-    mkdir -p /tmp/input/chunks /tmp/input/satdump /tmp/input/coordinates /tmp/output
+    mkdir -p ${IN_DIR}/chunks ${IN_DIR}/satdump ${IN_DIR}/coordinates ${OUT_DIR}
 
     ts_log "INFO" "Syncing satdump VIIRS files from s3://${INPUT_BUCKET}/${INPUT_PREFIX}/satdump/"
-    aws s3 sync "s3://${INPUT_BUCKET}/${INPUT_PREFIX}/satdump/" /tmp/input/chunks/ \
+    aws s3 sync "s3://${INPUT_BUCKET}/${INPUT_PREFIX}/satdump/" ${IN_DIR}/chunks/ \
         --exclude "*" \
         --include "*/VIIRS/*.png" \
         --include "*/VIIRS/*.cbor" \
@@ -115,16 +171,16 @@ if [ "$RENDER_BRANCH" = "satdump" ]; then
     # Lowest chunk number wins each filename (chunk_0 = first 30s after AOS =
     # southernmost swath segment). This is the layout every successful manual
     # run used (see .build/ reference outputs).
-    ts_log "INFO" "Flattening per-chunk VIIRS folders into /tmp/input/satdump/ (lowest chunk wins)"
+    ts_log "INFO" "Flattening per-chunk VIIRS folders into ${IN_DIR}/satdump/ (lowest chunk wins)"
     while IFS= read -r d; do
-        cp -n "$d"/VIIRS/* /tmp/input/satdump/ 2>/dev/null || true
-    done < <(find /tmp/input/chunks -maxdepth 1 -type d -name 'chunk_*' 2>/dev/null | sort -V)
+        cp -n "$d"/VIIRS/* ${IN_DIR}/satdump/ 2>/dev/null || true
+    done < <(find ${IN_DIR}/chunks -maxdepth 1 -type d -name 'chunk_*' 2>/dev/null | sort -V)
 
-    COMPOSITE_COUNT=$(find /tmp/input/satdump -maxdepth 1 -type f | wc -l)
-    ts_log "INFO" "Composites staged: ${COMPOSITE_COUNT} file(s) in /tmp/input/satdump/"
+    COMPOSITE_COUNT=$(find ${IN_DIR}/satdump -maxdepth 1 -type f | wc -l)
+    ts_log "INFO" "Composites staged: ${COMPOSITE_COUNT} file(s) in ${IN_DIR}/satdump/"
 
     ts_log "INFO" "Syncing coordinates from s3://${INPUT_BUCKET}/${INPUT_PREFIX}/coordinates/"
-    aws s3 sync "s3://${INPUT_BUCKET}/${INPUT_PREFIX}/coordinates/" /tmp/input/coordinates/
+    aws s3 sync "s3://${INPUT_BUCKET}/${INPUT_PREFIX}/coordinates/" ${IN_DIR}/coordinates/
 
     # -----------------------------------------------------------------------
     # build: Run SatDump visualization pipeline
@@ -137,9 +193,9 @@ if [ "$RENDER_BRANCH" = "satdump" ]; then
     ts_log "INFO" "=== satdump build: running SatDump visualization pipeline ==="
 
     RENDER_ARGS=(
-        --input-dir        /tmp/input/satdump
-        --coordinates-dir  /tmp/input/coordinates
-        --output-dir       /tmp/output
+        --input-dir        ${IN_DIR}/satdump
+        --coordinates-dir  ${IN_DIR}/coordinates
+        --output-dir       ${OUT_DIR}
         --contact-id       "${CONTACT_ID}"
         --contact-date     "${CONTACT_DATE}"
         --enable-geotiff   "${ENABLE_GEOTIFF}"
@@ -156,11 +212,11 @@ if [ "$RENDER_BRANCH" = "satdump" ]; then
     fi
 
     RENDER_RC=0
-    python3 /opt/scripts/viirs/visualize_satdump.py "${RENDER_ARGS[@]}" || RENDER_RC=$?
+    python3 ${SCRIPTS_DIR}/viirs/visualize_satdump.py "${RENDER_ARGS[@]}" || RENDER_RC=$?
 
     if [ "$RENDER_RC" -ne 0 ]; then
         ts_log "ERROR" "visualize_satdump.py exited with code ${RENDER_RC}"
-        exit "$RENDER_RC"
+        salvage_and_exit "$RENDER_RC"
     fi
 
 # ===========================================================================
@@ -178,14 +234,14 @@ else
     # -----------------------------------------------------------------------
     ts_log "INFO" "=== nasa pre_build: downloading SDR + GEO files from S3 ==="
 
-    mkdir -p /tmp/input/sdr /tmp/output
+    mkdir -p ${IN_DIR}/sdr ${OUT_DIR}
 
     # aggregation.sh uploads CSPP output to <prefix>/sdr/. <prefix>/chunks/
     # holds per-chunk RT-STPS metadata only -- no .h5 ever lands there.
     # Both the terrain-corrected names CSPP writes for J01 (SVM15/GITCO/GMTCO)
     # and the older ellipsoid ones (SVOM15/GIGTO/GMODO) are pulled.
     ts_log "INFO" "Syncing SDR/GEO from s3://${INPUT_BUCKET}/${INPUT_PREFIX}/sdr/"
-    aws s3 sync "s3://${INPUT_BUCKET}/${INPUT_PREFIX}/sdr/" /tmp/input/sdr/ \
+    aws s3 sync "s3://${INPUT_BUCKET}/${INPUT_PREFIX}/sdr/" ${IN_DIR}/sdr/ \
         --exclude "*" \
         --include "SVI0*.h5" \
         --include "SVM15*.h5" \
@@ -195,8 +251,8 @@ else
         --include "GMTCO*.h5" \
         --include "GMODO*.h5"
 
-    SDR_FILE_COUNT=$(find /tmp/input/sdr -maxdepth 1 -name '*.h5' | wc -l)
-    ts_log "INFO" "Downloaded ${SDR_FILE_COUNT} HDF5 file(s) to /tmp/input/sdr/"
+    SDR_FILE_COUNT=$(find ${IN_DIR}/sdr -maxdepth 1 -name '*.h5' | wc -l)
+    ts_log "INFO" "Downloaded ${SDR_FILE_COUNT} HDF5 file(s) to ${IN_DIR}/sdr/"
 
     # -----------------------------------------------------------------------
     # build: Run NASA visualization pipeline
@@ -204,9 +260,9 @@ else
     ts_log "INFO" "=== nasa build: running NASA visualization pipeline ==="
 
     RENDER_RC=0
-    python3 /opt/scripts/viirs/visualize_nasa.py \
-        --input-dir       /tmp/input/sdr \
-        --output-dir      /tmp/output \
+    python3 ${SCRIPTS_DIR}/viirs/visualize_nasa.py \
+        --input-dir       ${IN_DIR}/sdr \
+        --output-dir      ${OUT_DIR} \
         --contact-id      "${CONTACT_ID}" \
         --contact-date    "${CONTACT_DATE}" \
         --enable-geotiff  "${ENABLE_GEOTIFF}" \
@@ -215,7 +271,7 @@ else
 
     if [ "$RENDER_RC" -ne 0 ]; then
         ts_log "ERROR" "visualize_nasa.py exited with code ${RENDER_RC}"
-        exit "$RENDER_RC"
+        salvage_and_exit "$RENDER_RC"
     fi
 
 fi
@@ -225,27 +281,7 @@ fi
 # ===========================================================================
 ts_log "INFO" "=== post_build: uploading products to S3 ==="
 
-aws s3 sync /tmp/output/ \
-    "s3://${INPUT_BUCKET}/products/${CONTACT_DATE}/${CONTACT_ID}/" \
-    --sse aws:kms --sse-kms-key-id "${KMS_KEY_ID}"
+upload_products
 
-# DISPATCH-VS-COMPLETION (REL-4): emit ProductsWritten AFTER the sync so the
-# metric reflects what was actually uploaded, not the count at dispatch time.
-# The Batch job role needs cloudwatch:PutMetricData scoped to namespace SDRPipeline.
-# The metric emit is non-fatal (|| echo "WARNING") so a CloudWatch blip cannot
-# roll back a successful render.
-PRODUCT_COUNT=$(aws s3 ls \
-    "s3://${INPUT_BUCKET}/products/${CONTACT_DATE}/${CONTACT_ID}/" \
-    --recursive 2>/dev/null | wc -l | tr -d ' ' || echo "0")
-
-aws cloudwatch put-metric-data \
-    --namespace SDRPipeline \
-    --metric-name ProductsWritten \
-    --unit Count \
-    --value "${PRODUCT_COUNT}" \
-    --dimensions "Name=ContactId,Value=${CONTACT_ID}" \
-    || echo "WARNING: ProductsWritten metric publish failed (non-fatal)"
-
-ts_log "INFO" "ProductsWritten metric published: contact_id=${CONTACT_ID} count=${PRODUCT_COUNT}"
 ts_log "INFO" "render_entrypoint.sh complete: RENDER_BRANCH=${RENDER_BRANCH} contact=${CONTACT_ID}"
 # EXIT trap fires here with rc=0 -- VisualizationFailed metric is NOT emitted.

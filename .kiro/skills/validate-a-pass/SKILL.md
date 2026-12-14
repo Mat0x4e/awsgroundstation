@@ -30,6 +30,20 @@ The repo tool `scripts/verify_pass.py` automates this ("S3 is truth, metric is c
 python scripts/verify_pass.py <contact_id> --date <YYYY/MM/DD>
 ```
 
+## Optional geometry checks (local SDR files)
+Products existing does not prove they are well placed or clean. With the SDR HDF5 downloaded locally,
+add two warn-only checks (never change the overall verdict; code in `scripts/verify_geometry.py`):
+```
+python scripts/verify_pass.py <contact_id> --date <YYYY/MM/DD> --sdr-dir <dir with GMTCO_*.h5 + SVM15_*.h5>
+python scripts/verify_geometry.py <dir>        # geometry checks only, no AWS needed
+```
+- GEO nadir vs SCPosition: for each scan, the onboard `SCPosition` (ECEF, GMTCO) sub-satellite point
+  must match the centre column of the GMTCO Latitude/Longitude grid. WARN if the max offset > 10 km
+  (a displaced geolocation grid, as in the contact #10 investigation). Needs no TLE or time conversion.
+- M15 fill leak: after masking every uint16 code >= 65528 (not just 65535), the fraction of M15
+  brightness temperature > 305 K must be ~0 (WARN above 0.01 %). Unmasked fill codes 65533/65534
+  calibrate to ~381 K and show up as hot stripes or gaps in Thermal IR.
+
 ## Reprocess a contact end-to-end
 
 1. Clear the idempotence marker. The key has NO date segment (it is `contacts/<contact_id>/.processing`,

@@ -25,7 +25,8 @@ Import strategy:
   * image_renderer.py  -- pure numpy, imported via importlib
   * visualize_nasa.py  -- viirs.* mocked in sys.modules then loaded
   * cartopy_renderer.py -- cartopy mocked in sys.modules then loaded; only the
-    extracted pure helper _sanitise_thermal_coords is tested
+    pcolormesh baseline is kept here; the invalid-geolocation handling
+    (_split_at_invalid_rows) is tested in test_render_invalid_geo.py
 """
 
 from __future__ import annotations
@@ -278,54 +279,6 @@ class TestBug2ThermalNanCrash:
                 ax.pcolormesh(lon, lat, band, shading="auto")
         finally:
             plt.close(fig)
-
-    def test_sanitise_thermal_coords_exists(self):
-        """FAILS BEFORE FIX: _sanitise_thermal_coords absent from cartopy_renderer."""
-        cr = _load_cartopy_renderer()
-        fn = getattr(cr, "_sanitise_thermal_coords", None)
-        assert fn is not None, (
-            "FAIL BEFORE FIX: _sanitise_thermal_coords not present in cartopy_renderer"
-        )
-
-    def test_sanitise_helper_masks_nonfinite_values(self):
-        """FAILS BEFORE FIX: helper absent.
-        PASSES AFTER FIX: returned masked arrays have no non-finite unmasked values.
-        """
-        cr = _load_cartopy_renderer()
-        fn = getattr(cr, "_sanitise_thermal_coords", None)
-        assert fn is not None, "FAIL BEFORE FIX: _sanitise_thermal_coords missing"
-
-        lat = np.full((16, 16), 50.0, dtype=np.float32)
-        lat[4:6, :] = np.nan
-        lat[10, 5] = np.inf
-        lon = np.full((16, 16), 2.0, dtype=np.float32)
-        lon[7, :] = np.nan
-        band = np.full((16, 16), 280.0, dtype=np.float32)
-
-        s_lat, s_lon, s_band = fn(lat, lon, band)
-
-        assert np.all(np.isfinite(s_lat.compressed())), "NaN/inf lat remains after sanitise"
-        assert np.all(np.isfinite(s_lon.compressed())), "NaN/inf lon remains after sanitise"
-        assert s_lat.compressed().size > 0, "all pixels masked -- too aggressive"
-
-    def test_sanitise_helper_preserves_finite_values(self):
-        """Finite lat/lon values are unchanged by the sanitisation helper."""
-        cr = _load_cartopy_renderer()
-        fn = getattr(cr, "_sanitise_thermal_coords", None)
-        assert fn is not None, "FAIL BEFORE FIX: _sanitise_thermal_coords missing"
-
-        lat = np.full((8, 8), 45.0, dtype=np.float32)
-        lon = np.full((8, 8), 3.0, dtype=np.float32)
-        band = np.full((8, 8), 290.0, dtype=np.float32)
-        lat[2, 2] = np.nan  # one bad pixel
-
-        s_lat, s_lon, s_band = fn(lat, lon, band)
-
-        assert not ma.is_masked(s_lat[0, 0])
-        assert float(s_lat[0, 0]) == pytest.approx(45.0)
-        assert s_lat.mask.sum() == 1
-
-
 # ===========================================================================
 # BUG #3 -- double-stretch banding (image_renderer.py + visualize_nasa.py)
 # ===========================================================================

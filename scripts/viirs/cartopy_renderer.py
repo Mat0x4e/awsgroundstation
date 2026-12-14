@@ -612,10 +612,13 @@ class CartopyRenderer:
 
         if is_thermal:
             band = data[:, :, 0] if data.ndim == 3 else data
-            # Guard against non-finite lat/lon coordinates (Bug #2 fix).
-            # pcolormesh forbids NaN/inf in coordinate arrays; mask them so
-            # pcolormesh skips non-finite cells instead of raising ValueError.
-            lat, lon, band = _sanitise_thermal_coords(lat, lon, band)
+            # pcolormesh forbids non-finite coordinates (contact #10: whole
+            # scans of fill geolocation at the tail of two granules). A masked
+            # coordinate array is rejected too, so rows with any invalid
+            # coordinate are dropped and each valid run is its own mesh: no
+            # cell is stretched across an invalid-coordinate hole.
+            segments = _split_at_invalid_rows(lat, lon, segments)
+            band = np.ma.filled(band, np.nan)  # NaN data cells are skipped
             vmin_k, vmax_k = self.NASA_THERMAL_RANGE
             pcm = None
             for r0, r1 in segments:
@@ -865,43 +868,29 @@ def _resample_rgb_to_latlon_grid(
     return rgba, extent
 
 
-def _sanitise_thermal_coords(
+def _split_at_invalid_rows(
     lat: np.ndarray,
     lon: np.ndarray,
-    band: np.ndarray,
-) -> tuple[np.ma.MaskedArray, np.ma.MaskedArray, np.ma.MaskedArray]:
-    """Mask non-finite values in pcolormesh coordinate arrays (Bug #2 fix).
+    segments: list[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    """Cut row ranges so every range holds only rows with finite coordinates.
 
-    pcolormesh forbids non-finite (NaN/inf) values in its x/y coordinate
-    arrays and raises ValueError on any such input.  The visualize_nasa
-    orchestrator fills masked geo pixels with np.nan before calling
-    render_nasa, so the thermal branch must sanitise coordinates before
-    passing them to pcolormesh.
-
-    A combined finite mask is built from lat AND lon; cells that are
-    non-finite in either coordinate are masked in all three arrays so
-    pcolormesh skips them cleanly.
-
-    Parameters
-    ----------
-    lat, lon:
-        Per-pixel latitude/longitude float32 arrays (H, W), possibly
-        containing NaN or inf at masked/edge pixels.
-    band:
-        Per-pixel brightness temperature float32 array (H, W).
-
-    Returns
-    -------
-    tuple of three np.ma.MaskedArray
-        (lat, lon, band) with non-finite positions masked.
+    pcolormesh needs finite x/y for every vertex. Rows containing any
+    non-finite lat/lon (fill geolocation, e.g. whole scans at a granule tail)
+    are removed from the ranges; the valid runs on either side stay separate,
+    so no mesh cell spans the removed rows. Returns ``[(start, stop), ...]``
+    (stop exclusive), possibly empty.
     """
-    finite = np.isfinite(lat) & np.isfinite(lon)
-    invalid = ~finite
-    return (
-        np.ma.masked_where(invalid, lat),
-        np.ma.masked_where(invalid, lon),
-        np.ma.masked_where(invalid, band),
-    )
+    row_ok = np.isfinite(lat).all(axis=1) & np.isfinite(lon).all(axis=1)
+    out: list[tuple[int, int]] = []
+    for r0, r1 in segments:
+        ok = row_ok[r0:r1]
+        # run starts/ends of consecutive True values
+        edges = np.diff(np.concatenate(([0], ok.astype(np.int8), [0])))
+        starts = np.flatnonzero(edges == 1)
+        ends = np.flatnonzero(edges == -1)
+        out.extend((r0 + int(a), r0 + int(b)) for a, b in zip(starts, ends))
+    return out
 
 
 def _format_cbor_datetime(metadata: CBORMetadata) -> str:

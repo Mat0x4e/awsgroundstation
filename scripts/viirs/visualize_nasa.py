@@ -468,10 +468,16 @@ def main(argv: list[str] | None = None) -> int:
             output_png=tc_png,
         )
 
-        # GeoTIFF is a best-effort secondary product. Attempt it BEFORE saving
-        # the sidecar so the "geotiff_file" key reflects reality — it is only
-        # set when the .tif was actually written. A GeoTIFF failure must not
-        # fail the render: PNG + JSON remain the guaranteed primary product.
+        # Save the sidecar NOW (without "geotiff_file") so PNG + JSON are on
+        # disk before the memory-heavy GeoTIFF export: if that step is
+        # SIGKILLed (OOM, exit 137) no Python except handler runs, and the
+        # entrypoint can still upload these two files. The sidecar is saved
+        # again below only if the .tif is actually written.
+        meta_gen.save(tc_meta_dict, tc_png)
+
+        # GeoTIFF is a best-effort secondary product. The "geotiff_file" key
+        # is only set when the .tif was actually written. A GeoTIFF failure
+        # must not fail the render: PNG + JSON remain the primary product.
         if geotiff_enabled and geotiff_exp is not None:
             try:
                 logger.info("True Color — exporting GeoTIFF → %s", tc_tif)
@@ -548,10 +554,12 @@ def main(argv: list[str] | None = None) -> int:
             output_png=th_png,
         )
 
-        # GeoTIFF is a best-effort secondary product. Attempt it BEFORE saving
-        # the sidecar so the "geotiff_file" key reflects reality — it is only
-        # set when the .tif was actually written. A GeoTIFF failure must not
-        # fail the render: PNG + JSON remain the guaranteed primary product.
+        # Save the sidecar now (see True Color): PNG + JSON survive a SIGKILL
+        # during the GeoTIFF export; re-saved below if the .tif is written.
+        meta_gen.save(th_meta_dict, th_png)
+
+        # GeoTIFF is a best-effort secondary product; "geotiff_file" is only
+        # set when the .tif was actually written.
         if geotiff_enabled and geotiff_exp is not None:
             try:
                 logger.info("Thermal — exporting GeoTIFF → %s", th_tif)

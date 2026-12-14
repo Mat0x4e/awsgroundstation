@@ -62,8 +62,17 @@ aws codebuild start-build --project-name groundstation-noaa20-sdr-docker-build \
   --environment-variables-override name=REPO_BRANCH,value=<branch>,type=PLAINTEXT \
   --timeout-in-minutes-override 120 --region eu-central-1
 ```
-and confirm in the build log: `Building from branch <branch> at <sha>`. (Check the viirs
-project's buildspec for the same pattern before relying on `--source-version` there.)
+and confirm in the build log: `Building from branch <branch> at <sha>`.
+
+The VIIRS project is DIFFERENT (checked 2026-12-13, `infra/modules/viirs_visualization/codebuild.tf`):
+it uses CodeBuild's native GitHub source (`source_version = "main"`, buildspec = ECR login +
+`docker build -f docker/viirs-visualization/Dockerfile .` + push, NO `git clone`, NO `REPO_BRANCH`
+variable). There `--source-version <branch>` IS the correct override and `REPO_BRANCH` is ignored:
+```
+aws codebuild start-build --project-name groundstation-noaa20-viirs-docker-build \
+  --source-version <branch> --region eu-central-1
+```
+Its `build_timeout` is 15 minutes (the image is small, so this is normally enough).
 
 ## SECOND TRAP: the SDR image push outlives the project timeout (learned live 2026-11-20)
 

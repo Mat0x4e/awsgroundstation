@@ -378,7 +378,8 @@ resource "aws_iam_role_policy" "batch_execution" {
 #   - KMS Encrypt/Decrypt/GenerateDataKey on the pipeline key
 #   - ECR pull on the sdr-pipeline repository + GetAuthorizationToken on *
 #   - logs:Create*/PutLogEvents on the aggregation log group only
-# No PutMetricData: the aggregation entrypoint does not emit custom metrics.
+#   - cloudwatch:PutMetricData conditioned on namespace=SDRPipeline
+#       (the entrypoint emits SdrGranulesFailed)
 
 # Sync pipeline bucket access for the SHARED aggregation job (architecture
 # principle: sync and async share the chain after the frame capture). The job
@@ -541,6 +542,21 @@ resource "aws_iam_role_policy" "batch_aggregation_job" {
           "logs:PutLogEvents",
         ]
         Resource = "${aws_cloudwatch_log_group.aggregation.arn}:*"
+      },
+      # CloudWatch Metrics - emit SdrGranulesFailed (ContactId dimension) after the
+      # SDR upload, best-effort. Conditioned on namespace=SDRPipeline so this grant
+      # cannot write to any other namespace. Resource:"*" is required -
+      # cloudwatch:PutMetricData has no resource ARN scope.
+      {
+        Sid      = "CloudWatchPutMetricDataScopedNamespace"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:PutMetricData"]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "cloudwatch:namespace" = "SDRPipeline"
+          }
+        }
       },
     ], local.sync_agg_statements)
   })

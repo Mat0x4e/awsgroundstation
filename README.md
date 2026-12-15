@@ -140,7 +140,7 @@ One folder per contact, `contact-NN_<ground-station>_<YYYY-MM-DD>/`:
 | `VIIRS/` | SatDump VIIRS composites, from `chunk_0` unless noted |
 | `VIIRS-DNB/` | SatDump day/night band composites |
 | `ATMS/` | SatDump ATMS composites |
-| `NASA-SDR/` | products rendered from CSPP SDR/GEO HDF5 |
+| `NASA-SDR/` | products rendered from CSPP SDR/GEO HDF5 (`viirs_nasa_false_color_*` = I1/I2/I3 false colour, `viirs_nasa_thermal_*`) |
 | `products/` | products rendered by the pipeline's visualization stage |
 | `dataset.json` | SatDump dataset descriptor for the chunk that was pulled |
 

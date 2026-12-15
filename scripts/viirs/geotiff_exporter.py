@@ -115,7 +115,7 @@ class GeoTIFFExporter:
         ----------
         data:
             Float32 array of shape (H, W) for single-band (Thermal IR)
-            or (H, W, 3) for three-band (True Color / False Color).
+            or (H, W, 3) for three-band (false-colour I1/I2/I3 / true colour).
         bbox:
             Geographic bounding box in WGS84 degrees.
         output_path:
@@ -182,7 +182,7 @@ class GeoTIFFExporter:
 
         * Single-band (Thermal IR): *data* has shape ``(H, W)`` (or any shape
           that matches *lat*/*lon*). A 1-band float32 GeoTIFF is written.
-        * Three-band (NASA True Color): *data* has shape ``(H, W, 3)`` while
+        * Three-band (NASA false colour / true colour): *data* has shape ``(H, W, 3)`` while
           *lat*/*lon* stay ``(H, W)``. A 3-band float32 GeoTIFF is written.
 
         Memory is bounded: the swath is thinned to at most

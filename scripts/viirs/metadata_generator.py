@@ -90,7 +90,7 @@ class MetadataGenerator:
             granule_id: HDF5 N_Granule_ID value.
             orbit_number: HDF5 N_Beginning_Orbit_Number value.
             datetime_utc: Granule start time as ISO 8601 UTC string.
-            mode: Render mode, e.g. "True Color" or "Thermal IR".
+            mode: Render mode, e.g. "False colour (I1/I2/I3)" or "Thermal IR".
             bbox: Geographic bounding box of the swath.
             swath_width_km: Estimated swath width in kilometres.
             output_png: Path to the rendered PNG output file.

@@ -563,7 +563,7 @@ class CartopyRenderer:
         lon:
             Per-pixel longitude array (H, W), float32.
         mode:
-            Rendering mode, e.g. "True Color", "Thermal".
+            Rendering mode, e.g. "False colour (I1/I2/I3)", "Thermal".
         metadata:
             NASAMetadata instance for title construction.
         output_path:
@@ -652,7 +652,7 @@ class CartopyRenderer:
             ax2.set_ylabel("°C", fontsize=7, color="white")
             plt.setp(ax2.yaxis.get_ticklabels(), color="white")
         else:
-            # RGB True Color. imshow(extent=bbox) ignores per-pixel geolocation
+            # RGB false colour. imshow(extent=bbox) ignores per-pixel geolocation
             # (it maps the array linearly into an axis-aligned rectangle, so a
             # curved swath is drawn as a box). Instead, resample every pixel to
             # its own lat/lon cell on a regular grid (bounded memory), leave
@@ -663,7 +663,7 @@ class CartopyRenderer:
                 rgb = np.stack([np.ma.filled(data, np.nan)] * 3, axis=-1)
             grid = _resample_rgb_to_latlon_grid(rgb, lat, lon, segments)
             if grid is None:
-                raise ValueError("render_nasa: no valid true-colour pixel to draw")
+                raise ValueError("render_nasa: no valid false-colour pixel to draw")
             rgba, extent = grid
             ax.imshow(
                 rgba,
@@ -754,7 +754,7 @@ def _split_along_track(
     return [(a, b) for a, b in zip(bounds[:-1], bounds[1:]) if b > a]
 
 
-# True-colour resampling bounds (render job limit is 16 GiB; the I-band swath
+# False-colour (RGB) resampling bounds (render job limit is 16 GiB; the I-band swath
 # of a 3-granule contact is ~29 M pixels). Grid: <= 16 M cells (192 MB of
 # float32 sums + 64 MB counts + 64 MB uint8 RGBA); pixels are binned in chunks.
 TC_MAX_GRID_CELLS = 16_000_000

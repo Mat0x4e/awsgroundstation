@@ -1,7 +1,7 @@
 """render_entrypoint.sh: finished products must survive a later renderer failure.
 
 Observed live (contact #10, 2026-12-13): visualize_nasa.py was SIGKILLed (rc 137,
-OOM) in the GeoTIFF step AFTER the True Color PNG was written. The entrypoint
+OOM) in the GeoTIFF step AFTER the False colour PNG was written. The entrypoint
 did ``exit $RENDER_RC`` before the S3 sync, so the PNG was lost with the container.
 
 The script is run for real under bash with stub ``aws`` / ``python3`` binaries
@@ -50,8 +50,8 @@ mkdir -p "$RENDER_OUT_DIR"
 if [ -n "${STUB_FILES:-}" ]; then
   for n in $STUB_FILES; do : > "$RENDER_OUT_DIR/$n"; done
 elif [ "${STUB_WRITE:-1}" = "1" ]; then
-  : > "$RENDER_OUT_DIR/true_color.png"
-  : > "$RENDER_OUT_DIR/true_color.json"
+  : > "$RENDER_OUT_DIR/false_color.png"
+  : > "$RENDER_OUT_DIR/false_color.json"
 fi
 # visualize_nasa.py contract: --failed-products-file <path> gets one id per line
 prev=""
@@ -62,7 +62,7 @@ for a in "$@"; do
   fi
   prev="$a"
 done
-if [ "${STUB_PART:-0}" = "1" ]; then : > "$RENDER_OUT_DIR/true_color.tif.part"; fi
+if [ "${STUB_PART:-0}" = "1" ]; then : > "$RENDER_OUT_DIR/false_color.tif.part"; fi
 exit "${STUB_RC:-0}"
 """
 
@@ -117,8 +117,8 @@ def test_renderer_killed_after_png_still_uploads_png_and_fails_job(tmp_path):
     assert any("put-metric-data" in c and "ProductsWritten" in c for c in calls)
     assert any("put-metric-data" in c and "VisualizationFailed" in c for c in calls)
     # the truncated export artefact must be removed before upload
-    assert not (out_dir / "true_color.tif.part").exists()
-    assert (out_dir / "true_color.png").exists()
+    assert not (out_dir / "false_color.tif.part").exists()
+    assert (out_dir / "false_color.png").exists()
 
 
 def test_renderer_failure_with_no_products_uploads_nothing(tmp_path):
@@ -158,10 +158,10 @@ _STALE_LISTING = """\
 2026-12-13 14:48:00        100 viirs_nasa_thermal_cid.png
 2026-12-13 14:48:00         10 viirs_nasa_thermal_cid.json
 2026-12-13 14:48:00        900 viirs_nasa_thermal_cid.tif
-2026-12-13 14:48:00        100 viirs_nasa_true_color_cid.png
-2026-12-13 14:48:00         10 viirs_nasa_true_color_cid.json
+2026-12-13 14:48:00        100 viirs_nasa_false_color_cid.png
+2026-12-13 14:48:00         10 viirs_nasa_false_color_cid.json
 """
-_TC_FILES = "viirs_nasa_true_color_cid.png viirs_nasa_true_color_cid.json"
+_TC_FILES = "viirs_nasa_false_color_cid.png viirs_nasa_false_color_cid.json"
 
 
 def _metric_value(calls, name):
@@ -182,7 +182,7 @@ def test_products_written_counts_only_files_of_this_run(tmp_path):
         tmp_path, rc=0,
         extra_env={
             "STUB_LS_FILE": _ls_file(tmp_path, stale),
-            "STUB_FILES": _TC_FILES + " viirs_nasa_true_color_cid.tif",
+            "STUB_FILES": _TC_FILES + " viirs_nasa_false_color_cid.tif",
         },
     )
 
@@ -203,10 +203,10 @@ def test_failed_product_fails_job_after_uploading_the_successful_ones(tmp_path):
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert len(_uploads(calls)) == 1, calls
     assert any("VisualizationFailed" in c for c in calls)
-    assert _metric_value(calls, "ProductsWritten") == "2"  # only the true colour pair
+    assert _metric_value(calls, "ProductsWritten") == "2"  # only the false colour pair
     # the failed product's partial output is not published
     assert not (out_dir / "viirs_nasa_thermal_cid.png").exists()
-    assert (out_dir / "viirs_nasa_true_color_cid.png").exists()
+    assert (out_dir / "viirs_nasa_false_color_cid.png").exists()
     assert "product FAILED in this run: thermal" in proc.stdout
 
 
@@ -228,7 +228,7 @@ def test_stale_files_of_the_failed_product_are_moved_not_deleted_blindly(tmp_pat
         assert any(f"{base}{name} {base}superseded/" in c and c.endswith(("--sse-kms-key-id key",))
                    for c in cps), (name, cps)
         assert f"aws s3 rm {base}{name}" in rms, (name, rms)
-    # the true colour product is NOT touched, nor is the superseded/ folder itself
+    # the false colour product is NOT touched, nor is the superseded/ folder itself
     assert len(cps) == 3 and len(rms) == 3, (cps, rms)
     # copy first, remove second, both before the new upload
     idx = {c: i for i, c in enumerate(calls)}

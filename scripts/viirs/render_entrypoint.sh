@@ -90,7 +90,7 @@ IN_DIR="${RENDER_IN_DIR:-/tmp/input}"
 OUT_DIR="${RENDER_OUT_DIR:-/tmp/output}"
 SCRIPTS_DIR="${RENDER_SCRIPTS_DIR:-/opt/scripts}"
 # visualize_nasa.py lists the products that failed in this run here (one id per
-# line: true_color, thermal). Kept OUTSIDE ${OUT_DIR} so it is never uploaded.
+# line: false_color, thermal). Kept OUTSIDE ${OUT_DIR} so it is never uploaded.
 FAILED_FILE="${RENDER_STATE_DIR:-/tmp}/failed_products.txt"
 
 # Matplotlib must not try to open a display inside the container.
@@ -153,7 +153,7 @@ handle_failed_products() {
             [ -n "$p" ] && failed+=("$p")
         done < "${FAILED_FILE}"
     elif [ "$render_rc" -ne 0 ]; then
-        for p in true_color thermal; do
+        for p in false_color thermal; do
             [ -f "${OUT_DIR}/viirs_nasa_${p}_${CONTACT_ID}.png" ] || failed+=("$p")
         done
     fi

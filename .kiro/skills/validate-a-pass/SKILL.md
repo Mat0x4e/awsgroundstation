@@ -16,6 +16,9 @@ BUCKET=groundstation-noaa20-sdr-output-471112743408
 aws s3 ls "s3://$BUCKET/products/<YYYY/MM/DD>/<contact_id>/" --recursive
 ```
 Expect composites (True Color, Thermal IR, Day Microphysics) each as PNG + GeoTIFF + JSON.
+The NASA branch (NASA-SDR/, render_entrypoint.sh nasa) writes iirs_nasa_false_color_<contact> (the I1/I2/I3
+false-colour composite, formerly mislabelled "true_color") and iirs_nasa_thermal_<contact>; old runs may still hold
+iirs_nasa_true_color_*.
 An empty prefix = visualization failed, even if the execution says SUCCEEDED.
 
 Completion evidence to confirm (not exit code):

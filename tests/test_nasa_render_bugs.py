@@ -15,7 +15,7 @@ Bug #2 (Req 5): cartopy_renderer.py -- thermal pcolormesh NaN crash
   forbids non-finite coordinate values.
 
 Bug #3 (Req 6): visualize_nasa.py + image_renderer.py -- double-stretch banding
-  Orchestrator does destripe(contrast_stretch(iN)); assemble_true_color then
+  Orchestrator does destripe(contrast_stretch(iN)); assemble_false_color then
   stretches again. Also: np.median on fully-masked columns sees underlying data
   values and subtracts them (corrupting masked-cell underlying data). Fix: use
   np.ma.median (neutral correction for all-masked columns) and remove the
@@ -231,7 +231,7 @@ class TestBug1GranuleMismatch:
         assert len(igeo) == 5
         assert len(i1) != len(igeo), "mismatch confirmed -- reconciliation is required"
 
-    def test_reconcile_three_way_true_color(self):
+    def test_reconcile_three_way_false_color(self):
         """Reconciling I1/I2/I3/IGEO four-way picks the intersection."""
         vn = _load_visualize_nasa()
         fn = getattr(vn, "_reconcile_granule_sets", None)
@@ -295,7 +295,7 @@ class TestBug3DoubleStretch:
       i.e. neutral correction that leaves the underlying data unchanged.
 
     Also: the orchestrator double-stretch bug: contrast_stretch is called before
-      destripe (producing a zero-filled plain ndarray), then assemble_true_color
+      destripe (producing a zero-filled plain ndarray), then assemble_false_color
       calls contrast_stretch AGAIN.
       Fix: remove the pre-stretch; destripe receives the raw masked array.
     """
@@ -321,7 +321,7 @@ class TestBug3DoubleStretch:
 
     def test_orchestrator_double_stretch_vs_single_stretch(self, tmp_path):
         """FAILS BEFORE FIX: orchestrator calls contrast_stretch before destripe,
-        then assemble_true_color calls it again -- 2 calls per band total (6 for 3).
+        then assemble_false_color calls it again -- 2 calls per band total (6 for 3).
         PASSES AFTER FIX: no pre-stretch in orchestrator -- 1 call per band (3 total).
 
         We patch _read_reflectance_concat / _read_geo_iband_concat to avoid
@@ -336,7 +336,7 @@ class TestBug3DoubleStretch:
 
         base = "j01_d20261017_b12345"
         tok = "t2049455"
-        # Stub files needed so _find_hdf5_files finds them (True Color only)
+        # Stub files needed so _find_hdf5_files finds them (False colour only)
         for prefix in ("SVI01", "SVI02", "SVI03", "GITCO"):
             (tmp_path / f"{prefix}_{base}_{tok}_e2051000_c0.h5").touch()
 
@@ -395,10 +395,10 @@ class TestBug3DoubleStretch:
             ])
 
         # No M15/GMTCO stubs: the thermal product is requested and cannot be
-        # produced, so the job fails honestly (exit 1) while True Color is done.
+        # produced, so the job fails honestly (exit 1) while False colour is done.
         assert ret == 1, f"main() returned {ret} (thermal missing must fail the run)"
-        assert (tmp_path / "out" / "viirs_nasa_true_color_test001.png").exists(), (
-            "True Color must still be rendered"
+        assert (tmp_path / "out" / "viirs_nasa_false_color_test001.png").exists(), (
+            "False colour must still be rendered"
         )
 
         # 3 bands (i1, i2, i3):
@@ -407,7 +407,7 @@ class TestBug3DoubleStretch:
         assert len(cs_calls) == 3, (
             f"FAIL BEFORE FIX: contrast_stretch called {len(cs_calls)} times for "
             f"3 bands with destripe enabled. Expected 3 (once per band in "
-            f"assemble_true_color only). Before fix: 6 calls (double-stretch)."
+            f"assemble_false_color only). Before fix: 6 calls (double-stretch)."
         )
 
 

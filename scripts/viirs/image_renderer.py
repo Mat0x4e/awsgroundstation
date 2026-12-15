@@ -1,6 +1,6 @@
 """VIIRS image renderer for the NASA processing path.
 
-Applies contrast stretching, gamma correction, destriping, and true-colour
+Applies contrast stretching, gamma correction, destriping, and false-colour
 assembly to calibrated VIIRS reflectance bands.  Used downstream of
 :class:`~scripts.viirs.sdr_reader.SDRReader` to produce display-ready RGB
 imagery from I-band SDR granules.
@@ -10,7 +10,7 @@ Processing pipeline per band::
     SDRReader.read_reflectance()
         → contrast_stretch()   # clip [p2, p98], scale to [0, 1]
         → gamma_correct()      # pixel^γ  (γ = 0.5)
-        → assemble_true_color() # stack I1/I2/I3 → (H, W, 3) RGB
+        → assemble_false_color() # stack I1/I2/I3 → (H, W, 3) RGB
 
 Destriping is an optional pre-processing step that corrects the systematic
 scan-line offset introduced by VIIRS's 16-detector array before the contrast
@@ -32,7 +32,7 @@ class ImageRenderer:
     """Applies contrast stretch, gamma correction, and destriping for NASA path.
 
     All methods accept and return ``numpy`` arrays.  Masked arrays are handled
-    in :meth:`contrast_stretch` and :meth:`assemble_true_color`; the remaining
+    in :meth:`contrast_stretch` and :meth:`assemble_false_color`; the remaining
     methods operate on plain ``ndarray`` values produced after stretching.
 
     Constants
@@ -196,17 +196,17 @@ class ImageRenderer:
         clipped = np.clip(data, 0.0, 1.0).astype(np.float32)
         return np.ma.masked_array(clipped, mask=original_mask)
 
-    def assemble_true_color(
+    def assemble_false_color(
         self,
         i1: np.ma.MaskedArray,
         i2: np.ma.MaskedArray,
         i3: np.ma.MaskedArray,
     ) -> np.ndarray:
-        """Assemble a true-colour RGB image from VIIRS I1, I2, and I3 bands.
+        """Assemble a false-colour RGB image from VIIRS I1, I2, and I3 bands (not a true colour).
 
         Each band is independently contrast-stretched and gamma-corrected
         before being stacked into the RGB array.  The channel assignment
-        follows the standard VIIRS true-colour convention:
+        follows the VIIRS I1/I2/I3 false-colour convention:
 
         * **Red**   → I1 (0.64 µm, visible red)
         * **Green** → I2 (0.86 µm, near-infrared, substituted for green)

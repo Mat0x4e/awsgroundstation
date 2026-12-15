@@ -271,6 +271,14 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=["true", "false"],
         help='Enable destriping of I-band reflectance ("true" or "false").',
     )
+    parser.add_argument(
+        "--failed-products-file",
+        type=Path,
+        default=None,
+        help="If set, write the id of every product that failed in this run "
+        "(true_color, thermal), one per line. render_entrypoint.sh uses it to "
+        "supersede that product's stale files from an earlier run.",
+    )
     return parser.parse_args(argv)
 
 
@@ -443,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
 
     success_count = 0
     failure_count = 0
+    failed_products: list[str] = []
 
     # -----------------------------------------------------------------------
     # Step 3 — True Color rendering (I1 / I2 / I3 + I-band GEO)
@@ -554,6 +563,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001
         logger.error("True Color rendering failed: %s", exc, exc_info=True)
         failure_count += 1
+        failed_products.append("true_color")
 
     # -----------------------------------------------------------------------
     # Step 4 — Thermal rendering (M15 + M-band GEO)
@@ -636,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001
         logger.error("Thermal rendering failed: %s", exc, exc_info=True)
         failure_count += 1
+        failed_products.append("thermal")
 
     # -----------------------------------------------------------------------
     # Summary
@@ -646,16 +657,21 @@ def main(argv: list[str] | None = None) -> int:
         failure_count,
     )
 
-    if success_count == 0:
-        logger.error("All rendering paths failed — no products written.")
-        return 1
+    if args.failed_products_file is not None:
+        args.failed_products_file.parent.mkdir(parents=True, exist_ok=True)
+        args.failed_products_file.write_text(
+            "".join(f"{p}\n" for p in failed_products), encoding="utf-8"
+        )
 
     if failure_count > 0:
-        logger.warning(
-            "%d path(s) failed but %d succeeded — exit 0 (partial success).",
-            failure_count,
+        # Honest outcome: a requested product is missing, so the job fails.
+        # The entrypoint still uploads the products that did succeed.
+        logger.error(
+            "FAILED PRODUCTS: %s (%d succeeded) - exit 1.",
+            ",".join(failed_products),
             success_count,
         )
+        return 1
 
     return 0
 

@@ -15,7 +15,8 @@ Orchestration:
                 optional destripe → ImageRenderer.assemble_false_color →
                 CartopyRenderer.render_nasa → MetadataGenerator.generate_nasa →
                 optional GeoTIFFExporter.export_nasa
-  True colour — SDRReader (M5/M4/M3 reflectance) + GEOReader (M-band lat/lon and
+  True colour — SDRReader (M5/M4/M3 reflectance) → optional destripe (16 det) +
+                GEOReader (M-band lat/lon and
                 solar zenith) → ImageRenderer.assemble_true_color →
                 CartopyRenderer.render_nasa → MetadataGenerator.generate_nasa →
                 optional GeoTIFFExporter.export_nasa (3-band RGB)
@@ -74,6 +75,10 @@ FALSE_COLOUR_MODE = "False colour (I1/I2/I3)"
 # geolocation, solar-zenith normalised, fixed stretch. Id `true_color`, files
 # viirs_nasa_true_color_<contact>.{png,tif,json}. Must not contain "thermal"/"ir".
 TRUE_COLOUR_MODE = "True colour (M5/M4/M3)"
+
+# Detectors per scan (lines repeat with this period): destripe period.
+I_BAND_DETECTORS = 32
+M_BAND_DETECTORS = 16
 
 
 # ---------------------------------------------------------------------------
@@ -388,8 +393,12 @@ def _render_true_colour(
     meta_gen: MetadataGenerator,
     nasa_meta: NASAMetadata,
     geotiff_exp: GeoTIFFExporter | None,
+    destripe: bool = False,
 ) -> None:
     """Render the true-colour product (M5/M4/M3 + GMTCO). Raises on failure.
+
+    With *destripe*, M5/M4/M3 go through ``ImageRenderer.destripe`` (per-
+    detector histogram matching, 16 M-band detectors) on raw reflectance.
 
     Raises _TrueColourSkipped when there is no daylight (all granules
     night-only, or no pixel left under the solar-zenith cut-off): a night pass
@@ -418,6 +427,12 @@ def _render_true_colour(
     m5 = _read_reflectance_concat(sdr_reader, m5_files)
     m4 = _read_reflectance_concat(sdr_reader, m4_files)
     m3 = _read_reflectance_concat(sdr_reader, m3_files)
+    if destripe:
+        logger.info("True colour — applying destripe to M5/M4/M3 (%d detectors)",
+                    M_BAND_DETECTORS)
+        m5 = img_renderer.destripe(m5, n_detectors=M_BAND_DETECTORS)
+        m4 = img_renderer.destripe(m4, n_detectors=M_BAND_DETECTORS)
+        m3 = img_renderer.destripe(m3, n_detectors=M_BAND_DETECTORS)
 
     logger.info("True colour — reading M-band GEO + solar zenith (%d files)", len(mgeo_files))
     lat_m, lon_m = _read_geo_mband_concat(geo_reader, mgeo_files)
@@ -464,6 +479,7 @@ def _render_true_colour(
         "bands": {"red": "M5 0.672um", "green": "M4 0.555um", "blue": "M3 0.488um"},
         "resolution_m": 750,
         "sharpening": "none",
+        "destripe": "per-detector histogram matching (16 detectors)" if destripe else "none",
         "rayleigh_correction": "none",
         "solar_zenith_normalisation": "reflectance / cos(min(sza, "
         f"{img_renderer.TRUE_COLOR_SZA_CLAMP_DEG:g} deg))",
@@ -634,9 +650,9 @@ def main(argv: list[str] | None = None) -> int:
             # per-detector column medians.  destripe() now handles masked arrays
             # (uses np.ma.median) and preserves the mask.  The single
             # contrast_stretch happens inside assemble_false_color.
-            i1 = img_renderer.destripe(i1)
-            i2 = img_renderer.destripe(i2)
-            i3 = img_renderer.destripe(i3)
+            i1 = img_renderer.destripe(i1, n_detectors=I_BAND_DETECTORS)
+            i2 = img_renderer.destripe(i2, n_detectors=I_BAND_DETECTORS)
+            i3 = img_renderer.destripe(i3, n_detectors=I_BAND_DETECTORS)
 
         logger.info("False colour — assembling RGB")
         rgb_data = img_renderer.assemble_false_color(i1, i2, i3)
@@ -723,7 +739,7 @@ def main(argv: list[str] | None = None) -> int:
             sdr_reader=sdr_reader, geo_reader=geo_reader,
             img_renderer=img_renderer, cartopy_renderer=cartopy_renderer,
             meta_gen=meta_gen, nasa_meta=nasa_meta,
-            geotiff_exp=geotiff_exp,
+            geotiff_exp=geotiff_exp, destripe=destripe_enabled,
         )
         success_count += 1
     except _TrueColourSkipped as skip:

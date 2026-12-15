@@ -14,6 +14,7 @@ These tests fail on the code before this change: ``assemble_true_color``,
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -183,14 +184,14 @@ def test_read_solar_zenith_mband_reads_group_and_masks_fill(tmp_path):
 # visualize_nasa.main: product wiring, night skip, failure reporting
 # ---------------------------------------------------------------------------
 
-def _argv(tmp_path, failed_file, geotiff="false"):
+def _argv(tmp_path, failed_file, geotiff="false", destripe="false"):
     return [
         "--input-dir", str(tmp_path),
         "--output-dir", str(tmp_path / "out"),
         "--contact-id", "cid",
         "--contact-date", "2026/12/13",
         "--enable-geotiff", geotiff,
-        "--enable-destripe", "false",
+        "--enable-destripe", destripe,
         "--failed-products-file", str(failed_file),
     ]
 
@@ -200,7 +201,8 @@ def _touch_m_granule(tmp_path, token="1110294"):
         (tmp_path / f"{prefix}_j01_d20261213_t{token}_e1111539_c0.h5").touch()
 
 
-def _patched_main(vn, tmp_path, *, night=False, sza=30.0, geotiff="false", exp=None):
+def _patched_main(vn, tmp_path, *, night=False, sza=30.0, geotiff="false", exp=None,
+                  destripe="false", renderer=None):
     shape = (12, 16)
     values = {"SVM05": 0.2, "SVM04": 0.4, "SVM03": 0.6}
 
@@ -214,6 +216,7 @@ def _patched_main(vn, tmp_path, *, night=False, sza=30.0, geotiff="false", exp=N
     reads = MagicMock(side_effect=_refl)
     failed = tmp_path / "failed.txt"
     with (
+        contextlib.ExitStack() as stack,
         patch.object(vn, "_read_reflectance_concat", reads),
         patch.object(vn, "_read_geo_mband_concat", return_value=(lat, lon)),
         patch.object(vn, "_read_solar_zenith_concat", return_value=_sza(sza, shape)),
@@ -223,8 +226,48 @@ def _patched_main(vn, tmp_path, *, night=False, sza=30.0, geotiff="false", exp=N
         patch.object(vn, "SDRReader", return_value=MagicMock(
             is_night_only=MagicMock(return_value=night))),
     ):
-        rc = vn.main(_argv(tmp_path, failed, geotiff))
+        if renderer is not None:
+            stack.enter_context(patch.object(vn, "ImageRenderer", return_value=renderer))
+        rc = vn.main(_argv(tmp_path, failed, geotiff, destripe))
     return rc, render, gen, reads, failed
+
+
+def _spy_renderer(vn):
+    """Real ImageRenderer whose destripe records its calls and adds 0.01."""
+    ir = vn.ImageRenderer()
+    calls = []
+
+    def _destripe(band, n_detectors=None):
+        calls.append((round(float(ma.getdata(band).flat[0]), 4), n_detectors))
+        return ma.masked_array(ma.getdata(band) + np.float32(0.01), mask=ma.getmaskarray(band))
+
+    ir.destripe = _destripe
+    return ir, calls
+
+
+def test_true_color_destripes_m5_m4_m3_with_16_detectors_when_enabled(tmp_path):
+    vn = _load_visualize_nasa()
+    _touch_m_granule(tmp_path)
+    ir, calls = _spy_renderer(vn)
+    _rc, render, gen, _reads, _failed = _patched_main(vn, tmp_path, destripe="true", renderer=ir)
+    assert sorted(calls) == [(0.2, 16), (0.4, 16), (0.6, 16)], "M5, M4, M3, 16 M-band detectors"
+    # the destriped bands (not the raw ones) reach the RGB
+    rgb = render.call_args.kwargs["data"]
+    want = (np.array([0.2, 0.4, 0.6]) + 0.01) / np.cos(np.deg2rad(30.0))
+    want = ((want - ir.TRUE_COLOR_REFL_LOW) / (ir.TRUE_COLOR_REFL_HIGH - ir.TRUE_COLOR_REFL_LOW))
+    want = np.clip(want, 0, 1) ** ir.TRUE_COLOR_GAMMA
+    assert np.allclose(rgb[0, 0], want, atol=1e-4)
+    proc = gen.save.call_args.args[0]["processing"]
+    assert proc["destripe"].startswith("per-detector histogram matching")
+
+
+def test_true_color_not_destriped_when_disabled(tmp_path):
+    vn = _load_visualize_nasa()
+    _touch_m_granule(tmp_path)
+    ir, calls = _spy_renderer(vn)
+    _rc, _render, gen, _reads, _failed = _patched_main(vn, tmp_path, destripe="false", renderer=ir)
+    assert calls == []
+    assert gen.save.call_args.args[0]["processing"]["destripe"] == "none"
 
 
 def test_main_renders_true_color_product_with_m5_m4_m3(tmp_path):

@@ -16,7 +16,7 @@ Destriping is an optional pre-processing step that corrects the systematic
 scan-line offset introduced by VIIRS's 16-detector array before the contrast
 stretch is applied::
 
-    destripe()   # subtract per-detector column-wise median
+    destripe()   # per-detector histogram matching (destripe_additive = old)
         → contrast_stretch()
         → gamma_correct()
 """
@@ -135,8 +135,19 @@ class ImageRenderer:
         # the input is non-negative.
         return np.power(band.astype(np.float32), gamma, dtype=np.float32)
 
-    def destripe(self, band: np.ma.MaskedArray) -> np.ma.MaskedArray:
-        """Correct inter-detector striping by subtracting column-wise medians.
+    def destripe_additive(
+        self, band: np.ma.MaskedArray, n_detectors: int | None = None
+    ) -> np.ma.MaskedArray:
+        """OLD method (kept as the measurement baseline): additive per-detector bias.
+
+        Subtracts one scalar per detector (median of the detector-minus-all
+        column-median difference). It is level-blind: on dark sea the stripe is
+        multiplicative / level dependent, so a single additive bias estimated
+        mostly on land and cloud does not remove it (see
+        .agents/tasks/viirs-true-colour/destripe-numbers.md).
+        Original description follows.
+
+        Correct inter-detector striping by subtracting column-wise medians.
 
         VIIRS images lines sequentially using 32 detectors (I-bands) arranged in an
         along-scan array.  Lines are assigned to detectors cyclically: line 0
@@ -185,7 +196,7 @@ class ImageRenderer:
             data = np.asarray(band, dtype=np.float32).copy()
 
         n_rows = data.shape[0]
-        n_det = self.VIIRS_DETECTORS
+        n_det = n_detectors or self.VIIRS_DETECTORS
 
         # Masked pixels -> NaN so the medians ignore them.
         work = np.where(original_mask, np.nan, data)
@@ -208,6 +219,87 @@ class ImageRenderer:
                 data[row_indices, :] -= np.float32(bias)
 
         clipped = np.clip(data, 0.0, 1.0).astype(np.float32)
+        return np.ma.masked_array(clipped, mask=original_mask)
+
+    # Quantile grid for the per-detector histogram match, and the minimum
+    # number of valid pixels a detector needs for its own correction.
+    DESTRIPE_QUANTILES: np.ndarray = np.linspace(0.0, 100.0, 201)
+    DESTRIPE_MIN_PIXELS: int = 1000
+    DESTRIPE_COLUMN_BLOCKS: int = 16
+
+    def destripe(
+        self, band: np.ma.MaskedArray, n_detectors: int | None = None
+    ) -> np.ma.MaskedArray:
+        """Remove inter-detector striping by per-detector histogram matching.
+
+        Lines are assigned to detectors cyclically (32 for I-bands, 16 for
+        M-bands: pass ``n_detectors``). Every detector sees statistically the
+        same scene (its rows are interleaved with all the others over the whole
+        image), so the distribution of reflectances seen by one detector must
+        equal the distribution over all rows. Each detector's quantile function
+        is mapped onto the all-rows quantile function with a piecewise-linear
+        transfer curve (outside the sampled range the end offset is kept). That
+        corrects offset AND gain AND any level dependent response, in
+        particular on dark sea where an additive bias (``destripe_additive``)
+        leaves the stripe in place.
+
+        Masked pixels are ignored when estimating the curves and keep their
+        mask. A detector with fewer than ``DESTRIPE_MIN_PIXELS`` valid pixels is
+        left unchanged. Result clipped to ``[0, 1]``.
+        """
+        if isinstance(band, np.ma.MaskedArray):
+            original_mask = np.ma.getmaskarray(band).copy()
+            data = band.data.astype(np.float32).copy()
+        else:
+            original_mask = np.zeros(band.shape, dtype=bool)
+            data = np.asarray(band, dtype=np.float32).copy()
+
+        n_det = n_detectors or self.VIIRS_DETECTORS
+        # Exact zeros are "no signal" (raw count 0), not dark sea: on contact
+        # #10 I1 the share of valid zeros ranges 0.5 % - 15 % per detector
+        # (the same pixels are masked on some detectors and 0 on others), so
+        # they must neither drive the transfer curves nor be remapped.
+        valid = ~original_mask & np.isfinite(data) & (data > 0.0)
+        if not valid.any():
+            return np.ma.masked_array(np.clip(data, 0.0, 1.0), mask=original_mask)
+
+        qs = self.DESTRIPE_QUANTILES
+        out = data.copy()
+        n_cols = data.shape[1]
+        # Column blocks: detectors do NOT sample the same scan angles (the
+        # bow-tie deletion masks far more edge pixels on the first/last lines
+        # of a scan: contact #10 I1 valid pixels per detector range 0.57-1.7 M),
+        # so each detector is only compared with the other detectors over the
+        # SAME columns.
+        n_blocks = max(1, min(self.DESTRIPE_COLUMN_BLOCKS, n_cols // 200))
+        edges = np.linspace(0, n_cols, n_blocks + 1).astype(int)
+        for c0, c1 in zip(edges[:-1], edges[1:]):
+            if c1 <= c0:
+                continue
+            blk = data[:, c0:c1]
+            blk_valid = valid[:, c0:c1]
+            if not blk_valid.any():
+                continue
+            ref_q = np.percentile(blk[blk_valid], qs)
+            for detector in range(n_det):
+                rows = np.arange(detector, data.shape[0], n_det)
+                if rows.size == 0:
+                    continue
+                sub = blk[rows, :]
+                sub_valid = blk_valid[rows, :]
+                if int(sub_valid.sum()) < self.DESTRIPE_MIN_PIXELS:
+                    continue
+                det_q = np.percentile(sub[sub_valid], qs)
+                # np.interp needs strictly increasing x: collapse tied quantiles
+                # (SDR reflectances are quantised) to their mean target value.
+                xs, inv = np.unique(det_q, return_inverse=True)
+                ys = np.bincount(inv, weights=ref_q) / np.bincount(inv)
+                mapped = np.interp(sub, xs, ys)
+                mapped = np.where(sub < xs[0], sub + (ys[0] - xs[0]), mapped)
+                mapped = np.where(sub > xs[-1], sub + (ys[-1] - xs[-1]), mapped)
+                mapped = np.where(sub_valid, mapped, sub)  # zeros/masked untouched
+                out[rows, c0:c1] = mapped.astype(np.float32)
+        clipped = np.clip(out, 0.0, 1.0).astype(np.float32)
         return np.ma.masked_array(clipped, mask=original_mask)
 
     def assemble_false_color(

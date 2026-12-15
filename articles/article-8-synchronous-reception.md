@@ -27,7 +27,7 @@ A dataflow endpoint group is the destination that a mission profile streams to. 
 
 Contact 9, on a plain UDP listener, captured about one packet per second of roughly 127 bytes for the whole pass, and no frames. Every packet began with `16 fe ff`: a DTLS 1.2 ClientHello. Dataflow endpoint streams are encrypted with DTLS, and Ground Station streams only once the endpoint answers the handshake. A raw socket never answers, so the client keeps retransmitting and the contact ends `FAILED` with an empty error message.
 
-The remedy is the AWS dataflow endpoint application (DDX), distributed as a private AMI shared after onboarding. Inspection of the AMI showed that replaying the recorded ClientHello at the stream port produces a 48-byte HelloVerifyRequest: the application answers the handshake. A canary that sends plain UDP proves only that the network path works.
+The remedy is the AWS dataflow endpoint application (DDX), distributed as a private AMI shared after onboarding. Inspection of the AMI showed that replaying the recorded ClientHello at the stream port produces a 48-byte HelloVerifyRequest: the application answers the handshake.
 
 ## From the WAN socket to the listener
 
@@ -41,7 +41,7 @@ flowchart LR
 
 **Fig 2** - DDX binds the dataflow address on `eth1`, port 55888, and sends each decrypted datagram to the loopback address on port 50000. The stream definition uses framing and packing on the WAN side (`wanProtocol: Sink`, MTU 1450).
 
-DDX pins itself to CPUs 2 to 15, so a 2-vCPU instance fails with `status=215/CPUAFFINITY`; the receiver is a `c6i.xlarge`. A first-boot unit also rewrites the stream device to the first default route interface, so the stream is written explicitly with `eth1`.
+DDX pins itself to CPUs 2 to 15, so a 2-vCPU instance fails with `status=215/CPUAFFINITY`; the receiver is a `c6i.xlarge`. A first-boot unit rewrites the stream device to the default route interface, so the stream is written explicitly with `eth1`.
 
 ## Receiver lifecycle
 
@@ -63,11 +63,11 @@ sequenceDiagram
 
 **Fig 3** - Nothing is armed per contact. The Lambda tags the instance, starts it and verifies readiness; the listener reads the tag from the instance metadata service.
 
-DDX and the listener are boot-time services, so a Lambda failure produces an alarm, not a lost pass. The seven read-only checks cover DDX, the stream definition, the WAN bind, the listener, the contact match, the routes and provisioning. Finish runs on both `COMPLETED` and `FAILED`: evidence is uploaded first, then the raw capture, then frames. Ten minutes of pre-pass cover instance start, agent registration and verification; the measured time to ready is about 89 s.
+DDX and the listener are boot-time services, so a Lambda failure produces an alarm, not a lost pass. Seven read-only checks cover DDX, the stream definition, the WAN bind, the listener, the contact match, the routes and provisioning. Finish runs on both `COMPLETED` and `FAILED`: evidence first, then the raw capture, then frames. The measured time to ready is about 89 s, within a ten-minute pre-pass.
 
 ## Framing and the shared chain
 
-Decrypted datagrams are VITA-49 packets, and the layout differs from DigIF. The listener derives the header length from the header flags: one word, plus one for a stream identifier, two for a class identifier, one for integer timestamps, two for fractional timestamps, with an optional trailer word. It keeps a raw copy of every datagram, so a wrong assumption costs no data.
+Decrypted datagrams are VITA-49 packets, and the layout differs from DigIF. The listener derives the header length from the header flags (stream identifier, class identifier, integer and fractional timestamps, optional trailer word). It keeps a raw copy of every datagram, so a wrong assumption costs no data.
 
 On the first real contact every packet was a VITA-49 extension data packet (type 3) with integer and fractional timestamps, no context packets, and one 1024-byte frame per packet.
 
@@ -87,16 +87,17 @@ A prefix-list rule never matches endpoint traffic, and a group without UDP egres
 Routing has two parts. The only default route is on `eth0`, whose Elastic IP carries SSM, S3 and CloudWatch traffic; the default VPC has no NAT. On `eth1` a source-based rule sends replies from the dataflow address back out of `eth1`, with no default route there. DHCP order alone does not guarantee this: on one boot the default route appeared on `eth1` first and SSM timed out. A networkd drop-in removes it, and a health check verifies both properties on every PREPASS.
 
 ## Observability between the WAN and the listener
-DDX exposes statistics over a local REST interface, per stream: `wanProtocol`, `wanPacketsReceived`, and error, loss, drop and reorder counters, plus an overview with `wanQuality` and `totalLost`. They are cumulative since DDX start, which is per boot. They separate WAN-side loss from listener-side loss, and the finish step stores them with the journals.
+DDX exposes per-stream statistics over a local REST interface: packets received, error, loss, drop and reorder counters, and an overview with `wanQuality` and `totalLost`. They are cumulative per boot, separate WAN-side from listener-side loss, and are stored by the finish step.
 
 ## First contact
-The first synchronous contact (December 2026) completed. About 1.2 million frames arrived with zero loss at the listener and zero errors or loss in the DDX counters. RT-STPS produced RDR and CSPP produced SDR.
+The first synchronous contact (December 2026) completed. About 1.2 million frames arrived with zero loss at the listener and zero errors or loss in the DDX counters. RT-STPS produced RDR and CSPP produced SDR, but the first aggregation run lost five of eight VIIRS granules to out-of-memory kills and still reported success ([Part 9](./article-9-testing-lessons.md)). Re-running aggregation from the stored RDR recovered all eight with no new contact. The swath is now continuous from about 37N to 81N.
 
-![VIIRS thermal composite from the first synchronous contact](./diagrams/out/article-8-first-sync-thermal.png)
-**Fig 4** - VIIRS thermal brightness temperature, northern Europe and Svalbard, first synchronous contact, December 2026. The fill-value blocks and granule seams are renderer artifacts under investigation.
+![VIIRS thermal image of the full pass](./diagrams/out/article-8-first-sync-thermal.png)
+
+**Fig 4** - VIIRS M15 brightness temperature, full pass, December 2026. Geolocation was verified against the onboard ephemeris (nadir within 2.0 km) and against SGP4 with a fresh TLE (1.5 km).
 
 ## Status
-The dry run passed with fixes applied. The first DDX contact completed and delivered frames, RDR and SDR. One render out-of-memory failure is being fixed. Imagery quality issues, granule coverage at the start of the pass and renderer artifacts, remain open.
+The first DDX contact delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. A true colour product from the M bands is in progress; the existing composite is an I1/I2/I3 false colour and is being relabelled.
 
 ## Sources in the repository
 

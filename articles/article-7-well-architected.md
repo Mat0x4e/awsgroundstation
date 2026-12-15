@@ -1,4 +1,4 @@
-# Working Is Not Well-Architected: Bringing a Rented Ground Station into Line with the Framework
+﻿# Working Is Not Well-Architected: Bringing a Rented Ground Station into Line with the Framework
 
 The first version of this ground station received NOAA-20 and produced calibrated imagery. It also ran batch compute on a build service, depended on hand-installed software on two servers, and reported success on runs that had produced nothing. This article records how the project was reviewed against the six pillars of the AWS Well-Architected Framework, what changed under each, which deviations were accepted on purpose, and the rules that governed every change.
 
@@ -6,11 +6,11 @@ The first version of this ground station received NOAA-20 and produced calibrate
 |---|---|---|---|---|
 | 18 | ~$1-2 on Batch Spot | ~$110-130 | 10 | 28 values, 13 files |
 
-[Part 1](./article-1-cloud-opensource.md) and [Part 2](./article-2-nasa-software.md) cover how a pass becomes imagery. [Part 5](./article-5-mission-planning.md) covers how the pass is chosen. This part covers the architecture underneath. [Part 8](./article-8-synchronous-reception.md) describes the synchronous path and [Part 9](./article-9-testing-lessons.md) the testing procedure and lessons.
+[Part 1](./article-1-cloud-opensource.md) and [Part 2](./article-2-nasa-software.md) cover how a pass becomes imagery, [Part 5](./article-5-mission-planning.md) how it is chosen. This part covers the architecture underneath. [Part 8](./article-8-synchronous-reception.md) describes the synchronous path and [Part 9](./article-9-testing-lessons.md) the testing procedure and lessons.
 
 ## Starting state
 
-The review compared the deployed Terraform and handler code with the framework, not with intentions. Two themes dominated the findings.
+The review compared deployed Terraform and handler code with the framework, not with intentions. Two themes dominated.
 
 - **Drift from infrastructure as code.** The image-build CodeBuild project existed in no Terraform, and a permission had been added to its role by hand. Both EC2 instances carried a hand-installed RT-STPS and CSPP under `/opt`, protected only by an `ignore_changes` rule.
 - **Success inferred, not observed.** A `SUCCEEDED` Step Functions execution proved neither good chunks nor imagery, and the async pipeline emitted no failure signal.
@@ -28,9 +28,9 @@ The review produced 18 findings across five pillar tables: operational excellenc
 | Cost optimization | Receiver stopped between contacts; no NAT gateway; account budget with alerts at 80%, 100% and forecast; scheduler disabled | ~$1-2 compute vs ~$110-130 antenna |
 | Sustainability | Stopped-between-contacts compute, on-demand Batch for aggregation | no always-on component beyond one Elastic IP |
 
-Two measurements shaped the compute decision. The CodeBuild fan-out consumed about 490 build-minutes per contact, estimated at ~$7-9, and in one rehearsal most of a 57-minute run was queue time against the account's concurrent-build limit. Moving to Batch on EC2 Spot removed that limit. The acceptance run (contact 7, 2026-10-17) processed 50 chunks with none failed on about 19 concurrent Spot instances. Compute is cheap on every option; the decision was about throughput and fitness for purpose, not money.
+The CodeBuild fan-out consumed about 490 build-minutes per contact (~$7-9), and in one rehearsal most of a 57-minute run was queue time against the concurrent-build limit. Batch on EC2 Spot removed that limit. The acceptance run (contact 7, 2026-10-17) processed 50 chunks with none failed on about 19 concurrent Spot instances. Compute is cheap on every option; the decision was about throughput and fitness for purpose, not money.
 
-Reliability changes kept deliberate tolerances. The 100% chunk-failure tolerance remains, because partial passes are still useful; `ChunksSucceeded` and `ChunksFailed` make degradation visible instead. The visualization failure catch remains; `VisualizationFailed` and a notification make it observable.
+Reliability changes kept deliberate tolerances. The 100% chunk-failure tolerance remains, because partial passes are useful; `ChunksSucceeded` and `ChunksFailed` make degradation visible. The visualization failure catch remains, made observable by `VisualizationFailed` and a notification.
 
 ## Converge early, mutualize the rest
 
@@ -42,9 +42,18 @@ Adding the sync (demod/decode) path raised a structural question: build a second
 
 The remaining differences are parameters. The antenna output keeps pseudo-noise (PN) randomization and SatDump removes it, so the shared job runs with `PN_ENCODED=true` for sync and `false` for async. Each path also keeps its own output bucket, so that IAM scoping stays per pipeline; merging the buckets is the next candidate and is not done.
 
-The dry run showed the same principle at work for operations. One gap in the shared Batch execution role, missing log-stream permissions, hid the aggregation logs of both paths. The sync dry run found it and one fix covered both. Logging is a deliverable to verify, not an assumption.
+The same principle held for operations: one gap in the shared Batch execution role (missing log-stream permissions) hid the aggregation logs of both paths, and one fix covered both.
 
-Consequences: the receiver only captures and uploads, so no hand-installed prerequisite remains on it; every sync capture is replayable from S3; a fix to the shared chain lands once.
+Consequences: the receiver only captures and uploads; every sync capture is replayable from S3; a fix to the shared chain lands once.
+
+## What the first full contact added
+
+The first contact on the sync path exposed a reliability gap: a Batch job ended `SUCCEEDED` while ECS recorded an out-of-memory kill and CSPP had produced 3 of 8 granules.
+
+- **Fail closed on unverifiable status.** The aggregation step writes a status object. A missing or non-`complete` status renders the partial products, alerts, and ends the execution `FAILED`.
+- **Alerts that must be seen.** An alarm on lost granules feeds the shared topic.
+- **Sizing from evidence.** Two parallel CSPP processes and 30 GiB jobs on the same instance type, at no cost change.
+- **Recovery without re-acquisition.** The RDR is stored, so re-running aggregation recovered 8 of 8 granules with no new paid contact.
 
 ## Deviation register and accepted debt
 
@@ -56,11 +65,11 @@ A finding does not always become a change. The sync receiver design records 10 d
 | 28 non-ASCII values in Terraform arguments in 13 files outside `sync_pipeline` | Such characters pass `terraform validate` but fail `apply` at resource creation; a guard blocks new ones and a known-debt test pins the count | Separate change after the cutover |
 | Python runtime: six Lambdas on 3.12 and the render image on `python:3.12-slim`, with 3.14 as the target | 3.12 Lambda deprecation is 2028-10-31; the on-instance receiver scripts stay on the AMI's system Python 3.9 | Separate change after the cutover and the first DDX contact |
 
-Other recorded tradeoffs are a single region, a receiver in one Availability Zone and the default VPC. A documented tradeoff passes review; an undocumented one is a finding.
+Other recorded tradeoffs are a single region, one Availability Zone and the default VPC. A documented tradeoff passes review; an undocumented one is a finding.
 
 ## Change discipline
 
-The controls matter as much as the architecture, because the change process is where a Well-Architected state is lost.
+The change process is where a Well-Architected state is lost.
 
 ```mermaid
 flowchart LR
@@ -74,22 +83,22 @@ flowchart LR
 
 **Fig 2** - Subagents stop at the plan. The orchestrating session applies only a plan the user has agreed to, as one unchained command on a saved plan file, deletes the file afterwards, and runs one apply at a time. A hook blocks any other apply or destroy form.
 
-Verification uses artifacts, not exit codes: products under the pass prefix, a non-zero `ProductsWritten` emitted after upload, fresh object timestamps. Dry runs use the real triggers and principals, with every deviation from live conditions listed beforehand and validated another way.
+Verification uses artifacts, not exit codes: products under the pass prefix, a non-zero `ProductsWritten` emitted after upload, fresh object timestamps.
 
 ## What it was worth
 
-The antenna dominates the cost of a contact at roughly $110-130, against roughly $1-2 of compute. Well-Architected work therefore does not reduce the bill materially. Its value is in the other direction: a contact that costs $110-130 must not be wasted by a silent failure, an unreplayable capture or an accidental booking. Two measures address exactly that. An alarm on zero products turns an invisible failure into a notification. A replayable capture in S3 turns a lost decode into a re-run. The budget guardrail exists because an enabled scheduler once reserved two unintended paid contacts.
+The antenna dominates the cost of a contact (~$110-130 against ~$1-2 of compute), so Well-Architected work does not reduce the bill materially. Its value is that a contact must not be wasted by a silent failure, an unreplayable capture or an accidental booking. An alarm on zero products turns an invisible failure into a notification, and a replayable capture in S3 turns a lost decode into a re-run. The budget guardrail exists because an enabled scheduler once reserved two unintended paid contacts.
 
-The framework also has a cost in effort. Every change passes four gates and, for infrastructure, an explicit agreement before apply. In exchange the review findings closed without reopening, and the account can be rebuilt from the repository. Some pillar items remain deliberately unmet, and the register states which.
+The framework also costs effort: every change passes four gates and, for infrastructure, an explicit agreement before apply. In exchange the findings closed without reopening, and the account can be rebuilt from the repository.
 
 ## Lessons that generalise
 
 - A review is credible only if each finding points to a confirmed line of code.
-- Tolerances that are sound in isolation (partial-pass tolerance, caught render failures) need a signal, otherwise their combination hides failure.
+- Tolerances that are sound in isolation (partial-pass tolerance, caught render failures) need a signal, or together they hide failure.
 - Debt is acceptable when it has a reason, an owner-visible tracker entry and a trigger.
 
 ## Status
-The dry run passed with fixes applied. The first DDX contact (December 2026) completed and delivered frames, RDR and SDR. One render out-of-memory failure is being fixed. Imagery quality issues, granule coverage at the start of the pass and renderer artifacts, remain open.
+The first DDX contact (December 2026) delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. True colour is in progress.
 
 ## Sources in the repository
 

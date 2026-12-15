@@ -5,7 +5,10 @@
 #       -> WaitForFinish -> CheckFinishStatus -> StopReceiver -> RouteByOutcome
 #       outcome = completed:
 #          -> SubmitBatchAggregation (shared Batch job: RT-STPS -> RDR -> CSPP)
-#          -> StartVisualization -> PipelineSucceeded
+#          -> ReadSdrStatus -> EvaluateAggregationHealth (OOM / lost granules
+#             mark the run degraded) -> StartVisualization (always, so partial
+#             products render) -> CheckAggregationHealth
+#             -> PipelineSucceeded, or AggregationDegraded (SNS) -> Fail
 #       outcome = failed (contact FAILED / AWS_FAILED, see eventbridge.tf):
 #          -> NotifyEvidence (SNS with the evidence prefix) -> FailedContactHandled
 #          (no aggregation: there is nothing to aggregate)
@@ -361,7 +364,91 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
             ResultPath  = "$.error"
           }
         ]
-        Next = "StartVisualization"
+        Next = "ReadSdrStatus"
+      }
+
+      # ── 5a. Aggregation health (degraded-but-green guard) ──────────────────
+      # Contact #10: the Batch job ended SUCCEEDED / exit 0 although ECS recorded
+      # "OutOfMemoryError: Container killed due to memory usage" and CSPP kept only
+      # 3 of 8 granules. A SUCCEEDED job is not proof the work happened, so after
+      # the job returns we check two signals:
+      #   (a) the Batch result's Container.Reason starts with OutOfMemoryError
+      #   (b) the status object the entrypoint uploads after the SDR upload,
+      #       contacts/<date>/<id>/logs/sdr_status.json, whose S3 user metadata
+      #       sdrstatus is "complete" only when every granule succeeded.
+      # A string flag in metadata (headObject) is used instead of parsing the
+      # JSON body: an intrinsic parse failure is States.Runtime, which no Catch
+      # can handle. Fail closed: a missing or unreadable status object counts
+      # as degraded. A degraded run still renders (StartVisualization) and is
+      # then failed with an SNS notification (CheckAggregationHealth).
+      ReadSdrStatus = {
+        Type     = "Task"
+        Comment  = "Read the sdrstatus metadata of the entrypoint's logs/sdr_status.json"
+        Resource = "arn:aws:states:::aws-sdk:s3:headObject"
+        Parameters = {
+          Bucket  = aws_s3_bucket.sync_output.id
+          "Key.$" = "States.Format('contacts/{}/{}/logs/sdr_status.json', $.contact_date, $.contact_id)"
+        }
+        # No ResultSelector: a missing path there is States.Runtime (uncatchable).
+        # The whole headObject result is small; the Choice guards with IsPresent.
+        ResultPath = "$.sdr_status"
+        Catch = [
+          {
+            ErrorEquals = ["States.ALL"]
+            Next        = "EvaluateAggregationHealth"
+            ResultPath  = "$.sdr_status_error"
+          }
+        ]
+        Next = "EvaluateAggregationHealth"
+      }
+
+      EvaluateAggregationHealth = {
+        Type    = "Choice"
+        Comment = "OOM or lost granules -> degraded (still rendered, then failed); complete or skipped -> normal path"
+        Choices = [
+          {
+            And = [
+              { Variable = "$.aggregation_batch.Container.Reason", IsPresent = true },
+              { Variable = "$.aggregation_batch.Container.Reason", StringMatches = "OutOfMemoryError*" }
+            ]
+            Next = "MarkAggregationOom"
+          },
+          {
+            And = [
+              { Variable = "$.sdr_status.Metadata.sdrstatus", IsPresent = true },
+              {
+                Or = [
+                  { Variable = "$.sdr_status.Metadata.sdrstatus", StringEquals = "complete" },
+                  # skipped = no VIIRS RDR (non-VIIRS pass, CSPP intentionally not run): healthy.
+                  # degraded, partial, unknown and a missing object fall to Default (fail closed).
+                  { Variable = "$.sdr_status.Metadata.sdrstatus", StringEquals = "skipped" }
+                ]
+              }
+            ]
+            Next = "StartVisualization"
+          }
+        ]
+        Default = "MarkGranulesLost"
+      }
+
+      MarkAggregationOom = {
+        Type = "Pass"
+        Result = {
+          "reason" = "container_oom"
+          "detail" = "Batch Container.Reason starts with OutOfMemoryError - CSPP child processes were killed"
+        }
+        ResultPath = "$.aggregation_degraded"
+        Next       = "StartVisualization"
+      }
+
+      MarkGranulesLost = {
+        Type = "Pass"
+        Result = {
+          "reason" = "granules_lost_or_status_missing"
+          "detail" = "logs/sdr_status.json is missing or its sdrstatus metadata is not complete - see the object and logs/cspp_sdr.log"
+        }
+        ResultPath = "$.aggregation_degraded"
+        Next       = "StartVisualization"
       }
       # ── 6. StartVisualization ──────────────────────────────────────────────
       # Reuses the existing VIIRS orchestrator Lambda UNMODIFIED -- see
@@ -402,7 +489,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
             ResultPath  = "$.visualization_error"
           }
         ]
-        Next = "PipelineSucceeded"
+        Next = "CheckAggregationHealth"
       }
 
       # ── 6a. NotifyVisualizationFailed ──────────────────────────────────────
@@ -412,7 +499,7 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
       # this state and drives the visualization-failed alarm.
       NotifyVisualizationFailed = {
         Type     = "Task"
-        Comment  = "Publish viz-failure SNS notification - products preserved, pipeline still SUCCEEDS"
+        Comment  = "Publish viz-failure SNS notification - products preserved, then the aggregation health check decides"
         Resource = "arn:aws:states:::aws-sdk:sns:publish"
         Parameters = {
           TopicArn = var.sns_topic_arn
@@ -421,10 +508,50 @@ resource "aws_sfn_state_machine" "sync_pipeline" {
             "visualization_error.$" = "$.visualization_error"
             "stage"                 = "StartVisualization"
           }
-          Subject = "Sync Pipeline - Visualization failed (products preserved, pipeline still succeeded)"
+          Subject = "Sync Pipeline - Visualization failed (products preserved)"
         }
         ResultPath = null
-        Next       = "PipelineSucceeded"
+        Next       = "CheckAggregationHealth"
+      }
+
+      # ── 6b. CheckAggregationHealth ─────────────────────────────────────────
+      # Runs after the render was started, so partial products are still
+      # rendered. A degraded aggregation (see 5a) must not end SUCCEEDED.
+      CheckAggregationHealth = {
+        Type    = "Choice"
+        Comment = "Degraded aggregation -> SNS + fail; otherwise succeed"
+        Choices = [
+          {
+            Variable  = "$.aggregation_degraded"
+            IsPresent = true
+            Next      = "AggregationDegraded"
+          }
+        ]
+        Default = "PipelineSucceeded"
+      }
+
+      AggregationDegraded = {
+        Type     = "Task"
+        Comment  = "Publish degraded-aggregation SNS (partial products kept and rendered), then fail"
+        Resource = "arn:aws:states:::aws-sdk:sns:publish"
+        Parameters = {
+          TopicArn = var.sns_topic_arn
+          Message = {
+            "input.$"      = "$$.Execution.Input"
+            "degraded.$"   = "$.aggregation_degraded"
+            "status_key.$" = "States.Format('s3://${aws_s3_bucket.sync_output.id}/contacts/{}/{}/logs/sdr_status.json', $.contact_date, $.contact_id)"
+            "stage"        = "SubmitBatchAggregation"
+          }
+          Subject = "Sync Pipeline - Aggregation degraded (granules lost or OOM, partial products kept)"
+        }
+        ResultPath = null
+        Next       = "AggregationDegradedFail"
+      }
+
+      AggregationDegradedFail = {
+        Type  = "Fail"
+        Error = "AggregationDegraded"
+        Cause = "Aggregation lost granules or was OOM-killed - partial products uploaded and rendered, see SNS"
       }
 
       # ── 7. Terminal states ─────────────────────────────────────────────────

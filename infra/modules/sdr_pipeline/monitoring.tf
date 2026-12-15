@@ -310,3 +310,47 @@ resource "aws_cloudwatch_metric_alarm" "chunks_all_failed" {
     Service = "sdr-pipeline"
   })
 }
+
+###############################################################################
+# SdrGranulesFailed > 0 -- CSPP lost granules in a contact (degraded-but-green)
+###############################################################################
+# Emitted by scripts/aggregation_entrypoint.sh after the SDR upload (best
+# effort, namespace SDRPipeline, dimension ContactId, value = total - ok).
+# The aggregation job is shared by the async and sync pipelines, so this one
+# alarm covers both.
+#
+# A plain metric alarm without dimensions would NOT see datapoints published
+# with a ContactId dimension (CloudWatch does not aggregate across dimension
+# values for a dimensionless metric). A Metrics Insights query over
+# SCHEMA(SDRPipeline, ContactId) does, and returns a single series.
+#
+# period = 3600: sparse, once-per-contact metric (aws-knowledge.md, metric-math
+# alarms over sparse metrics: a short period can let an adjacent empty bucket win).
+# Detection latency up to ~60 min is acceptable: the Step Functions
+# AggregationDegraded state already publishes SNS at the end of the execution;
+# this alarm is the independent second signal.
+# Validate with an injected datapoint (put-metric-data) before calling it done.
+resource "aws_cloudwatch_metric_alarm" "sdr_granules_failed" {
+  alarm_name        = "${var.project_name}-sdr-granules-failed"
+  alarm_description = "CSPP SDR lost at least one granule in a contact (SdrGranulesFailed > 0) - partial products only, see logs/sdr_status.json and logs/cspp_sdr.log"
+
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+
+  metric_query {
+    id          = "q1"
+    label       = "SdrGranulesFailedMax"
+    expression  = "SELECT MAX(SdrGranulesFailed) FROM SCHEMA(SDRPipeline, ContactId)"
+    period      = 3600
+    return_data = true
+  }
+
+  alarm_actions = [var.sns_topic_arn]
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-sdr-granules-failed"
+    Service = "sdr-pipeline"
+  })
+}

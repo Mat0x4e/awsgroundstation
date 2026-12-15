@@ -282,7 +282,10 @@ fi
         ts_log "INFO" "Step 7a: VIIRS RDR ${VIIRS_RDR} -- running CSPP viirs_sdr.sh"
         export CSPP_SDR_HOME
         export CSPP_RT_HOME
-        "${CSPP_HOME}/bin/viirs_sdr.sh" --work-dir "${WORK_DIR}/sdr" -p 4 \
+        # -p 2, not 4: contact #10 (2026-12-13) lost 5 of 8 granules because 4 concurrent
+        # geo+cal controllers exceeded the 16 GiB container limit (OOM SIGKILL, exit -9).
+        # 3 concurrent held; 2 leaves ~6 GiB margin. See aws-knowledge.md.
+        "${CSPP_HOME}/bin/viirs_sdr.sh" --work-dir "${WORK_DIR}/sdr" -p 2 \
             "$VIIRS_RDR" >> "$CSPP_LOG" 2>&1
         SDR_COUNT=$(find "${WORK_DIR}/sdr" \( -name 'SV*.h5' -o -name 'G*.h5' \) | wc -l)
         ts_log "INFO" "Step 7a: CSPP SDR produced ${SDR_COUNT} SDR/GEO HDF5 file(s)"
@@ -294,14 +297,77 @@ fi
     # -----------------------------------------------------------------------
     # Step 8a: Upload SDR/GEO (SV*.h5, G*.h5) and RDR (*.h5) to S3
     # -----------------------------------------------------------------------
+    # Upload failure must not hide the status file below: remember the rc, exit after it.
+    SDR_UPLOAD_RC=0
     if [ "$SDR_COUNT" -gt 0 ]; then
         ts_log "INFO" "Step 8a: uploading ${SDR_COUNT} SDR/GEO files to ${S3_PREFIX}/sdr/"
         aws s3 sync "${WORK_DIR}/sdr/" "${S3_PREFIX}/sdr/" \
             --exclude '*' --include '*.h5' \
-            --sse aws:kms --sse-kms-key-id "$KMS_KEY_ID"
-        ts_log "INFO" "Step 8a: SDR/GEO upload complete"
+            --sse aws:kms --sse-kms-key-id "$KMS_KEY_ID" || SDR_UPLOAD_RC=$?
+        if [ "$SDR_UPLOAD_RC" -eq 0 ]; then
+            ts_log "INFO" "Step 8a: SDR/GEO upload complete"
+        else
+            ts_log "ERROR" "Step 8a: SDR/GEO upload FAILED (rc=${SDR_UPLOAD_RC})"
+        fi
     else
         ts_log "INFO" "Step 8a: no SDR/GEO files to upload"
+    fi
+    # -----------------------------------------------------------------------
+    # Step 8b: granule accounting. CSPP continues after a failed granule
+    # ("Continuing...") and exits 0, so a green job hid 5 of 8 lost granules on
+    # contact #10 (controllers SIGKILLed, CalledProcessError(-9)). Parse the LAST
+    # "N out of M granules processed, K successfully" line, publish it as
+    # logs/sdr_status.json (metadata sdrstatus=complete|partial|unknown|skipped, read by the
+    # state machines) and as CloudWatch SDRPipeline/SdrGranulesFailed.
+    # DECISION: K < M does NOT fail the job (exit stays 0). Partial products are
+    # uploaded above and the state machine must still render them; the state machine
+    # then ends FAILED (AggregationDegraded) and the alarm fires. A non-zero exit
+    # here would skip the render (Catch -> AggregationFailure).
+    # -----------------------------------------------------------------------
+    GR_N=""; GR_M=""; GR_K=""
+    KILLED_COUNT=0
+    if [ -f "$CSPP_LOG" ]; then
+        GR_LINE=$(grep -Eo '[0-9]+ out of [0-9]+ granules processed, [0-9]+ successfully' "$CSPP_LOG" | tail -n 1 || true)
+        if [ -n "$GR_LINE" ]; then
+            read -r GR_N _ _ GR_M _ _ GR_K _ <<< "$GR_LINE"
+        fi
+        KILLED_COUNT=$(grep -c 'CalledProcessError(-9' "$CSPP_LOG" || true)
+    fi
+    if [ -z "${VIIRS_RDR:-}" ]; then
+        # Non-VIIRS pass: CSPP was intentionally skipped (Step 7a). Healthy, not degraded:
+        # the state machines accept sdrstatus=skipped. Metric is 0 (nothing was lost).
+        SDR_STATUS="skipped"
+        GR_FAILED=0
+        GR_N=0; GR_M=0; GR_K=0
+        ts_log "INFO" "Step 8b: no VIIRS RDR, CSPP skipped -- sdrstatus=skipped"
+    elif [ -z "$GR_M" ]; then
+        SDR_STATUS="unknown"
+        GR_FAILED=1
+        GR_N=0; GR_M=0; GR_K=0
+        ts_log "ERROR" "Step 8b: CSPP granule summary missing or unparsable in ${CSPP_LOG} -- sdrstatus=unknown"
+    else
+        GR_FAILED=$((GR_M - GR_K))
+        if [ "$GR_M" -gt 0 ] && [ "$GR_K" -eq "$GR_M" ]; then
+            SDR_STATUS="complete"
+            ts_log "INFO" "Step 8b: CSPP granules ${GR_K}/${GR_M} successful -- sdrstatus=complete"
+        else
+            SDR_STATUS="partial"
+            ts_log "ERROR" "Step 8b: CSPP LOST GRANULES: ${GR_K} of ${GR_M} successful (${GR_FAILED} failed, ${KILLED_COUNT} controller(s) killed with CalledProcessError(-9), likely OOM) -- sdrstatus=partial; partial products were uploaded"
+        fi
+    fi
+    STATUS_FILE="${WORK_DIR}/sdr_status.json"
+    printf '{"contact_id": "%s", "granules_total": %s, "granules_processed": %s, "granules_ok": %s, "granules_failed": %s, "sdrstatus": "%s", "source": "logs/cspp_sdr.log"}\n' \
+        "$CONTACT_ID" "$GR_M" "$GR_N" "$GR_K" "$GR_FAILED" "$SDR_STATUS" > "$STATUS_FILE"
+    aws s3 cp "$STATUS_FILE" "${S3_PREFIX}/logs/sdr_status.json" \
+        --metadata "sdrstatus=${SDR_STATUS}" \
+        --sse aws:kms --sse-kms-key-id "$KMS_KEY_ID" \
+        || ts_log "ERROR" "Step 8b: sdr_status.json upload failed (state machine will treat the run as degraded)"
+    # Metric AFTER the upload, best-effort like ProductsWritten (never fails the job).
+    aws cloudwatch put-metric-data --namespace SDRPipeline \
+        --metric-name SdrGranulesFailed --unit Count --value "$GR_FAILED" \
+        --dimensions "ContactId=${CONTACT_ID}" >/dev/null 2>&1 || true
+    if [ "$SDR_UPLOAD_RC" -ne 0 ]; then
+        exit "$SDR_UPLOAD_RC"
     fi
 
     if [ "$RDR_COUNT" -gt 0 ]; then

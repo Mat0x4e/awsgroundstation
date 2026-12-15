@@ -80,6 +80,17 @@ ALL_ALARM_NAMES: list[str] = [
 #   scheme (e.g. per-instrument prefix), update COMPOSITES or
 #   _classify_products() accordingly.
 COMPOSITES: list[str] = ["true_color", "thermal_ir", "day_microphysics"]
+
+# NASA SDR render branch (visualize_nasa.py): viirs_nasa_{product}_{contact}.{ext}.
+# `true_color` here is the REAL M5/M4/M3 true colour (the I1/I2/I3 composite is
+# `false_color`). Checked separately from COMPOSITES: a NASA key must never count
+# toward the SatDump 9-file total (same product id, different branch). A pass in
+# full night has no true_color/false_color on purpose, so a missing NASA product
+# is a WARN (the render job's own exit code and the ProductsWritten metric carry
+# the failure signal), never a FAIL.
+NASA_PREFIX: str = "viirs_nasa_"
+NASA_PRODUCTS: list[str] = ["false_color", "true_color", "thermal"]
+NASA_REQUIRED_EXTENSIONS: frozenset[str] = frozenset({".png", ".json"})
 EXPECTED_EXTENSIONS: frozenset[str] = frozenset({".png", ".tif", ".json"})
 EXPECTED_PRODUCT_COUNT: int = len(COMPOSITES) * len(EXPECTED_EXTENSIONS)  # 9
 
@@ -373,11 +384,49 @@ def _classify_products(keys: list[str]) -> dict[str, set[str]]:
         ext_dot = f".{ext.lower()}" if ext else ""
         if ext_dot not in EXPECTED_EXTENSIONS:
             continue
+        if basename.startswith(NASA_PREFIX):
+            continue  # NASA branch products: see _classify_nasa_products
         for composite in COMPOSITES:
             if composite in basename:
                 found[composite].add(ext_dot)
                 break  # a key can match at most one composite
     return found
+
+
+def _classify_nasa_products(keys: list[str]) -> dict[str, set[str]]:
+    """Map each NASA-branch product to the extensions found (viirs_nasa_<id>_...).
+
+    Keys under ``superseded/`` (stale files moved aside by render_entrypoint.sh)
+    are not current products and are ignored.
+    """
+    found: dict[str, set[str]] = {p: set() for p in NASA_PRODUCTS}
+    for key in keys:
+        if "/superseded/" in key:
+            continue
+        basename = key.rsplit("/", 1)[-1]
+        if not basename.startswith(NASA_PREFIX) or "." not in basename:
+            continue
+        ext_dot = f".{basename.rsplit('.', 1)[1].lower()}"
+        for product in NASA_PRODUCTS:
+            if basename.startswith(f"{NASA_PREFIX}{product}_"):
+                found[product].add(ext_dot)
+                break
+    return found
+
+
+def _nasa_summary(keys: list[str]) -> tuple[str, list[str]]:
+    """Return ('', []) when the pass has no NASA products, else (text, missing)."""
+    found = _classify_nasa_products(keys)
+    if not any(found.values()):
+        return "", []
+    text = "NASA: " + "; ".join(f"{p}: {sorted(found[p]) or 'MISSING'}" for p in NASA_PRODUCTS)
+    missing = [
+        f"nasa_{p}{ext}"
+        for p in NASA_PRODUCTS
+        for ext in sorted(NASA_REQUIRED_EXTENSIONS)
+        if ext not in found[p]
+    ]
+    return text, missing
 
 
 # ---------------------------------------------------------------------------
@@ -446,11 +495,20 @@ def check_products_s3(contact_id: str, date_path: str | None) -> tuple[str, str]
         f"{c}: {sorted(found[c]) or 'MISSING'}" for c in COMPOSITES
     )
     detail = f"{total_found}/{EXPECTED_PRODUCT_COUNT} files — {composite_summary}"
+    nasa_text, nasa_missing = _nasa_summary(keys)
+    if nasa_text:
+        detail += f" | {nasa_text}"
     if small_sidecars:
         detail += f" ⚠️  empty sidecars: {small_sidecars}"
 
-    if total_found == 0:
+    if total_found == 0 and not nasa_text:
         return FAIL, "0 products found at prefix — visualisation produced nothing"
+
+    if nasa_text and total_found == 0:
+        # NASA render branch only (no SatDump composites): judge it on its own.
+        if nasa_missing:
+            return WARN, f"{detail} — missing: {nasa_missing} (a night pass has no true_color/false_color)"
+        return (WARN, detail) if small_sidecars else (PASS, detail)
 
     if total_found < EXPECTED_PRODUCT_COUNT:
         missing: list[str] = []
@@ -459,6 +517,9 @@ def check_products_s3(contact_id: str, date_path: str | None) -> tuple[str, str]
                 if ext not in found[c]:
                     missing.append(f"{c}{ext}")
         return WARN, f"{detail} — missing: {missing}"
+
+    if nasa_missing:
+        return WARN, f"{detail} — missing: {nasa_missing} (a night pass has no true_color/false_color)"
 
     if small_sidecars:
         return WARN, detail

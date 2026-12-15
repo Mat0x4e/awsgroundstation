@@ -31,11 +31,11 @@ def test_all_products_failing_exits_1_and_lists_both(tmp_path):
     failed = tmp_path / "state" / "failed.txt"
 
     assert vn.main(_argv(tmp_path, failed)) == 1
-    assert failed.read_text().split() == ["false_color", "thermal"]
+    assert failed.read_text().split() == ["false_color", "true_color", "thermal"]
 
 
 def test_one_failed_product_exits_1_not_partial_success(tmp_path):
-    """False colour renders, Thermal fails (no M15): exit must still be 1."""
+    """False colour renders, True colour and Thermal fail (no M files): exit must still be 1."""
     from unittest.mock import MagicMock, patch
 
     import numpy as np
@@ -66,7 +66,7 @@ def test_one_failed_product_exits_1_not_partial_success(tmp_path):
 
     assert (tmp_path / "out" / "viirs_nasa_false_color_cid.png").exists()
     assert rc == 1
-    assert failed.read_text().split() == ["thermal"]
+    assert failed.read_text().split() == ["true_color", "thermal"]
 
 
 def test_composite_is_labelled_false_colour_in_title_and_sidecar(tmp_path):
@@ -99,7 +99,6 @@ def test_composite_is_labelled_false_colour_in_title_and_sidecar(tmp_path):
     assert render.call_args_list[0].kwargs["mode"] == mode
     assert gen.generate_nasa.call_args_list[0].kwargs["mode"] == mode
     names = [c.kwargs["output_path"].name for c in render.call_args_list]
-    assert names[0] == "viirs_nasa_false_color_cid.png"
-    assert not any("true" in n.lower() for n in names)
+    assert names == ["viirs_nasa_false_color_cid.png"], "no I1/I2/I3 render may carry the true_color name"
     # the title mode must not be taken for a thermal product by the renderer
     assert not any(k in mode.lower() for k in ("thermal", "ir", "infrared"))

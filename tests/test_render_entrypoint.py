@@ -263,3 +263,49 @@ def test_clean_run_touches_no_earlier_products(tmp_path):
 
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert not any(c.startswith(("aws s3 cp ", "aws s3 rm ")) for c in calls)
+
+
+# ---------------------------------------------------------------------------
+# true_color product (M5/M4/M3): downloaded and handled like the other products
+# ---------------------------------------------------------------------------
+
+def test_nasa_branch_downloads_m3_m4_m5_for_true_colour(tmp_path):
+    proc, calls, _ = _run(tmp_path, rc=0)
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    sync = next(c for c in calls if c.startswith("aws s3 sync") and "/sdr/" in c)
+    for pattern in ("SVM03*.h5", "SVM04*.h5", "SVM05*.h5", "GMTCO*.h5"):
+        assert pattern in sync, (pattern, sync)
+
+
+def test_failed_true_color_supersedes_only_its_own_stale_files(tmp_path):
+    stale = _STALE_LISTING + (
+        "2026-12-13 14:48:00        100 viirs_nasa_true_color_cid.png\n"
+        "2026-12-13 14:48:00         10 viirs_nasa_true_color_cid.json\n"
+    )
+    proc, calls, out_dir = _run(
+        tmp_path, rc=1,
+        extra_env={
+            "STUB_FILES": _TC_FILES + " viirs_nasa_true_color_cid.png",  # partial
+            "STUB_FAILED": "true_color",
+            "STUB_LS_FILE": _ls_file(tmp_path, stale),
+        },
+    )
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    cps = [c for c in calls if c.startswith("aws s3 cp ")]
+    assert len(cps) == 2 and all("viirs_nasa_true_color_" in c for c in cps), cps
+    assert not (out_dir / "viirs_nasa_true_color_cid.png").exists()
+    assert (out_dir / "viirs_nasa_false_color_cid.png").exists()
+
+
+def test_renderer_killed_treats_a_missing_true_color_png_as_failed(tmp_path):
+    stale = _STALE_LISTING + "2026-12-13 14:48:00 100 viirs_nasa_true_color_cid.png\n"
+    proc, calls, _ = _run(
+        tmp_path, rc=137,
+        extra_env={"STUB_FILES": _TC_FILES, "STUB_LS_FILE": _ls_file(tmp_path, stale)},
+    )
+
+    assert proc.returncode == 137
+    cps = [c for c in calls if c.startswith("aws s3 cp ")]
+    assert any("viirs_nasa_true_color_cid.png" in c for c in cps), cps

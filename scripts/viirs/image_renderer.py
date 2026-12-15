@@ -52,6 +52,20 @@ class ImageRenderer:
     PERCENTILE_HIGH: int = 98
     VIIRS_DETECTORS: int = 32  # I-bands (I1-I3): 32 detectors per scan; M-bands have 16
 
+    # --- true colour (M5/M4/M3) -------------------------------------------------
+    # SDR "Reflectance" is NOT normalised for the sun: it is rho*cos(sza). We
+    # divide by cos(sza), but never by less than cos(TRUE_COLOR_SZA_CLAMP_DEG)
+    # (x5.76 max: more would only amplify noise) and drop pixels past
+    # TRUE_COLOR_SZA_MAX_DEG (terminator: the signal is below the noise).
+    TRUE_COLOR_SZA_CLAMP_DEG: float = 80.0
+    TRUE_COLOR_SZA_MAX_DEG: float = 85.0
+    # FIXED stretch (identical for every granule and pass, never a percentile):
+    # linear reflectance [LOW, HIGH] -> [0, 1], then display gamma 1/2.2 (the
+    # sRGB-like encoding that makes linear reflectance look natural on a screen).
+    TRUE_COLOR_REFL_LOW: float = 0.0
+    TRUE_COLOR_REFL_HIGH: float = 1.0
+    TRUE_COLOR_GAMMA: float = 1.0 / 2.2
+
     # ------------------------------------------------------------------ #
     # Public interface                                                      #
     # ------------------------------------------------------------------ #
@@ -246,4 +260,64 @@ class ImageRenderer:
         # Stack along the last axis to form (H, W, 3).
         rgb = np.stack([red, green, blue], axis=-1).astype(np.float32)
         rgb[combined] = np.nan
+        return rgb
+
+    def assemble_true_color(
+        self,
+        m5: np.ma.MaskedArray,
+        m4: np.ma.MaskedArray,
+        m3: np.ma.MaskedArray,
+        sza_deg: np.ndarray,
+    ) -> np.ndarray:
+        """Assemble a true-colour RGB from the VIIRS M-bands (750 m).
+
+        * **Red**   -> M5 (0.672 um)
+        * **Green** -> M4 (0.555 um)
+        * **Blue**  -> M3 (0.488 um)
+
+        Per pixel: reflectance / cos(sza) (see ``TRUE_COLOR_SZA_*``), then the
+        FIXED stretch ``TRUE_COLOR_REFL_*`` + gamma, so two granules (or two
+        passes) with the same reflectance get the same colour. No Rayleigh
+        correction (documented in .agents/tasks/viirs-true-colour/decisions.md).
+
+        A pixel is usable only if M5, M4, M3 AND the solar zenith angle are all
+        valid and sza <= ``TRUE_COLOR_SZA_MAX_DEG``; unusable pixels are NaN in
+        all three channels (the renderer draws them transparent).
+
+        Returns
+        -------
+        np.ndarray
+            Float32 ``(H, W, 3)`` in ``[0, 1]``, NaN where unusable.
+        """
+        sza = np.ma.asarray(sza_deg)
+        if sza.shape != np.ma.shape(m5) or not (
+            np.ma.shape(m5) == np.ma.shape(m4) == np.ma.shape(m3)
+        ):
+            raise ValueError(
+                f"true colour: M5/M4/M3/SZA shapes differ: "
+                f"{np.ma.shape(m5)} {np.ma.shape(m4)} {np.ma.shape(m3)} {sza.shape}"
+            )
+        sza_vals = np.ma.getdata(sza).astype(np.float32)
+        bands = [np.ma.getdata(b).astype(np.float32) for b in (m5, m4, m3)]
+        unusable = (
+            np.ma.getmaskarray(m5) | np.ma.getmaskarray(m4) | np.ma.getmaskarray(m3)
+            | np.ma.getmaskarray(sza)
+            | ~np.isfinite(sza_vals)
+            | (sza_vals > self.TRUE_COLOR_SZA_MAX_DEG)
+        )
+        for b in bands:
+            unusable |= ~np.isfinite(b)
+
+        cos_sza = np.cos(
+            np.deg2rad(np.minimum(sza_vals, self.TRUE_COLOR_SZA_CLAMP_DEG))
+        ).astype(np.float32)
+        span = self.TRUE_COLOR_REFL_HIGH - self.TRUE_COLOR_REFL_LOW
+        channels = []
+        for b in bands:
+            lin = (b / cos_sza - self.TRUE_COLOR_REFL_LOW) / span
+            lin = np.clip(lin, 0.0, 1.0)
+            channels.append(np.power(lin, self.TRUE_COLOR_GAMMA, dtype=np.float32))
+
+        rgb = np.stack(channels, axis=-1).astype(np.float32)
+        rgb[unusable] = np.nan
         return rgb

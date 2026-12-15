@@ -129,6 +129,9 @@ phases:
       - aws s3 sync "s3://${INPUT_BUCKET}/${INPUT_PREFIX}/sdr/" /tmp/input/sdr/
           --exclude "*"
           --include "SVI0*.h5"
+          --include "SVM03*.h5"
+          --include "SVM04*.h5"
+          --include "SVM05*.h5"
           --include "SVM15*.h5"
           --include "SVOM15*.h5"
           --include "GITCO*.h5"

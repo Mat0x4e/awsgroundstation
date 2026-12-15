@@ -53,18 +53,20 @@ class ImageRenderer:
     VIIRS_DETECTORS: int = 32  # I-bands (I1-I3): 32 detectors per scan; M-bands have 16
 
     # --- true colour (M5/M4/M3) -------------------------------------------------
-    # SDR "Reflectance" is NOT normalised for the sun: it is rho*cos(sza). We
-    # divide by cos(sza), but never by less than cos(TRUE_COLOR_SZA_CLAMP_DEG)
-    # (x5.76 max: more would only amplify noise) and drop pixels past
-    # TRUE_COLOR_SZA_MAX_DEG (terminator: the signal is below the noise).
-    TRUE_COLOR_SZA_CLAMP_DEG: float = 80.0
+    # The SDR "Reflectance" of the M-bands is ALREADY the sun-normalised reflectance
+    # factor: measured on contact #10 (decisions.md section 3), thick cold cloud
+    # (M15 BT < 235 K) keeps a median M5 of 0.59-0.76 from SZA 60 to 90 deg, where a
+    # rho*cos(sza) quantity would fall by x5. Dividing by cos(sza) double-corrects
+    # and saturated 76 % of the pixels. No solar-zenith gain is applied. Pixels
+    # past TRUE_COLOR_SZA_MAX_DEG (terminator: signal below the noise) are dropped.
     TRUE_COLOR_SZA_MAX_DEG: float = 85.0
-    # FIXED stretch (identical for every granule and pass, never a percentile):
-    # linear reflectance [LOW, HIGH] -> [0, 1], then display gamma 1/2.2 (the
-    # sRGB-like encoding that makes linear reflectance look natural on a screen).
-    TRUE_COLOR_REFL_LOW: float = 0.0
-    TRUE_COLOR_REFL_HIGH: float = 1.0
-    TRUE_COLOR_GAMMA: float = 1.0 / 2.2
+    # FIXED stretch (identical for every granule and pass, never a percentile): the
+    # piecewise-linear "crefl_scaling" true-colour enhancement of satpy / Polar2Grid
+    # (satpy etc/enhancements/generic.yaml), knots in 8-bit units
+    # 0, 25, 55, 100, 255 -> 0, 90, 140, 175, 255. Steep for dark ocean/land, soft
+    # knee above rho ~0.39 so cloud and snow stay bright but keep texture.
+    TRUE_COLOR_STRETCH_IN: tuple = (0.0, 25 / 255, 55 / 255, 100 / 255, 1.0)
+    TRUE_COLOR_STRETCH_OUT: tuple = (0.0, 90 / 255, 140 / 255, 175 / 255, 1.0)
 
     # ------------------------------------------------------------------ #
     # Public interface                                                      #
@@ -367,9 +369,9 @@ class ImageRenderer:
         * **Green** -> M4 (0.555 um)
         * **Blue**  -> M3 (0.488 um)
 
-        Per pixel: reflectance / cos(sza) (see ``TRUE_COLOR_SZA_*``), then the
-        FIXED stretch ``TRUE_COLOR_REFL_*`` + gamma, so two granules (or two
-        passes) with the same reflectance get the same colour. No Rayleigh
+        Per pixel: the SDR reflectance (already sun-normalised, no cos(sza)
+        division) goes through the FIXED piecewise-linear stretch
+        ``TRUE_COLOR_STRETCH_*``, so two granules (or two passes) with the same reflectance get the same colour. No Rayleigh
         correction (documented in .agents/tasks/viirs-true-colour/decisions.md).
 
         A pixel is usable only if M5, M4, M3 AND the solar zenith angle are all
@@ -400,15 +402,14 @@ class ImageRenderer:
         for b in bands:
             unusable |= ~np.isfinite(b)
 
-        cos_sza = np.cos(
-            np.deg2rad(np.minimum(sza_vals, self.TRUE_COLOR_SZA_CLAMP_DEG))
-        ).astype(np.float32)
-        span = self.TRUE_COLOR_REFL_HIGH - self.TRUE_COLOR_REFL_LOW
-        channels = []
-        for b in bands:
-            lin = (b / cos_sza - self.TRUE_COLOR_REFL_LOW) / span
-            lin = np.clip(lin, 0.0, 1.0)
-            channels.append(np.power(lin, self.TRUE_COLOR_GAMMA, dtype=np.float32))
+        channels = [
+            np.interp(
+                np.clip(b, 0.0, 1.0),
+                self.TRUE_COLOR_STRETCH_IN,
+                self.TRUE_COLOR_STRETCH_OUT,
+            ).astype(np.float32)
+            for b in bands
+        ]
 
         rgb = np.stack(channels, axis=-1).astype(np.float32)
         rgb[unusable] = np.nan

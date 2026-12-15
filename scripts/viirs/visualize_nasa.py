@@ -481,11 +481,14 @@ def _render_true_colour(
         "sharpening": "none",
         "destripe": "per-detector histogram matching (16 detectors)" if destripe else "none",
         "rayleigh_correction": "none",
-        "solar_zenith_normalisation": "reflectance / cos(min(sza, "
-        f"{img_renderer.TRUE_COLOR_SZA_CLAMP_DEG:g} deg))",
+        "solar_zenith_normalisation": "none (SDR reflectance is already sun-normalised; "
+        "measured on contact 10, see decisions.md)",
         "solar_zenith_cutoff_deg": img_renderer.TRUE_COLOR_SZA_MAX_DEG,
-        "stretch": f"fixed linear [{img_renderer.TRUE_COLOR_REFL_LOW:g}, "
-        f"{img_renderer.TRUE_COLOR_REFL_HIGH:g}], gamma {img_renderer.TRUE_COLOR_GAMMA:.4f}",
+        "stretch": "fixed piecewise-linear (satpy/Polar2Grid crefl_scaling): reflectance "
+        f"{[round(v, 4) for v in img_renderer.TRUE_COLOR_STRETCH_IN]} -> "
+        f"{[round(v, 4) for v in img_renderer.TRUE_COLOR_STRETCH_OUT]}",
+        "stretch_source": "satpy etc/enhancements/generic.yaml crefl_scaling "
+        "(0,25,55,100,255 -> 0,90,140,175,255 of 255)",
     }
     # PNG + JSON on disk before the memory-heavy GeoTIFF export (OOM safety).
     meta_gen.save(meta_dict, png)

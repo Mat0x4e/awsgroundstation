@@ -4,8 +4,8 @@ Product id ``true_color``, files ``viirs_nasa_true_color_<contact>.*``. The old
 I1/I2/I3 composite that used to carry this name is ``false_color``.
 
 Decisions (see .agents/tasks/viirs-true-colour/decisions.md): 750 m M-bands (no
-sharpening), no Rayleigh correction, reflectance / cos(sza) with a cos floor at
-80 deg and a cut at 85 deg, FIXED stretch + gamma 1/2.2 (never per granule).
+sharpening), no Rayleigh correction, no cos(sza) division (SDR reflectance is already sun-normalised) and a cut at
+85 deg, FIXED piecewise-linear crefl_scaling stretch (never per granule).
 
 These tests fail on the code before this change: ``assemble_true_color``,
 ``GEOReader.read_solar_zenith_mband`` and the ``true_color`` step of
@@ -33,7 +33,11 @@ from test_nasa_render_bugs import (
 )
 from test_render_gap_segments import _render
 
-GAMMA = 1.0 / 2.2
+# satpy / Polar2Grid crefl_scaling (8-bit knots), written out here independently of the code
+_KX = np.array([0, 25, 55, 100, 255]) / 255.0
+_KY = np.array([0, 90, 140, 175, 255]) / 255.0
+def _stretch(x):
+    return np.interp(x, _KX, _KY)
 
 
 def _ir():
@@ -54,30 +58,46 @@ def _sza(value, shape=(6, 8)):
 
 def test_band_mapping_is_m5_red_m4_green_m3_blue():
     rgb = _ir().assemble_true_color(_band(0.2), _band(0.4), _band(0.6), _sza(0.0))
-    want = np.array([0.2, 0.4, 0.6]) ** GAMMA
+    want = _stretch(np.array([0.2, 0.4, 0.6]))
     assert rgb.shape == (6, 8, 3) and rgb.dtype == np.float32
     np.testing.assert_allclose(rgb[0, 0], want, atol=1e-5)
     # a swapped mapping (e.g. M3 as red) would give want[::-1]
     assert rgb[0, 0, 0] < rgb[0, 0, 1] < rgb[0, 0, 2]
 
 
-def test_reflectance_is_normalised_by_cos_solar_zenith():
-    # SDR reflectance is rho*cos(sza): 0.1 at sza 60 deg (cos 0.5) is rho = 0.2
-    rgb = _ir().assemble_true_color(_band(0.1), _band(0.1), _band(0.1), _sza(60.0))
-    np.testing.assert_allclose(rgb[0, 0], [0.2 ** GAMMA] * 3, atol=1e-5)
-
-
-def test_cos_is_floored_at_80_deg_and_pixels_past_85_deg_are_dropped():
+def test_sdr_reflectance_is_not_divided_by_cos_solar_zenith():
+    # contact #10: the SDR reflectance is already sun-normalised, so the same value
+    # gives the same colour at SZA 0 and at SZA 80 (a cos division would saturate it)
     ir = _ir()
-    floor = np.cos(np.deg2rad(80.0))
-    r80 = ir.assemble_true_color(_band(0.1), _band(0.1), _band(0.1), _sza(84.0))
-    np.testing.assert_allclose(r80[0, 0], [(0.1 / floor) ** GAMMA] * 3, atol=1e-5)
+    lo = ir.assemble_true_color(_band(0.1), _band(0.1), _band(0.1), _sza(0.0))
+    hi = ir.assemble_true_color(_band(0.1), _band(0.1), _band(0.1), _sza(80.0))
+    np.testing.assert_allclose(hi[0, 0], lo[0, 0], atol=1e-6)
+    np.testing.assert_allclose(hi[0, 0], [_stretch(0.1)] * 3, atol=1e-5)
+def test_pixels_past_85_deg_are_dropped():
+    ir = _ir()
+    keep = ir.assemble_true_color(_band(0.1), _band(0.1), _band(0.1), _sza(84.0))
+    assert np.isfinite(keep).all()
     cut = ir.assemble_true_color(_band(0.1), _band(0.1), _band(0.1), _sza(86.0))
     assert np.isnan(cut).all(), "terminator / night pixels must be unusable"
     night = ir.assemble_true_color(_band(0.1), _band(0.1), _band(0.1), _sza(120.0))
     assert np.isnan(night).all()
-
-
+def test_high_sza_clear_pixel_does_not_clip_and_cloud_stays_brightest():
+    """Contact #10 at SZA 80: clear land ~0.15-0.3 must keep texture; cloud ~0.8 is brightest."""
+    ir = _ir()
+    clear = ir.assemble_true_color(_band(0.15), _band(0.17), _band(0.25), _sza(80.0))[0, 0]
+    land2 = ir.assemble_true_color(_band(0.30), _band(0.30), _band(0.35), _sza(80.0))[0, 0]
+    cloud = ir.assemble_true_color(_band(0.80), _band(0.80), _band(0.80), _sza(80.0))[0, 0]
+    snow = ir.assemble_true_color(_band(1.00), _band(1.00), _band(1.00), _sza(80.0))[0, 0]
+    assert (clear < 0.75).all() and (land2 < 0.9).all(), (clear, land2)
+    assert (land2 > clear).all(), "two land reflectances stay distinguishable"
+    assert (cloud > land2).all() and (snow >= cloud).all()
+    assert (cloud > 0.85).all() and (cloud < 1.0).all(), "cloud is bright but not a flat plate"
+def test_bright_cloud_range_keeps_texture():
+    ir = _ir()
+    r = np.linspace(0.5, 0.95, 10, dtype=np.float32)[None, :]
+    mk = lambda: ma.masked_array(r.copy(), mask=False)
+    out = ir.assemble_true_color(mk(), mk(), mk(), _sza(70.0, (1, 10)))
+    assert (np.diff(out[0, :, 0]) > 0.005).all(), "no flat plateau between rho 0.5 and 0.95"
 def test_contact10_high_solar_zenith_is_kept():
     """SZA 68-79 deg over much of contact #10's swath must stay drawn."""
     rgb = _ir().assemble_true_color(_band(0.05), _band(0.05), _band(0.05), _sza(75.0))
@@ -112,8 +132,7 @@ def test_stretch_is_fixed_not_per_granule():
     out_dark = ir.assemble_true_color(dark, dark, dark, sza)
     out_bright = ir.assemble_true_color(bright, bright, bright, sza)
     np.testing.assert_allclose(out_dark[7, 9], out_bright[7, 9], atol=1e-6)
-    want = (0.25 / np.cos(np.deg2rad(20.0))) ** GAMMA
-    np.testing.assert_allclose(out_dark[7, 9], [want] * 3, atol=1e-5)
+    np.testing.assert_allclose(out_dark[7, 9], [_stretch(0.25)] * 3, atol=1e-5)
     # the per-granule percentile stretch of the false colour does NOT have this property
     f_dark = ir.assemble_false_color(dark, dark, dark)
     f_bright = ir.assemble_false_color(bright, bright, bright)
@@ -253,9 +272,8 @@ def test_true_color_destripes_m5_m4_m3_with_16_detectors_when_enabled(tmp_path):
     assert sorted(calls) == [(0.2, 16), (0.4, 16), (0.6, 16)], "M5, M4, M3, 16 M-band detectors"
     # the destriped bands (not the raw ones) reach the RGB
     rgb = render.call_args.kwargs["data"]
-    want = (np.array([0.2, 0.4, 0.6]) + 0.01) / np.cos(np.deg2rad(30.0))
-    want = ((want - ir.TRUE_COLOR_REFL_LOW) / (ir.TRUE_COLOR_REFL_HIGH - ir.TRUE_COLOR_REFL_LOW))
-    want = np.clip(want, 0, 1) ** ir.TRUE_COLOR_GAMMA
+    want = np.array([0.2, 0.4, 0.6]) + 0.01
+    want = _stretch(np.clip(want, 0, 1))
     assert np.allclose(rgb[0, 0], want, atol=1e-4)
     proc = gen.save.call_args.args[0]["processing"]
     assert proc["destripe"].startswith("per-detector histogram matching")
@@ -280,8 +298,8 @@ def test_main_renders_true_color_product_with_m5_m4_m3(tmp_path):
     kw = calls[0]
     assert kw["mode"] == vn.TRUE_COLOUR_MODE == "True colour (M5/M4/M3)"
     assert not any(k in kw["mode"].lower() for k in ("thermal", "ir", "infrared"))
-    want = np.array([0.2, 0.4, 0.6]) / np.cos(np.deg2rad(30.0))
-    np.testing.assert_allclose(kw["data"][0, 0], want ** GAMMA, atol=1e-5)  # R=M5 G=M4 B=M3
+    want = np.array([0.2, 0.4, 0.6])
+    np.testing.assert_allclose(kw["data"][0, 0], _stretch(want), atol=1e-5)  # R=M5 G=M4 B=M3
     assert gen.generate_nasa.call_args.kwargs["mode"] == vn.TRUE_COLOUR_MODE
     saved = gen.save.call_args.args[0]
     assert saved["processing"]["rayleigh_correction"] == "none"

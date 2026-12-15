@@ -332,7 +332,7 @@ def render_truecolor(sdr_files, geo_file, out_path, meta,
     sdr_files : liste de 3 fichiers HDF5 [I1=rouge, I2=vert, I3=bleu]
     """
     if len(sdr_files) < 3:
-        raise ValueError("True Color nécessite 3 fichiers SDR (I1, I2, I3)")
+        raise ValueError("False colour nécessite 3 fichiers SDR (I1, I2, I3)")
 
     print("[TC]   Lecture géolocalisation...")
     lat, lon = read_geo(geo_file, band_type="I")
@@ -466,7 +466,7 @@ def _render(data, lat, lon, out_path, meta, mode, geotiff):
         annotate_pois(ax, lat, lon, proj)
 
     # ── Titre ──
-    mode_label = "True Color (I1/I2/I3)" if mode == "truecolor" \
+    mode_label = "False colour (I1/I2/I3)" if mode == "truecolor" \
                  else "Canal thermique — M15 (10.76µm)"
     orbit_str = f"Orbite #{meta.get('orbit_number', '?')}"
     title = (f"NOAA-20 / VIIRS  —  {mode_label}\n"

@@ -323,7 +323,7 @@ def render(data, bbox, out_path, meta, mode, is_rgb=False):
             np.arange(np.floor(lat_min), np.ceil(lat_max) + step, step))
         annotate_pois(ax, lat_min, lat_max, lon_min, lon_max)
 
-    mode_label = "True Color (I1/I2/I3)" if mode == "truecolor" else "Thermique (M15)"
+    mode_label = "False colour (I1/I2/I3)" if mode == "truecolor" else "Thermique (M15)"
     title = (f"NOAA-20 / VIIRS  —  {mode_label}  [SatDump]\n"
              f"{meta.get('datetime_str', 'date inconnue')}  "
              f"·  Calibration communautaire (non traçable NOAA)")

@@ -100,7 +100,7 @@ the demod/decode itself (**demod/decode** delivery); it is built and gets contac
 | **WGS84** | The reference ellipsoid that coordinates are expressed against; each instrument look-ray is intersected with it. Bounding boxes are in WGS84 degrees. |
 | **equirectangular** | A projection mapping latitude and longitude directly to y and x - the north-up grid that composites are resampled onto. |
 | **GeoTIFF** | A TIFF carrying its own georeferencing (extent + projection), so other tools can place it without external metadata. A primary product format. |
-| **composite** | An image built from several instrument bands (e.g. True Color = three reflective bands), stretched for display rather than measured. SatDump produces these per chunk. |
+| **composite** | An image built from several instrument bands (e.g. True colour = M5/M4/M3 red/green/blue bands; False colour = I1/I2/I3 near-infrared and shortwave bands), stretched for display rather than measured. SatDump produces these per chunk. |
 
 ## Processing levels and product names
 

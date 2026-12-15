@@ -104,7 +104,7 @@ Both are what NASA's own direct-broadcast software adds. That is Part 2.
 | **Nadir** | The point directly beneath the spacecraft; scan angle is measured from it |
 | **Swath** | The strip of ground one scan covers, here ±56° either side of nadir |
 | **Detector aggregation** | VIIRS combines several samples into one pixel near nadir (3:1), fewer further out (2:1, then 1:1), keeping ground resolution roughly even — and making column index non-linear in scan angle |
-| **Composite** | An image built from several instrument bands (True Color = three reflective bands), stretched for display rather than measured |
+| **Composite** | An image built from several instrument bands (True colour = the M5/M4/M3 red, green and blue bands; False colour = I1/I2/I3), stretched for display rather than measured |
 
 ### Positioning and output
 

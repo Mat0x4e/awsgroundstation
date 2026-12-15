@@ -50,7 +50,7 @@ class SDRReader:
 
         physical_value = raw_uint16 × scale + offset
 
-    Fill pixels (``raw_uint16 == 65535``) are masked before calibration so
+    Fill pixels (``raw_uint16 >= 65528``, every VIIRS fill code) are masked before calibration so
     that the scale/offset arithmetic is never applied to sentinel values.
 
     Constants
@@ -68,6 +68,9 @@ class SDRReader:
     """
 
     FILL_VALUE_INT: int = 65535
+    # VIIRS SDR uint16 fill codes occupy 65528..65535 (65533 = bow-tie
+    # deleted pixel, 65534 = missing scan, 65535 = missing, others = error).
+    FILL_THRESHOLD_INT: int = 65528
     REFLECTANCE_DATASET: str = "Reflectance"
     RADIANCE_DATASET: str = "Radiance"
     REFLECTANCE_FACTORS: str = "ReflectanceFactors"
@@ -96,7 +99,7 @@ class SDRReader:
         -------
         np.ma.MaskedArray
             Float32 masked array of shape ``(H, W)``.  Pixels where the raw
-            value equalled 65535 are masked (``fill_value=np.nan``).
+            value was >= 65528 (fill codes) are masked (``fill_value=np.nan``).
 
         Raises
         ------
@@ -128,7 +131,7 @@ class SDRReader:
         -------
         np.ma.MaskedArray
             Float32 masked array of shape ``(H, W)``.  Pixels where the raw
-            value equalled 65535 are masked (``fill_value=np.nan``).
+            value was >= 65528 (fill codes) are masked (``fill_value=np.nan``).
 
         Raises
         ------
@@ -140,6 +143,37 @@ class SDRReader:
             dataset_name=self.RADIANCE_DATASET,
             factors_name=self.RADIANCE_FACTORS,
         )
+
+    def is_night_only(self, h5_path: Path) -> bool:
+        """True if a reflective-band granule carries no daytime data.
+
+        Reflective bands (I1-I3) of a granule that is 100 % night are written
+        as a ~33 KB all-fill file: ``N_Granule_Status`` is ``'100% night ...'``
+        and the ``ReflectanceFactors`` are the fill value (-999.3). Either
+        marker is enough. A file that cannot be inspected is NOT treated as
+        night (the normal reader then reports the real error).
+        """
+        try:
+            with h5py.File(h5_path, "r") as h5file:
+                status: list[str] = []
+
+                def _visitor(name: str, obj: h5py.HLObject) -> None:
+                    if "N_Granule_Status" in obj.attrs:
+                        for v in np.asarray(obj.attrs["N_Granule_Status"]).ravel():
+                            status.append(
+                                v.decode("ascii", "ignore") if isinstance(v, bytes) else str(v)
+                            )
+
+                h5file.visititems(_visitor)
+                if any("night" in s.lower() for s in status):
+                    return True
+                group = self._find_sdr_group(h5file)
+                if self.REFLECTANCE_FACTORS in group:
+                    scale = float(np.asarray(group[self.REFLECTANCE_FACTORS][()]).ravel()[0])
+                    return scale < -900.0
+        except Exception:  # noqa: BLE001 - inspection only, never fatal
+            return False
+        return False
 
     # ------------------------------------------------------------------ #
     # Private helpers                                                       #
@@ -229,7 +263,7 @@ class SDRReader:
             offset = float(factors_flat[1])
 
         # -- Fill-value mask (applied before arithmetic) ------------------
-        fill_mask = raw == self.FILL_VALUE_INT
+        fill_mask = raw >= self.FILL_THRESHOLD_INT
 
         # -- Linear calibration -------------------------------------------
         calibrated = raw.astype(np.float32) * scale + offset

@@ -25,7 +25,8 @@ Import strategy:
   * image_renderer.py  -- pure numpy, imported via importlib
   * visualize_nasa.py  -- viirs.* mocked in sys.modules then loaded
   * cartopy_renderer.py -- cartopy mocked in sys.modules then loaded; only the
-    extracted pure helper _sanitise_thermal_coords is tested
+    pcolormesh baseline is kept here; the invalid-geolocation handling
+    (_split_at_invalid_rows) is tested in test_render_invalid_geo.py
 """
 
 from __future__ import annotations
@@ -278,54 +279,6 @@ class TestBug2ThermalNanCrash:
                 ax.pcolormesh(lon, lat, band, shading="auto")
         finally:
             plt.close(fig)
-
-    def test_sanitise_thermal_coords_exists(self):
-        """FAILS BEFORE FIX: _sanitise_thermal_coords absent from cartopy_renderer."""
-        cr = _load_cartopy_renderer()
-        fn = getattr(cr, "_sanitise_thermal_coords", None)
-        assert fn is not None, (
-            "FAIL BEFORE FIX: _sanitise_thermal_coords not present in cartopy_renderer"
-        )
-
-    def test_sanitise_helper_masks_nonfinite_values(self):
-        """FAILS BEFORE FIX: helper absent.
-        PASSES AFTER FIX: returned masked arrays have no non-finite unmasked values.
-        """
-        cr = _load_cartopy_renderer()
-        fn = getattr(cr, "_sanitise_thermal_coords", None)
-        assert fn is not None, "FAIL BEFORE FIX: _sanitise_thermal_coords missing"
-
-        lat = np.full((16, 16), 50.0, dtype=np.float32)
-        lat[4:6, :] = np.nan
-        lat[10, 5] = np.inf
-        lon = np.full((16, 16), 2.0, dtype=np.float32)
-        lon[7, :] = np.nan
-        band = np.full((16, 16), 280.0, dtype=np.float32)
-
-        s_lat, s_lon, s_band = fn(lat, lon, band)
-
-        assert np.all(np.isfinite(s_lat.compressed())), "NaN/inf lat remains after sanitise"
-        assert np.all(np.isfinite(s_lon.compressed())), "NaN/inf lon remains after sanitise"
-        assert s_lat.compressed().size > 0, "all pixels masked -- too aggressive"
-
-    def test_sanitise_helper_preserves_finite_values(self):
-        """Finite lat/lon values are unchanged by the sanitisation helper."""
-        cr = _load_cartopy_renderer()
-        fn = getattr(cr, "_sanitise_thermal_coords", None)
-        assert fn is not None, "FAIL BEFORE FIX: _sanitise_thermal_coords missing"
-
-        lat = np.full((8, 8), 45.0, dtype=np.float32)
-        lon = np.full((8, 8), 3.0, dtype=np.float32)
-        band = np.full((8, 8), 290.0, dtype=np.float32)
-        lat[2, 2] = np.nan  # one bad pixel
-
-        s_lat, s_lon, s_band = fn(lat, lon, band)
-
-        assert not ma.is_masked(s_lat[0, 0])
-        assert float(s_lat[0, 0]) == pytest.approx(45.0)
-        assert s_lat.mask.sum() == 1
-
-
 # ===========================================================================
 # BUG #3 -- double-stretch banding (image_renderer.py + visualize_nasa.py)
 # ===========================================================================
@@ -426,6 +379,10 @@ class TestBug3DoubleStretch:
             )),
             # Inject spy-wrapped renderer
             patch.object(vn_mod, "ImageRenderer", return_value=real_renderer),
+            # Day granules (night detection reads the HDF5 attrs)
+            patch.object(vn_mod, "SDRReader", return_value=MagicMock(
+                is_night_only=MagicMock(return_value=False),
+            )),
         ):
             cs_calls.clear()
             ret = vn.main([
@@ -437,7 +394,12 @@ class TestBug3DoubleStretch:
                 "--enable-destripe", "true",
             ])
 
-        assert ret == 0, f"main() returned {ret} (True Color should succeed)"
+        # No M15/GMTCO stubs: the thermal product is requested and cannot be
+        # produced, so the job fails honestly (exit 1) while True Color is done.
+        assert ret == 1, f"main() returned {ret} (thermal missing must fail the run)"
+        assert (tmp_path / "out" / "viirs_nasa_true_color_test001.png").exists(), (
+            "True Color must still be rendered"
+        )
 
         # 3 bands (i1, i2, i3):
         #   Before fix: 3 (pre-stretch in orchestrator) + 3 (assemble) = 6
@@ -447,3 +409,44 @@ class TestBug3DoubleStretch:
             f"3 bands with destripe enabled. Expected 3 (once per band in "
             f"assemble_true_color only). Before fix: 6 calls (double-stretch)."
         )
+
+
+# ---------------------------------------------------------------------------
+# Bug #4: _swath_width_km reported the mosaic longitude span (4049.7 km on
+# contact #10) instead of the cross-track width (~3040-3050 km for VIIRS).
+# ---------------------------------------------------------------------------
+
+def _synthetic_swath(half_width_km: float = 1522.0, rows: int = 50, cols: int = 9):
+    """Northbound swath along lon 20E, 55N..80N, great-circle cross-track."""
+    r_earth = 6371.0
+    phi = np.deg2rad(np.linspace(55.0, 80.0, rows))[:, None]
+    delta = (np.linspace(-half_width_km, half_width_km, cols) / r_earth)[None, :]
+    theta = np.where(delta < 0, 3 * np.pi / 2, np.pi / 2)
+    d = np.abs(delta)
+    lat2 = np.arcsin(np.sin(phi) * np.cos(d) + np.cos(phi) * np.sin(d) * np.cos(theta))
+    lon2 = np.deg2rad(20.0) + np.arctan2(
+        np.sin(theta) * np.sin(d) * np.cos(phi), np.cos(d) - np.sin(phi) * np.sin(lat2)
+    )
+    return np.ma.masked_invalid(np.rad2deg(lat2)), np.ma.masked_invalid(np.rad2deg(lon2))
+
+
+class TestBug4SwathWidth:
+    def test_swath_width_is_cross_track_distance(self):
+        vn = _load_visualize_nasa()
+        lat, lon = _synthetic_swath()
+        assert 3030.0 <= vn._swath_width_km(lat, lon) <= 3060.0
+
+    def test_swath_width_independent_of_along_track_extent(self):
+        """Longitude span of the mosaic grows with the pass; the width must not."""
+        vn = _load_visualize_nasa()
+        lat, lon = _synthetic_swath(rows=50)
+        short = vn._swath_width_km(lat[:10], lon[:10])
+        full = vn._swath_width_km(lat, lon)
+        assert abs(short - full) < 40.0
+
+    def test_swath_width_ignores_masked_rows(self):
+        vn = _load_visualize_nasa()
+        lat, lon = _synthetic_swath()
+        lat[5:10] = np.ma.masked
+        lon[5:10] = np.ma.masked
+        assert 3030.0 <= vn._swath_width_km(lat, lon) <= 3060.0

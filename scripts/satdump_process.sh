@@ -66,7 +66,22 @@ else
     echo "[ERROR] Projection would collapse to global bounds and crash"
     exit 1
 fi
-echo "[SatDump] TLE epoch line: $(sed -n '2p' "$TLE_FILE" | cut -c19-32)"
+
+# The epoch is columns 19-32 of line 1 (YYDDD.dddddddd). A bundled TLE that
+# has aged is worse than a fresh one by ~2 km/day along-track (200 km after
+# 103 days on contact #10), so say so loudly; never fail, SatDump still runs.
+TLE_EPOCH="$(grep -m1 '^1 ' "$TLE_FILE" | cut -c19-32 | tr -d ' ' || true)"
+echo "[SatDump] TLE epoch: ${TLE_EPOCH}"
+TLE_MAX_AGE_DAYS="${TLE_MAX_AGE_DAYS:-14}"
+if [[ "$TLE_EPOCH" =~ ^[0-9]{5}\.[0-9]+$ ]]; then
+    TLE_EPOCH_S="$(date -u -d "20${TLE_EPOCH:0:2}-01-01 +$((10#${TLE_EPOCH:2:3} - 1)) days" +%s)"
+    TLE_AGE_DAYS=$(( ($(date -u +%s) - TLE_EPOCH_S) / 86400 ))
+    if [ "$TLE_AGE_DAYS" -gt "$TLE_MAX_AGE_DAYS" ]; then
+        echo "[WARNING] TLE epoch ${TLE_EPOCH} is ${TLE_AGE_DAYS} days old (> ${TLE_MAX_AGE_DAYS}): SatDump geolocation may be off by hundreds of km"
+    fi
+else
+    echo "[WARNING] Cannot parse TLE epoch from line 1 of ${TLE_FILE}"
+fi
 
 echo "[SatDump] Processing: ${INPUT_CS8}"
 echo "[SatDump] Output dir: ${OUTPUT_DIR}"

@@ -118,7 +118,10 @@ for the separate timestamp reason.
 entirely** (`src-core/init.cpp`, `tle_file_override`). That is what
 [`scripts/satdump_process.sh`](../scripts/satdump_process.sh) passes: it fetches
 a fresh TLE over https and falls back to `scripts/tle/noaa20.tle` baked into
-the image, refusing to run with no TLE at all.
+the image, refusing to run with no TLE at all. The bundled file ages (about 2 km/day
+along-track; it was 200 km off 103 days after its epoch), so the script prints
+`[WARNING] TLE epoch ... days old` when the TLE it uses is older than
+`TLE_MAX_AGE_DAYS` (default 14). Refresh `scripts/tle/noaa20.tle` when you see it.
 
 ## Two CBOR quirks, in the path that actually runs
 

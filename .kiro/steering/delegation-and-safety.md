@@ -48,6 +48,25 @@ without needing to invoke a workflow file. Keep this file short so the always-on
   "Provider produced inconsistent final plan" (see aws-knowledge.md). Then apply FRESH (no plan
   file), which the hook blocks: ask the user to run that apply themselves.
 
+## Terraform providers on the operator box: shared plugin cache
+
+(Set up by the owner 2026-12-14.) Providers come from a machine-wide cache
+`C:/Users/mbonnet/.terraform.d/plugin-cache` (`terraform.rc` `plugin_cache_dir` and the
+`TF_PLUGIN_CACHE_DIR` user variable); with Developer Mode on, `terraform init` writes symbolic
+links into `.terraform\providers`.
+
+- **Never edit or delete anything under the plugin-cache folder**: every project shares it.
+- Deleting a project's `.terraform` folder is safe (only the links go); run `terraform init` after.
+- On "provider not installed" or similar: run `terraform init` (`-backend=false` when the backend is
+  not needed). Never download providers by hand.
+- **Never run two `terraform init` at once** (main checkout and a worktree in parallel): the cache is
+  not safe for concurrent installs. A worktree's `infra\.terraform\providers` may be a junction to the
+  main checkout's: init in one place only.
+- Terraform here is the 32-bit build (`windows_386`). If the aws provider runs out of memory on a
+  large plan, the fix is the 64-bit (`windows_amd64`) build, not a retry.
+- An orphaned `terraform-provider-aws.exe` (parent terraform gone) can lock the provider file; a plan
+  or apply that was in flight when it was killed must be re-run.
+
 ## Architecture principle: converge early, mutualize the rest
 
 - The sync and async downlink paths converge at the first common artifact (CCSDS frames in S3)

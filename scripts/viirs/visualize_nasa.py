@@ -186,7 +186,9 @@ def _bbox_from_geo(lat: np.ma.MaskedArray, lon: np.ma.MaskedArray) -> BoundingBo
 def _swath_width_km(lat: np.ma.MaskedArray, lon: np.ma.MaskedArray) -> float:
     """Estimate swath width in km from the GEO lat/lon arrays.
 
-    Uses the longitude span at the centre latitude as a rough approximation.
+    Median great-circle distance between the first and last column of each
+    scan row (cross-track), ~3040-3050 km for VIIRS.  Not the longitude span
+    of the mosaic, which grows with the along-track extent.
 
     Parameters
     ----------
@@ -201,11 +203,18 @@ def _swath_width_km(lat: np.ma.MaskedArray, lon: np.ma.MaskedArray) -> float:
         Estimated swath width in kilometres.
     """
     try:
-        centre_lat = float(lat.mean())
-        lon_span = float(lon.max()) - float(lon.min())
-        # 1 degree of longitude ≈ 111.32 × cos(lat) km
-        km_per_deg = 111.32 * abs(np.cos(np.deg2rad(centre_lat)))
-        return round(lon_span * km_per_deg, 1)
+        la = np.ma.filled(lat.astype(float), np.nan)
+        lo = np.ma.filled(lon.astype(float), np.nan)
+        phi1, phi2 = np.deg2rad(la[:, 0]), np.deg2rad(la[:, -1])
+        dlam = np.deg2rad(lo[:, -1] - lo[:, 0])
+        # Haversine, sphere of mean radius 6371 km
+        a = (np.sin((phi2 - phi1) / 2) ** 2
+             + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2) ** 2)
+        dist = 2 * 6371.0 * np.arcsin(np.sqrt(a))
+        dist = dist[np.isfinite(dist)]
+        if dist.size == 0:
+            return 0.0
+        return round(float(np.median(dist)), 1)
     except Exception:
         return 0.0
 
@@ -262,6 +271,14 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=["true", "false"],
         help='Enable destriping of I-band reflectance ("true" or "false").',
     )
+    parser.add_argument(
+        "--failed-products-file",
+        type=Path,
+        default=None,
+        help="If set, write the id of every product that failed in this run "
+        "(true_color, thermal), one per line. render_entrypoint.sh uses it to "
+        "supersede that product's stale files from an earlier run.",
+    )
     return parser.parse_args(argv)
 
 
@@ -281,6 +298,37 @@ def _read_radiance_concat(
 ) -> np.ma.MaskedArray:
     """Read and concatenate radiance arrays from multiple HDF5 files."""
     return _concat_masked([sdr_reader.read_radiance(f) for f in h5_files])
+
+
+class _TrueColorSkipped(Exception):
+    """No daylight granule: True Color is skipped (not a failure)."""
+
+
+def _drop_night_granules(
+    sdr_reader: SDRReader,
+    i1_files: list[Path],
+    i2_files: list[Path],
+    i3_files: list[Path],
+    igeo_files: list[Path],
+) -> tuple[list[Path], list[Path], list[Path], list[Path]]:
+    """Drop granules whose reflective bands are night-only (aligned lists).
+
+    The four lists are token-reconciled (same length, same order), so index i
+    is one granule. A granule is dropped if ANY of its I1/I2/I3 files is
+    night-only, together with its GEO file.
+    """
+    keep = []
+    for idx, trio in enumerate(zip(i1_files, i2_files, i3_files)):
+        if any(sdr_reader.is_night_only(f) for f in trio):
+            logger.info("True Color — skipping night-only granule %s", trio[0].name)
+        else:
+            keep.append(idx)
+    return (
+        [i1_files[i] for i in keep],
+        [i2_files[i] for i in keep],
+        [i3_files[i] for i in keep],
+        [igeo_files[i] for i in keep],
+    )
 
 
 def _read_geo_iband_concat(
@@ -403,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
 
     success_count = 0
     failure_count = 0
+    failed_products: list[str] = []
 
     # -----------------------------------------------------------------------
     # Step 3 — True Color rendering (I1 / I2 / I3 + I-band GEO)
@@ -417,6 +466,13 @@ def main(argv: list[str] | None = None) -> int:
             )
         if not igeo_files:
             raise FileNotFoundError("No I-band GEO files (GITCO, or GIGTO) found")
+
+        if len(i1_files) == len(i2_files) == len(i3_files) == len(igeo_files):
+            i1_files, i2_files, i3_files, igeo_files = _drop_night_granules(
+                sdr_reader, i1_files, i2_files, i3_files, igeo_files
+            )
+            if not i1_files:
+                raise _TrueColorSkipped("all granules are night-only")
 
         logger.info("True Color — reading I1/I2/I3 reflectance (%d granules each)", len(i1_files))
         i1 = _read_reflectance_concat(sdr_reader, i1_files)
@@ -501,9 +557,13 @@ def main(argv: list[str] | None = None) -> int:
         # (optional) GeoTIFF failure cannot discard a good render.
         success_count += 1
 
+    except _TrueColorSkipped as skip:
+        logger.info("True Color skipped: %s", skip)
+
     except Exception as exc:  # noqa: BLE001
         logger.error("True Color rendering failed: %s", exc, exc_info=True)
         failure_count += 1
+        failed_products.append("true_color")
 
     # -----------------------------------------------------------------------
     # Step 4 — Thermal rendering (M15 + M-band GEO)
@@ -586,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001
         logger.error("Thermal rendering failed: %s", exc, exc_info=True)
         failure_count += 1
+        failed_products.append("thermal")
 
     # -----------------------------------------------------------------------
     # Summary
@@ -596,16 +657,21 @@ def main(argv: list[str] | None = None) -> int:
         failure_count,
     )
 
-    if success_count == 0:
-        logger.error("All rendering paths failed — no products written.")
-        return 1
+    if args.failed_products_file is not None:
+        args.failed_products_file.parent.mkdir(parents=True, exist_ok=True)
+        args.failed_products_file.write_text(
+            "".join(f"{p}\n" for p in failed_products), encoding="utf-8"
+        )
 
     if failure_count > 0:
-        logger.warning(
-            "%d path(s) failed but %d succeeded — exit 0 (partial success).",
-            failure_count,
+        # Honest outcome: a requested product is missing, so the job fails.
+        # The entrypoint still uploads the products that did succeed.
+        logger.error(
+            "FAILED PRODUCTS: %s (%d succeeded) - exit 1.",
+            ",".join(failed_products),
             success_count,
         )
+        return 1
 
     return 0
 

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import h5py
+import numpy as np
 
 from .models import BoundingBox, NASAMetadata
 
@@ -130,11 +131,11 @@ class MetadataGenerator:
         """
         try:
             with h5py.File(sdr_h5_path, "r") as h5:
-                attrs = dict(h5.attrs)
+                attrs = _read_granule_attrs(h5)
 
             granule_id = _decode_attr(attrs.get("N_Granule_ID"))
-            orbit_raw = attrs.get("N_Beginning_Orbit_Number")
-            iet_raw = attrs.get("N_Beginning_Time_IET")
+            orbit_raw = _scalar_attr(attrs.get("N_Beginning_Orbit_Number"))
+            iet_raw = _scalar_attr(attrs.get("N_Beginning_Time_IET"))
 
             if granule_id is None:
                 logger.warning(
@@ -216,12 +217,49 @@ class MetadataGenerator:
 # Internal helpers                                                    #
 # ------------------------------------------------------------------ #
 
+_GRANULE_ATTRS = ("N_Granule_ID", "N_Beginning_Orbit_Number", "N_Beginning_Time_IET")
+
+
+def _scalar_attr(value: object) -> object:
+    """Unwrap a (1,1)/(1,) numpy array attribute into its single element."""
+    if isinstance(value, np.ndarray):
+        return value.ravel()[0] if value.size else None
+    return value
+
+
+def _read_granule_attrs(h5: h5py.File) -> dict:
+    """Collect the granule attributes of an SDR file.
+
+    CSPP writes them on /Data_Products/<product>/<product>_Gran_0, not on the
+    file root.  Older files carry them on the root, so root is the fallback.
+    """
+    found: dict = {}
+    products = h5.get("Data_Products")
+    if products is not None:
+        for product in products.values():
+            gran = product.get(f"{product.name.rsplit('/', 1)[-1]}_Gran_0")
+            if gran is None:
+                continue
+            for key in _GRANULE_ATTRS:
+                if key in gran.attrs:
+                    found[key] = gran.attrs[key]
+            if found:
+                break
+    for key in _GRANULE_ATTRS:
+        if key not in found and key in h5.attrs:
+            found[key] = h5.attrs[key]
+    return found
+
+
 def _decode_attr(value: object) -> str | None:
     """Decode an HDF5 attribute value to a plain Python string.
 
     HDF5 attributes can be bytes, numpy bytes, or already str.
     Returns None if *value* is None.
     """
+    if value is None:
+        return None
+    value = _scalar_attr(value)
     if value is None:
         return None
     if isinstance(value, (bytes, bytearray)):

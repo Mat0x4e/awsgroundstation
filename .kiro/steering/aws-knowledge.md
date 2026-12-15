@@ -763,3 +763,58 @@ viirs_sdr.sh --work-dir "$WORK_DIR/sdr" -p 2 "$VIIRS_RDR" >> "$CSPP_LOG" 2>&1   
 ```
 
 **Why it happens**: each geo+cal controller peaks at roughly 4-5 GiB (bound from one run, not measured). Four concurrent ones exceeded the 16384 MiB container limit and the kernel OOM killer took the children (exit -9), not the entrypoint. CSPP logs "Continuing..." and exits 0, so Batch reports SUCCEEDED. Exit codes and job status say nothing about granule counts: verify by evidence (the CSPP summary, the products). The entrypoint keeps exit 0 on a partial run on purpose: partial products are uploaded and must still be rendered; the state machine then ends FAILED (AggregationDegraded) and the alarm fires. Test stubs for `aws cloudwatch put-metric-data` must reject invalid arguments.
+
+---
+
+## VIIRS SDR -- uint16 Fill Codes 65528-65535 Must ALL Be Masked, Not Just 65535
+
+**Symptom**: contact #10 (2026-12-13) product PNG has dark-red blocks, stripes along the swath edges and a red rim; M15 brightness temperature reads ~381 K (saturated at vmax 305 K) on 13-20 % of every granule.
+❌ INCORRECT: `fill_mask = raw == 65535` (`sdr_reader.py`), then calibrate everything else with the radiance factors.
+✅ CORRECT: `fill_mask = raw >= 65528` (65528-65535 are all fill: 65533 = bow-tie deleted pixels, 65534 = missing/lost scans, 65535 = missing).
+**Why**: CSPP SDR files use a block of reserved uint16 codes. 65533 hits detector rows 0, 1, 14, 15 of every 16-row scan (316,416 px = 12.9 % of each M15 granule); 65534 marks whole lost scans (178,432 px in g3). Left unmasked they are calibrated as real radiances. Measured: 100 % of the cells above 305 K were fill codes, while valid BT was a sensible 204-281 K.
+**Rule**: mask the whole reserved fill range, and use a fill-leak detector in validation: the fraction of M15 pixels above 305 K should be ~0. Test with real counts, not a single 65535 pixel.
+
+---
+
+## Geolocation -- Never Judge It From a Coastline Overlay Drawn by the Renderer
+
+**Symptom**: a pass was declared "correctly placed: the coastlines line up" from the product PNG, yet the image had large artifacts and the claim had no data behind it.
+❌ INCORRECT: look at the renderer's own coastline/map overlay and conclude the swath is georeferenced correctly.
+✅ CORRECT: validate the GEO arrays against an independent ephemeris: the GEO nadir column (columns 1599/1600 of GMTCO, middle row of each scan) versus the onboard `SCPosition` (ECEF, per scan) sub-satellite point (contact #10: 2.0 km), and versus SGP4 from a fresh TLE (1.5 km). Also check GEO has no fill, nadir latitude is monotonic along track and longitude monotonic across track.
+**Why**: the overlay and the swath are both drawn by the same renderer from the same projection, so agreement proves only that the renderer is self-consistent. A mirrored or shifted swath would still sit on its own coastlines. A stale TLE is a trap too: the committed `scripts/tle/noaa20.tle` was 201 km off 103 days after epoch.
+**Rule**: a coastline overlay is never evidence of geolocation. Use the nadir-vs-`SCPosition` comparison (and a coarse GIBS mosaic check for gross errors only).
+
+---
+
+## Matplotlib pcolormesh -- Concatenating Granules Across a Time Gap Stretches Cells Over the Gap
+
+**Symptom**: straight-edged steps and a "vertical smear" band between two granules in the product PNG. In contact #10 the 3 granules were joined with `np.ma.concatenate(axis=0)` although granule 1 and 2 are separated by 85 s = 557 km of missing data.
+❌ INCORRECT: concatenate granules along track in file order and draw one `pcolormesh(lon, lat, band, shading="auto")`.
+✅ CORRECT: draw each granule with its own `pcolormesh`, or insert a masked separator row when the along-track distance between granules exceeds a few pixel spacings, or use `shading="flat"` with explicit corners and mask cells whose corners are far apart.
+**Why**: with same-shape data and coordinates `shading="auto"` is "nearest": cell corners are midpoints between neighbouring pixel centres, so the two edge rows bordering the hole are stretched ~280 km each into it. The data is fine; the gap is real missing input (contiguous granules, like g2 -> g3 at 0.7 km, show no artifact).
+**Rule**: before joining granules, compare the nadir distance between consecutive granule edges with the pixel spacing (0.74 km M-band); a larger value means a gap and the granules must not share a mesh.
+
+## Matplotlib imshow + extent -- Misplaces a Curved Swath; Use Per-Pixel Geometry (and Union the Band Masks)
+
+**Symptom**: the True Color PNG of a swath is an axis-aligned rectangle (contact #10: ~54-61N, 3-48E) while the thermal (pcolormesh) is correctly curved. Colour seams and stripes on top.
+❌ INCORRECT: `ax.imshow(rgb, extent=[lon_min, lon_max, lat_min, lat_max])` for swath data. imshow maps the array linearly into the box and ignores per-pixel lat/lon, so every pixel not on the box axes is misplaced.
+✅ CORRECT: place each pixel by its own lat/lon: bin to a regular lat/lon grid in bounded chunks (cell >= source pixel, <= 16 M cells), leave empty cells alpha 0 (so time gaps and swath edges stay empty), then imshow that RGBA grid (`_resample_rgb_to_latlon_grid`). A per-pixel RGB pcolormesh of ~29 M I-band cells is too heavy.
+**Related causes found on contact #10**: (1) per-band masks differ (any-band-masked 32.9 % vs all-bands-masked 30.0 % of granule 0) and each band was zero-filled alone, so a pixel valid in 1-2 bands showed as a saturated colour: draw a pixel only if R, G and B are all valid (union mask, NaN, applied before the stretch); (2) `destripe` assumed 16 detectors (I-bands have 32; M-bands 16) and subtracted the whole per-column median then clipped at 0 (mean 0.437 -> 0.055, 35 % of pixels forced to 0): subtract only the detector's bias relative to the other detectors.
+**Night granules**: reflective I-band files of a `100% night` granule are ~33 KB all-fill with `ReflectanceFactors` = -999.3; detect via `N_Granule_Status` / factors and skip the granule (and its GEO) before reading, not as an error.
+
+## Matplotlib pcolormesh -- Needs FINITE Coordinates; Masking Them Does Not Help (Drop the Rows, Split the Mesh)
+**Symptom**: `ValueError: x and y arguments to pcolormesh cannot have non-finite values or be of type numpy.ma.MaskedArray with masked values`; the thermal product failed only once all granules were present (contact #10, 8 granules).
+**Measured**: GMTCO of granules 2 and 6 carry a whole fill scan at the tail (last 16 M-band rows = 1 scan, all 3200 columns < -900; GITCO: last 32 rows). The other 6 granules have no fill. Fill is whole scans, never swath-edge pixels.
+❌ INCORRECT: `np.ma.masked_where(invalid, lat)` before `pcolormesh` (masked coordinate arrays are rejected too), or filling the coordinates (the mesh would stretch cells over the hole).
+✅ CORRECT: drop rows with any non-finite lat/lon and draw each valid run as its own `pcolormesh` (`_split_at_invalid_rows`, on top of the time-gap split); NaN data cells are fine, NaN coordinates are not.
+**Rule**: a test for this must use a Axes whose `pcolormesh` enforces the real rule (finite, unmasked coordinates); a bare MagicMock accepts anything.
+
+## Metrics That Count a Prefix Count Stale Objects (and "Partial Success" Is a False Success)
+**Symptom**: render job 321f3650 published `ProductsWritten count=6` for 3 new files and exited 0 although thermal failed ("1 succeeded, 1 failed ... exit 0 (partial success)").
+❌ INCORRECT: `aws s3 ls <prefix> --recursive | wc -l` as the number of products written; exit 0 when only some requested products were made.
+✅ CORRECT: count the files of THIS run (the local output dir that was just synced); exit non-zero when any requested product failed, AFTER uploading the ones that succeeded; move the failed product's files of earlier runs to `superseded/<UTC timestamp>/` (copy + remove, nothing lost) so they are not presented as current.
+**Note**: the supersede step needs `s3:DeleteObject` on `products/*` of the bucket in use. The render job role has it on the pipeline bucket but NOT on the sync bucket (`iam.tf`, "no DeleteObject"): without it the copy succeeds and the stale file stays current (logged as ERROR).
+**Rule**: a metric must be computed from what the job itself produced, never from a listing of a shared prefix; a job that did not produce every requested product must fail.
+
+## Swath Edge Straightness Is Not Evidence of a Renderer Cut
+Contact #10 true colour: east edge near-vertical at ~46E, west edge curved. Measured on GITCO: column 0 (east) stays within 45.97-46.96E over 41.9-61.5N while column 6399 (west) moves 3-11 deg per granule; the renderer grid's opaque extent equals the GEO extent within one cell (<= 0.025 deg) for every granule. It is real geometry; the south edge is the first scan line of the first granule. Compare drawn extent with GEO extent per granule before suspecting the renderer (see tests/test_render_swath_edges.py).

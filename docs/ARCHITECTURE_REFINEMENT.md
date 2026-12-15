@@ -405,6 +405,44 @@ action." If the body does not render, read the **subject line and attachments** 
 any conclusion — the signal is often there. Mistaking absent-extraction for absent-content is
 the same class of bug as filtering on a field that is merely missing.
 
+### CSPP announcement - Polar2Grid Version 3.3 release (received 2026-12-14)
+
+**Source:** CSPP announcement from UW-Madison SSEC/CIMSS (Kathy Strabala, David Hoese), forwarded
+by the project owner. Downloads: https://cimss.ssec.wisc.edu/cspp/ ; documentation:
+https://www.ssec.wisc.edu/software/polar2grid/ ; source: https://github.com/ssec/polar2grid .
+
+**What the notice says (summary):** minor release of Polar2Grid, the open-source CSPP tool that
+reprojects and grids polar-orbiter imager data (VIIRS, MODIS, AVHRR, ...) to GeoTIFF and other
+formats, run through bash wrappers around Python. New in 3.3: Metop-SG METimage (VII) L1b and
+MicroWave Sounder readers; JPSS VIIRS Cryosphere EDR readers (ice concentration, ice surface
+temperature, ice age, ice thickness); JPSS OMPS EDR readers; new VIIRS RGBs (**Night
+Microphysics**, Dust, Ash, Day Cloud Type); improved direct access to JPSS data on Amazon S3;
+clean-up and fixes. Supported inputs include **NOAA-20 VIIRS SDR** (`-r viirs_sdr`, SVI/SVM + GITCO/
+GMTCO), with true- and false-colour composites in one command and **aggregation of contiguous
+granules into one output**. Example from the notice: `polar2grid.sh -r viirs_sdr -w geotiff -p i01
+i05 -f <SVI01/SVI05 files> <GITCO files>` (default Plate Carree). Requirements: 64-bit Linux
+(Rocky 8/9 or compatible), 2+ cores, **16 GB RAM minimum**, 10 GB disk.
+
+**Impact on this project - assessed against the code and the 2026-12-14 findings:**
+
+| Question | Finding |
+|---|---|
+| Does it touch the pipeline today? | **No.** Nothing in the repo uses Polar2Grid (grep: only roadmap mentions in `docs/reviews/REVIEW_SATCOM_EXPERT.md` MO-8). No action is forced; nothing breaks. |
+| Does it overlap something we built? | **Yes, directly.** Our VIIRS render (`scripts/viirs/visualize_nasa.py`, `cartopy_renderer.py`, `geotiff_exporter.py`, `sdr_reader.py`, `metadata_generator.py`) re-implements what Polar2Grid does for the same CSPP SDR inputs. Contact #10 (2026-12-13) showed five defects in that home-made layer: GeoTIFF OOM, unmasked fill codes 65533/65534, granules joined across a 557 km gap, metadata read from the wrong HDF5 location, wrong swath width (see `docs/CONTACTS.md` contact #10, branches `fix/render-geotiff-oom`, `fix/render-fill-gap-metadata`). Polar2Grid is the maintained CSPP tool for exactly this step. **Whether it handles our gap case (non-contiguous granules) and fill codes correctly is NOT verified** - to test, not to assume. |
+| Polar night | Contact #10's true colour was unusable (most of the swath north of ~67 N in polar night). The new **Night Microphysics** RGB (and existing night I/M-band products) would give a meaningful winter product. Our renderer has no night composite. |
+| Memory | "16 GB RAM minimum" equals our render job limit (16384 MiB) exactly, so it leaves no margin there; an evaluation must measure peak memory on a contact-#10-size swath before choosing the job size (lesson F9: wide high-latitude swaths are the worst case). |
+| Validation | "Direct access to JPSS data on Amazon S3" (the NOAA open-data JPSS buckets, to be confirmed) is also a precise, granule-level **independent reference** for geolocation checks; the contact #10 check could only use the GIBS daily mosaic (coarse). |
+| Architecture fit | Fits the "converge early, mutualize the rest" principle: one maintained renderer shared by the async and sync paths, fed by the same CSPP SDR/GEO files. Linux-only: runs in the render container, not on the operator box. |
+| Licence / provenance | Open source on GitHub (SSEC); distributed by CSPP like the SDR package we already use. Licence terms to be read before adoption. |
+
+**Recommended action (not started):** a time-boxed evaluation spike after the current render fixes
+land: run Polar2Grid 3.3 in a throwaway container on contact #10's 75 SDR/GEO files (and one async
+contact), compare against the fixed renderer for geolocation (GEO vs ephemeris check from
+`validate-a-pass`), fill handling, the 557 km gap, peak memory and run time, and add a Night
+Microphysics product. Decide then between (a) adopting Polar2Grid as the render engine, (b)
+keeping our renderer and adding Polar2Grid only for night/EDR products, or (c) no change. Do not
+replace the renderer before that comparison.
+
 ---
 
 ## ADR-002 — Whole-pipeline compute platform: remove CodeBuild from the runtime (extends ADR-001)

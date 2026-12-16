@@ -62,6 +62,7 @@ python scripts/slidedeck/build_deck.py --edit Slidedecks/_build/<deck>.pptx edit
 - Numbers come only from user data or repo docs. Anything unknown is `[TBD]`. Never invent a figure.
 - Never patch the built deck with hand-placed text boxes. If the layout cannot hold the content,
   choose another layout or report the gap (QA treats a free text box as an ERROR).
+- Règle de rédaction (propriétaire, supersede toute règle antérieure de neutralité/architecture) : 2026-12-16 : Ne pas rendre compte des passages en tant qu'événements (ni numéro, ni date, ni récit). L'architecture peut être décrite précisément. Les informations issues des passages peuvent servir d'exemples (ordres de grandeur, méthode de répétition générale, facture type), sans citer le passage. Ces exemples sont introduits par « à titre d'exemple » et étiquetés [retour d'expérience].
 - Spell out acronyms on first use (for example Digital Intermediate Frequency (DigIF)).
 - Check `layout_map.json` before using a layout: some are display layouts (for example
   `Back_Cover_1` is a 200 pt "Q&A" placeholder; any longer text overflows).

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -66,7 +66,7 @@
       <li><a href="#hybridation">Hybridation et cloud au pied des antennes</a></li>
       <li><a href="#usages-scientifique">Cas d'usage : scientifique</a></li>
       <li><a href="#usages-meteo">Cas d'usage : satellite météo européen</a></li>
-      <li><a href="#usages-operateur">Cas d'usage : opérateur 100 % Ground Station ou hybride</a></li>
+      <li><a href="#usages-operateur">Cas d'usage : opérateur utilisant Ground Station uniquement ou opérateur hybride (Ground Station + ses propres stations ou celles d'un tiers)</a></li>
       <li><a href="#architecture-fonctionnelle">Architecture fonctionnelle</a></li>
       <li><a href="#architecture-technique">Architecture technique</a></li>
       <li><a href="#offre-tarif-sla">Offre, tarif, SLA</a></li>
@@ -129,7 +129,7 @@
   </ul>
   <h3>Niveaux de service : quatre axes</h3>
   <table>
-    <caption>Les « niveaux de service » se lisent sur quatre axes indépendants</caption>
+    <caption>Les « niveaux de service » se lisent sur quatre axes indépendants <span class="tag t-pub">[AWS]</span></caption>
     <thead><tr><th scope="col">Axe</th><th scope="col">Choix</th><th scope="col">Effet</th></tr></thead>
     <tbody>
       <tr><th scope="row">Engagement</th><td>On-demand ou réservé</td><td>Sans engagement, ou tarif réduit contre un engagement mensuel.</td></tr>
@@ -167,7 +167,7 @@
   <p class="key">Peu d'opérateurs sont « tout AWS » : la plupart combinent leurs propres stations, des réseaux partenaires et AWS.</p>
   <p>Un billet de référence AWS (2022) décrit plusieurs schémas. <span class="tag t-pub">[AWS]</span></p>
   <table>
-    <caption>Modèles d'exploitation du segment sol</caption>
+    <caption>Modèles d'exploitation du segment sol <span class="tag t-pub">[AWS]</span></caption>
     <thead><tr><th scope="col">Modèle</th><th scope="col">Principe</th></tr></thead>
     <tbody>
       <tr><th scope="row">Station propre seule</th><td>Antennes, modems et centre de contrôle chez l'opérateur.</td></tr>
@@ -221,10 +221,10 @@
 </section>
 
 <section class="block" id="usages-operateur" aria-labelledby="h-op">
-  <h2 id="h-op">Cas d'usage : opérateur 100 % Ground Station ou opérateur hybride</h2>
+  <h2 id="h-op">Cas d'usage : opérateur utilisant Ground Station uniquement ou opérateur hybride (Ground Station + ses propres stations ou celles d'un tiers)</h2>
   <p class="key">Un opérateur peut confier l'intégralité de ses contacts à AWS Ground Station et à ses partenaires, ou combiner AWS avec ses propres antennes et celles d'un tiers pour étendre sa couverture géographique.</p>
 
-  <h3>Profil A — Opérateur 100 % Ground Station</h3>
+  <h3>Profil A — Opérateur utilisant Ground Station uniquement</h3>
   <p>L'opérateur n'exploite aucune antenne propre. Tous ses contacts sont réservés via API chez AWS Ground Station et ses partenaires GSaaS. <span class="tag t-pub">[AWS]</span></p>
   <ul>
     <li><strong>Couverture :</strong> limitée aux sites disponibles (Alaska à Punta Arenas, ~59° N à ~53° S <span class="tag t-ded">[déduction]</span>) ; pour les orbites polaires héliosynchrones, indispensable d'inclure un partenaire à haute latitude comme KSAT (sites de Svalbard, Troll). <span class="tag t-pub">[tiers]</span></li>
@@ -298,7 +298,7 @@
   <p><strong>Fonctionnement observé en synchrone</strong> <span class="tag t-prat">[retour d'expérience]</span> : l'événement PREPASS déclenche le démarrage et l'armement du récepteur environ 10 minutes avant le début de la visibilité ; il lui faut environ 90 secondes pour être prêt. Les paquets reçus portent tous le même type VITA 49 « données d'extension » ; des alarmes surveillent l'état de préparation. Le chemin synchrone avec dataflow endpoint a été validé de bout en bout. <span class="tag t-na">[notre architecture]</span></p>
   <h3>Services AWS connexes</h3>
   <table>
-    <caption>Services utilisés autour du contact, expliqués en une phrase</caption>
+    <caption>Services utilisés autour du contact, expliqués en une phrase <span class="tag t-pub">[AWS]</span></caption>
     <thead><tr><th scope="col">Service</th><th scope="col">Rôle</th></tr></thead>
     <tbody>
       <tr><th scope="row">S3</th><td>Stockage des données reçues et des produits.</td></tr>
@@ -416,7 +416,7 @@
   <p class="key">AWS ne publie pas de feuille de route datée ; l'historique de sa documentation en tient lieu. La vision du service (usage interne/externe, interaction avec Leo) relève du propriétaire du document.</p>
   <h3>Historique public (documentation AWS)</h3>
   <table>
-    <caption>Jalons publics. La date est celle de la documentation, non de l'annonce</caption>
+    <caption>Jalons publics. La date est celle de la documentation, non de l'annonce <span class="tag t-pub">[AWS]</span></caption>
     <thead><tr><th scope="col">Date</th><th scope="col">Évolution</th></tr></thead>
     <tbody>
       <tr><th scope="row">2019-05</th><td>Lancement du service</td></tr>
@@ -465,7 +465,7 @@
   <ul>
     <li>Il teste le plan de contrôle (réservation, événements, automatisation), pas le signal ni le débit. <span class="tag t-pub">[AWS]</span> Il ne livre aucune donnée ni télémétrie.</li>
     <li>Disponible dans toutes les régions où le service existe. <span class="tag t-pub">[AWS]</span></li>
-    <li>Le digital twin ne teste pas le plan de données (pas de DTLS, pas de débit réel). Une méthode complémentaire, sans accès au digital twin AWS, consiste à déclencher la vraie chaîne d'automatisation avec un événement de test (sans satellite) : démarrage du récepteur à froid d'environ 89 s, réponse en ~5 ms à une poignée de main DTLS d'un client simulé. Le contact réel valide ce qu'aucune de ces méthodes ne peut couvrir : le débit effectif et la disposition des paquets. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Le digital twin ne teste pas le plan de données (pas de DTLS, pas de débit réel). À titre d'exemple, une méthode complémentaire, sans accès au digital twin AWS, consiste à déclencher la vraie chaîne d'automatisation avec un événement de test (sans satellite) : démarrage du récepteur à froid d'environ 89 s, réponse en ~5 ms à une poignée de main DTLS d'un client simulé. Le contact réel valide ce qu'aucune de ces méthodes ne peut couvrir : le débit effectif et la disposition des paquets. <span class="tag t-prat">[retour d'expérience]</span></li>
   </ul>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a> ; <a href="https://www.nesdis.noaa.gov/news/cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-onafter-november-2-2026">NOAA, arrêt de S-NPP</a> ; <a href="https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/">billet AWS sur l'observation de la Terre</a>.</p>
 </section>

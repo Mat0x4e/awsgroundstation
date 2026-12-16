@@ -453,6 +453,8 @@ output path must not exist (no overwrite); gates are optional floats >= 0.
 
 ## 11. Open questions (owner decisions)
 
+> **Owner decision 2026-12-16: all defaults accepted** (OQ-1 to OQ-13 as written below, each 'Default' or 'Proposed answer' column is the decision).
+
 | Id | Question | Recommendation |
 |----|----------|----------------|
 | OQ-1 | Lambda also lists `python3.15` (same 2029-06-30 date, upstream released 2026-10-09; botocore 1.43.36 does not know it yet). Stay on 3.14 as decided? | Yes: 3.14 has a wheel ecosystem proven here today; revisit 3.15 in a later bump |

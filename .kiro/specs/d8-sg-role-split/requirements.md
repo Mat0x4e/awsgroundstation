@@ -271,6 +271,8 @@ discovered at AOS.
 
 ## Open questions (decisions needed from the owner; design 11)
 
+> **Owner decision 2026-12-16: all defaults accepted** (OQ-1 to OQ-7 as written below). OQ-6 stays 'not used'. Availability checked the same day for the record: Reachability Analyzer works in eu-central-1 on this account; a dry-run `CreateNetworkInsightsPath` from the canary Lambda ENI to the receiver dataflow ENI on UDP 55888 was accepted; price 0.10 USD per analysis (https://aws.amazon.com/vpc/pricing/); the Ground Station-created ENI exists only during a contact and cannot be analysed beforehand. It remains an option if a step A or C plan looks surprising.
+
 - **OQ-1** Run Step C right after Step B's verification, or only after the first successful contact
   after B (default: gated).
 - **OQ-2** Keep the reverse UDP rule pair (instance egress to the endpoint SG, endpoint ingress from

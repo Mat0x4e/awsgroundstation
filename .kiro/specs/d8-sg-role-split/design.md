@@ -427,6 +427,8 @@ rights). Rows 3 to 10 are untouched.
 
 ## 11. Open questions
 
+> **Owner decision 2026-12-16: all defaults accepted** (OQ-1 to OQ-7 as written below). OQ-6 stays 'not used'. Availability checked the same day for the record: Reachability Analyzer works in eu-central-1 on this account; a dry-run `CreateNetworkInsightsPath` from the canary Lambda ENI to the receiver dataflow ENI on UDP 55888 was accepted; price 0.10 USD per analysis (https://aws.amazon.com/vpc/pricing/); the Ground Station-created ENI exists only during a contact and cannot be analysed beforehand. It remains an option if a step A or C plan looks surprising.
+
 - **OQ-1 Step C timing.** Default: after the first successful contact after B, so a failed first
   contact can be rolled back to the old role and rules. Alternative: right after B's verification
   (cleaner sooner, rollback then re-adds statements).

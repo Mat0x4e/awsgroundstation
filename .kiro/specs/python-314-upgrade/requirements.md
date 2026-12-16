@@ -221,6 +221,8 @@ etwork_canary, which has no boto3 and logs the interpreter version only) logs on
 
 ## Open questions (decisions needed from the owner; design 11)
 
+> **Owner decision 2026-12-16: all defaults accepted** (OQ-1 to OQ-13 as written below, each 'Default' or 'Proposed answer' column is the decision).
+
 OQ-1 3.14 or 3.15. OQ-2 sequencing with D8. OQ-3 build the candidate straight to `latest` under a
 freeze (design choice) or add a candidate tag and job definition. OQ-4 comparison thresholds.
 OQ-5 owner agent for the Dockerfile. OQ-6 orchestrator end-to-end replay with an 8.6 GiB copy.

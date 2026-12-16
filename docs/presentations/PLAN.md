@@ -217,7 +217,7 @@ D1 = `document-1.html`, D2 = `document-2.html`. Les identifiants sont ceux des a
 | Liste des satellites publics et procédure d'ajout | D1 `prerequis` | couvert |
 | Logiciels métier AWS, préconisés, standards | D1 `logiciels-standards` ; D2 `interfaces-protocoles` | couvert |
 | Chiffrer la charge métier sans déléguer (pas la priorité) | D2 `souverainete`, `securite-chiffrement` | couvert |
-| Roadmap publique et vision du service (interne/externe, Leo) | D1 `roadmap` | couvert (Leo = hypothèse Amazon Leo, Q1) |
+| Roadmap publique et vision du service (interne/externe, Leo) | D1 `roadmap` | couvert (Leo = Amazon Leo, confirmé par le propriétaire le 2026-12-16) |
 | Stratégies d'hybridation des opérateurs | D1 `hybridation` | couvert |
 | Cloud au pied des antennes (opérateurs non-fournisseurs de cloud) | D1 `hybridation` | couvert |
 | Partenariats (ex : KSAT) | D1 `clients-integrations` | couvert |

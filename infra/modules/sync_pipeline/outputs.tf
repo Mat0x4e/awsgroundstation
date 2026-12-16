@@ -57,3 +57,18 @@ output "network_canary_function_name" {
   description = "Function name of the temporary network canary Lambda (null when disabled)"
   value       = var.enable_network_canary ? aws_lambda_function.network_canary[0].function_name : null
 }
+
+output "dataflow_endpoint_sg_id" {
+  description = "ID of the Ground Station endpoint SG (X-ENI and canary)"
+  value       = aws_security_group.dataflow_endpoint.id
+}
+
+output "receiver_sg_id" {
+  description = "ID of the receiver instance SG (both receiver ENIs)"
+  value       = aws_security_group.receiver.id
+}
+
+output "dfeg_role_arn" {
+  description = "ARN of the dedicated dataflow endpoint group role"
+  value       = aws_iam_role.dfeg.arn
+}

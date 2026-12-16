@@ -12,6 +12,99 @@
 data "aws_region" "current" {}
 
 ###############################################################################
+# 0. Ground Station dataflow endpoint group (DFEG) role (D8)
+#
+# Dedicated to placing the X-ENI; no S3 or KMS (those stay on the shared role,
+# used by the async S3 recording). Trust in the AWS-documented form with both
+# confused-deputy conditions; the endpoint group id does not exist at creation
+# and changes on every replacement, so the ARN condition uses a wildcard id.
+# https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.vpc-configuration.html
+# Used by the DFEG only from Step B.
+###############################################################################
+
+resource "aws_iam_role" "dfeg" {
+  name        = "${var.project_name}-${var.environment}-groundstation-dfeg-role"
+  description = "Ground Station dataflow endpoint group role: places the X-ENI (ENI create/delete) in the receiver subnet only"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "groundstation.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = var.account_id
+          }
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:groundstation:${data.aws_region.current.id}:${var.account_id}:dataflow-endpoint-group/*"
+          }
+        }
+      }
+    ]
+  })
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-${var.environment}-groundstation-dfeg-role"
+    Service = "sync-pipeline"
+  })
+}
+
+resource "aws_iam_role_policy" "dfeg" {
+  name = "${var.project_name}-${var.environment}-groundstation-dfeg-policy"
+  role = aws_iam_role.dfeg.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "CreateEni"
+        Effect = "Allow"
+        Action = ["ec2:CreateNetworkInterface"]
+        Resource = [
+          "arn:aws:ec2:${data.aws_region.current.id}:${var.account_id}:network-interface/*",
+          "arn:aws:ec2:${data.aws_region.current.id}:${var.account_id}:subnet/${data.aws_subnets.default.ids[0]}",
+          aws_security_group.dataflow_endpoint.arn,
+        ]
+      },
+      {
+        Sid    = "EniPermissions"
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateNetworkInterfacePermission",
+          "ec2:DeleteNetworkInterfacePermission",
+        ]
+        Resource = "arn:aws:ec2:${data.aws_region.current.id}:${var.account_id}:network-interface/*"
+      },
+      {
+        Sid      = "DeleteEni"
+        Effect   = "Allow"
+        Action   = ["ec2:DeleteNetworkInterface"]
+        Resource = "arn:aws:ec2:${data.aws_region.current.id}:${var.account_id}:network-interface/*"
+      },
+      # Resource must be "*": these Describe actions do not support
+      # resource-level permissions; scoped by region only.
+      {
+        Sid    = "Describe"
+        Effect = "Allow"
+        Action = [
+          "ec2:DescribeSubnets",
+          "ec2:DescribeVpcs",
+          "ec2:DescribeSecurityGroups",
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "ec2:Region" = data.aws_region.current.id
+          }
+        }
+      },
+    ]
+  })
+}
+
+###############################################################################
 # 1. Step Functions Role
 ###############################################################################
 

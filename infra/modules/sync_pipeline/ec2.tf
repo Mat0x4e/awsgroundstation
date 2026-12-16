@@ -47,14 +47,33 @@ resource "aws_security_group" "receiver" {
   description = "Synchronous receiver EC2 -- UDP ingress from Ground Stations dataflow endpoint only; SSM outbound HTTPS only"
   vpc_id      = data.aws_vpc.default.id
 
-  # Dataflow endpoint path: Ground Station creates an ENI in our subnet with
-  # the DFEG security group (this same SG) and sends UDP from that private IP
-  # to the receiver. So the SG needs UDP ingress from itself and UDP egress to
-  # itself. The Ground Station prefix list (public IPs) is the agent pattern
-  # and does not apply here.
+  # Two-SG pattern (D8): this is the INSTANCE SG, worn by both receiver ENIs.
+  # Ground Station creates its X-ENI in our subnet with the separate endpoint
+  # SG (aws_security_group.dataflow_endpoint) and sends UDP to the receiver, so
+  # this SG allows UDP from the endpoint SG (and replies back to it, D-2).
+  # The Ground Station prefix list (public IPs) is the agent pattern and does
+  # not apply here.
   # https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.vpc-configuration.html
+  # Step A keeps the two legacy self rules below; Step C removes them after the
+  # first good contact on the endpoint SG.
   # NOTE: the SG description above is immutable (change forces replacement);
   # it is left as is on purpose.
+  ingress {
+    description     = "Ground Station dataflow stream from the endpoint SG (X-ENI)"
+    from_port       = var.receiver_wan_port
+    to_port         = var.receiver_wan_port
+    protocol        = "udp"
+    security_groups = [aws_security_group.dataflow_endpoint.id]
+  }
+
+  egress {
+    description     = "UDP replies to the endpoint SG (X-ENI)"
+    from_port       = var.receiver_wan_port
+    to_port         = var.receiver_wan_port
+    protocol        = "udp"
+    security_groups = [aws_security_group.dataflow_endpoint.id]
+  }
+
   ingress {
     description = "Ground Station dataflow stream from the DFEG ENI (self)"
     from_port   = var.receiver_wan_port
@@ -92,6 +111,38 @@ resource "aws_security_group" "receiver" {
       error_message = "receiver_wan_port and receiver_lan_port must differ (WAN = DTLS port on the dataflow ENI, LAN = loopback port read by the listener)."
     }
   }
+}
+
+# Endpoint SG (D8): worn by the Ground Station X-ENI (once the DFEG uses it,
+# Step B) and by the network canary. Standalone rules, no default allow-all
+# egress (the provider removes it for VPC SGs; the plan must show it absent).
+resource "aws_security_group" "dataflow_endpoint" {
+  name        = "${var.project_name}-sync-dataflow-endpoint"
+  description = "Ground Station dataflow endpoint ENI (X-ENI) and canary - UDP to the receiver SG only"
+  vpc_id      = data.aws_vpc.default.id
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-sync-dataflow-endpoint"
+    Service = "sync-pipeline"
+  })
+}
+
+resource "aws_vpc_security_group_egress_rule" "endpoint_to_receiver" {
+  security_group_id            = aws_security_group.dataflow_endpoint.id
+  referenced_security_group_id = aws_security_group.receiver.id
+  ip_protocol                  = "udp"
+  from_port                    = var.receiver_wan_port
+  to_port                      = var.receiver_wan_port
+  description                  = "DTLS stream from the endpoint ENI to the receiver ENI"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoint_from_receiver" {
+  security_group_id            = aws_security_group.dataflow_endpoint.id
+  referenced_security_group_id = aws_security_group.receiver.id
+  ip_protocol                  = "udp"
+  from_port                    = var.receiver_wan_port
+  to_port                      = var.receiver_wan_port
+  description                  = "Reverse UDP path from the receiver ENI (kept per D-2)"
 }
 
 ###############################################################################

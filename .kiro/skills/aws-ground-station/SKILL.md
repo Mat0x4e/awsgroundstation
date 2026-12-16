@@ -58,6 +58,10 @@ Anything not verified is marked `[unverified]`. Do not turn an `[unverified]` it
   (22-27 chunks of ~2.18 GB) [practice].
 - Public-broadcast (PBS) satellites such as NOAA-20: AWS manages the ephemeris; custom ephemeris
   goes through `CreateEphemeris` (enabled via support).
+- **Uplink is not possible for PBS satellites** - AWS Ground Station team feedback reported by the
+  owner 2026-12-16: uplink "can only be enabled after the customer request and pays for spectrum
+  licensing", and "only for a satellite the customer owns or has authorization to operate". Do not
+  plan or present uplink to a public-broadcast satellite. Details: `docs/SATELLITES_PBS_AND_UPLINK.md`.
 - AWS example template for JPSS DigIF is `AquaSnppJpssTerraDigIF.yml`; the demod/decode example is
   `AquaSnppJpss.yml` ([AWS example](https://docs.aws.amazon.com/ground-station/latest/ug/aqua-snpp-jpss.html)).
 

@@ -35,6 +35,15 @@ Sources:
 
 Only the public downlink can be used on these satellites. Uplink is never allowed.
 
+> **AWS Ground Station team feedback (reported by the project owner, 2026-12-16):** "Uplink can only
+> be enabled after the customer request and pays for spectrum licensing. And that can only be done
+> for a satellite the customer owns or has authorization to operate. It's not possible for PBS
+> satellites." So uplink is (1) opt-in on request, (2) conditional on the customer paying for the
+> spectrum licensing, (3) limited to a satellite the customer owns or is authorized to operate, and
+> (4) excluded for every PBS satellite, whatever the band. Part 2 below (public satellites that accept
+> uplink) is independent of AWS: none of them can be uplinked through AWS Ground Station unless the
+> customer holds that operating authorization.
+
 The account also has two **operator-authorized satellites (non-PBS)**, both approved for
 Stockholm 1 only:
 

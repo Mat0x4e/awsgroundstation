@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -51,7 +51,7 @@
   <p><strong>Légende des faits.</strong>
     <span class="tag t-pub">[AWS]</span> fait public AWS, avec lien ;
     <span class="tag t-pub">[tiers]</span> fait public hors AWS, avec lien ;
-    <span class="tag t-prat">[pratique]</span> constaté sur nos propres contacts (projet) ;
+    <span class="tag t-prat">[retour d'expérience]</span> constaté en conditions réelles, sans détail de mise en œuvre ;
     <span class="tag t-ded">[déduction]</span> raisonnement de l'auteur ;
     <span class="tag t-nv">[non vérifié]</span> à ne pas considérer comme un fait.
     Le sens est porté par le texte de l'étiquette, pas par la couleur seule.</p>
@@ -80,9 +80,9 @@
   <p class="key">Les données d'une passe sont chiffrées en transit, mais le service doit pouvoir les lire pour les démoduler : chiffrer la charge utile « sans déléguer » se fait au niveau de la liaison ou de l'application, côté client, pas dans le service.</p>
   <ul>
     <li><strong>Souveraineté</strong> : on choisit la région de livraison ; la clé de chiffrement du transport (mode Agent) est celle du client, mais le mode que nous utilisons (application dataflow endpoint) repose sur DTLS sans clé client.</li>
-    <li><strong>Interfaces</strong> : trois couches (signal numérisé VITA 49, flux démodulé sur UDP chiffré DTLS, fichiers). Le contact n°10 a validé la deuxième de bout en bout. <span class="tag t-prat">[pratique]</span></li>
+    <li><strong>Interfaces</strong> : trois couches (signal numérisé VITA 49, flux démodulé sur UDP chiffré DTLS, fichiers). Le contact n°10 a validé la deuxième de bout en bout. <span class="tag t-prat">[retour d'expérience]</span></li>
     <li><strong>Sécurité</strong> : la liaison radio vers un satellite public n'est pas à protéger (diffusion publique) ; pour son propre satellite, la protection de la commande (SDLS) est de la responsabilité de l'opérateur. Les incidents publics récents visent le segment sol et ses logiciels.</li>
-    <li><strong>Digital twin</strong> : banc de test du plan de contrôle, sans signal ni données ; il ne peut pas tester DTLS ni le récepteur. Notre compte n'y est pas inscrit à la date du relevé. <span class="tag t-prat">[pratique]</span></li>
+    <li><strong>Digital twin</strong> : banc de test du plan de contrôle, sans signal ni données ; il ne peut pas tester DTLS ni le récepteur. Notre compte n'y est pas inscrit à la date du relevé. <span class="tag t-prat">[retour d'expérience]</span></li>
     <li>La chaîne de traitement d'image est hors périmètre ; elle n'apparaît qu'au titre de la vérification d'un contact.</li>
   </ul>
   <p class="src">Sources : sections suivantes ; liste complète en <a href="#sources">fin de document</a>.</p>
@@ -98,7 +98,7 @@
   <h3>Où vont les données</h3>
   <ul>
     <li>Le signal est reçu physiquement sur l'un des 11 sites d'antennes, puis livré vers la région AWS choisie à la configuration ; la livraison inter-régions ne demande plus de configuration spéciale depuis septembre 2025. <span class="tag t-pub">[AWS]</span></li>
-    <li>Deux sites sont dans l'Union européenne : Irlande et Stockholm. <span class="tag t-ded">[déduction]</span> à partir de la <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">liste des sites</a>. Notre pipeline reçoit à Stockholm et livre dans la région de Francfort. <span class="tag t-prat">[pratique]</span></li>
+    <li>Deux sites sont dans l'Union européenne : Irlande et Stockholm. <span class="tag t-ded">[déduction]</span> à partir de la <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">liste des sites</a>. Notre pipeline reçoit à Stockholm et livre dans la région de Francfort. <span class="tag t-prat">[retour d'expérience]</span></li>
     <li>La réception sur un site se fait sous la licence radio de ce pays ; AWS dépose les licences auprès des régulateurs locaux. <span class="tag t-pub">[AWS]</span></li>
   </ul>
   <h3>Qui détient les clés</h3>
@@ -109,7 +109,7 @@
       <tr><th scope="row">Flux numérisé livré par l'Agent AWS</th><td>Chiffré avec une clé KMS du client déclarée dans le mission profile</td><td>Oui</td></tr>
       <tr><th scope="row">Flux livré par l'application dataflow endpoint (DDX)</th><td>DTLS avec certificats auto-signés, sans configuration</td><td>Non : le certificat est géré par le service</td></tr>
       <tr><th scope="row">Données au repos dans le service</th><td>Chiffrement par défaut, clés détenues par AWS ; clé client possible pour les éphémérides</td><td>Seulement pour les éphémérides</td></tr>
-      <tr><th scope="row">Données déposées dans notre stockage</th><td>Chiffrement côté serveur ; nos dépôts utilisent une clé client <span class="tag t-prat">[pratique]</span></td><td>Oui</td></tr>
+      <tr><th scope="row">Données déposées dans notre stockage</th><td>Chiffrement côté serveur ; nos dépôts utilisent une clé client <span class="tag t-prat">[retour d'expérience]</span></td><td>Oui</td></tr>
     </tbody>
   </table>
   <p>Sources de ce tableau : <span class="tag t-pub">[AWS]</span> pages « chiffrement en transit » et « chiffrement au repos ».</p>
@@ -164,9 +164,9 @@
     Un <em>VPC</em> est un réseau privé virtuel dans une région ; il contient des <em>sous-réseaux</em>. Un <em>groupe de sécurité</em> est un pare-feu virtuel attaché à une interface réseau (ENI) : il liste ce qui peut entrer et sortir. <em>UDP</em> envoie des paquets sans connexion ; <em>DTLS</em> est la version de TLS adaptée à UDP : poignée de main, authentification, chiffrement. <em>VITA 49</em> transporte des échantillons radio numérisés sur IP.
   </div>
   <h3>Ce qu'on a vérifié sur le flux démodulé</h3>
-  <p>Le service ouvre une session DTLS vers l'application dataflow endpoint (DDX) de notre machine réceptrice, puis y envoie les données ; si personne ne répond à la poignée de main, aucune donnée n'est envoyée et le contact est jugé en échec avec un message d'erreur vide. <span class="tag t-pub">[AWS]</span> pour le principe, et c'est ce qui est arrivé à nos contacts n°8 et n°9, qui avaient un simple récepteur UDP. <span class="tag t-prat">[pratique]</span></p>
+  <p>Le service ouvre une session DTLS vers l'application dataflow endpoint (DDX) de notre machine réceptrice, puis y envoie les données ; si personne ne répond à la poignée de main, aucune donnée n'est envoyée et le contact est jugé en échec avec un message d'erreur vide. <span class="tag t-pub">[AWS]</span> pour le principe, et c'est ce qui est arrivé à nos contacts n°8 et n°9, qui avaient un simple récepteur UDP. <span class="tag t-prat">[retour d'expérience]</span></p>
   <div class="case">
-    <strong>Contact n°10 : ce qui a traversé le réseau.</strong> <span class="tag t-prat">[pratique]</span>
+    <strong>Contact n°10 : ce qui a traversé le réseau.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     <ul>
       <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; 946 101 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
       <li>DDX fournit au récepteur local un paquet par trame ; 1 219 512 paquets de 1 024 octets (1,25 Go), aucun abandon, aucune erreur de tampon de réception.</li>
@@ -185,8 +185,8 @@
       <tr><th scope="row">Contraintes machine</th><td>Types d'instances listés, cœurs dédiés</td><td>Au moins 4 vCPU : sur 2 vCPU le service DDX ne démarre pas</td></tr>
     </tbody>
   </table>
-  <p>Source des deux premières lignes et de la dernière : <span class="tag t-prat">[pratique]</span> (confusion des deux modèles à l'origine d'un échec de contact ; inspection de l'image DDX). Source de la ligne chiffrement : <span class="tag t-pub">[AWS]</span> page « chiffrement en transit ».</p>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a> ; relevé du contact n°10 et inspection de l'image DDX (<span class="tag t-prat">[pratique]</span>, vérifiés le 14 décembre 2026).</p>
+  <p>Source des deux premières lignes et de la dernière : <span class="tag t-prat">[retour d'expérience]</span> (confusion des deux modèles à l'origine d'un échec de contact ; inspection de l'image DDX). Source de la ligne chiffrement : <span class="tag t-pub">[AWS]</span> page « chiffrement en transit ».</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a> ; relevé du contact n°10 et inspection de l'image DDX (<span class="tag t-prat">[retour d'expérience]</span>, vérifiés le 14 décembre 2026).</p>
 </section>
 
 <section class="block" id="flux-reservation" aria-labelledby="h-flux">
@@ -210,10 +210,10 @@
     <li><strong>Réserver</strong> la fenêtre choisie (<code>ReserveContact</code>) ; le contact est l'unité de facturation. Annulation possible plus de 15 minutes avant le début. <span class="tag t-pub">[AWS]</span></li>
     <li><strong>Remplacer l'éphéméride</strong> si besoin, jusqu'à 15 minutes avant le début (<code>UpdateContact</code>). <span class="tag t-pub">[AWS]</span></li>
   </ol>
-  <p>Constats chez nous <span class="tag t-prat">[pratique]</span> : le mur de 7 jours est effectif ; le masque d'élévation effectif est d'environ 10° ; une fois la configuration du profil synchrone corrigée, 21 à 34 contacts étaient offerts par station onboardée sur 7 jours (avant, aucun, à cause de deux défauts de configuration). <strong>Le mission profile sur lequel on réserve détermine quel pipeline démarre</strong> : les règles d'événements sont filtrées dessus.</p>
+  <p>Constats chez nous <span class="tag t-prat">[retour d'expérience]</span> : le mur de 7 jours est effectif ; le masque d'élévation effectif est d'environ 10° ; une fois la configuration du profil synchrone corrigée, 21 à 34 contacts étaient offerts par station onboardée sur 7 jours (avant, aucun, à cause de deux défauts de configuration). <strong>Le mission profile sur lequel on réserve détermine quel pipeline démarre</strong> : les règles d'événements sont filtrées dessus.</p>
   <h3>Acquisition : le déroulement d'un contact</h3>
   <table>
-    <caption>Chronologie du contact n°10 (13 décembre 2026) <span class="tag t-prat">[pratique]</span></caption>
+    <caption>Chronologie du contact n°10 (13 décembre 2026) <span class="tag t-prat">[retour d'expérience]</span></caption>
     <thead><tr><th scope="col">Heure (UTC)</th><th scope="col">Événement</th></tr></thead>
     <tbody>
       <tr><th scope="row">11:00</th><td>Événement PREPASS, dix minutes avant le début de la visibilité ; une fonction démarre la machine réceptrice et vérifie qu'elle est prête</td></tr>
@@ -222,8 +222,8 @@
       <tr><th scope="row">11:23</th><td>Événement POSTPASS, contact COMPLETED ; une machine d'états envoie les preuves et les trames dans le stockage, arrête la machine, puis lance le traitement partagé</td></tr>
     </tbody>
   </table>
-  <p>Cas d'échec : un contact FAILED suit le même chemin avec une issue « échec » : preuves envoyées, machine arrêtée, notification, pas de traitement. <span class="tag t-prat">[pratique]</span> Un contact peut passer en échec sans message d'erreur exploitable (voir <a href="#interfaces-protocoles">interfaces</a>).</p>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html">contacts</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.billing.html">facturation</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique</a> ; relevés des contacts du projet (<span class="tag t-prat">[pratique]</span>).</p>
+  <p>Cas d'échec : un contact FAILED suit le même chemin avec une issue « échec » : preuves envoyées, machine arrêtée, notification, pas de traitement. <span class="tag t-prat">[retour d'expérience]</span> Un contact peut passer en échec sans message d'erreur exploitable (voir <a href="#interfaces-protocoles">interfaces</a>).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html">contacts</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.billing.html">facturation</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique</a> ; relevés des contacts du projet (<span class="tag t-prat">[retour d'expérience]</span>).</p>
 </section>
 
 <section class="block" id="monitoring-control" aria-labelledby="h-mon">
@@ -233,12 +233,12 @@
   <ul>
     <li>Événements d'état de contact via EventBridge (PREPASS, PASS, POSTPASS, COMPLETED, FAILED). <span class="tag t-pub">[AWS]</span></li>
     <li>Des métriques CloudWatch par contact, émises dans la région du site du contact (précision de décembre 2025). <span class="tag t-pub">[AWS]</span></li>
-    <li>Rien côté montée : pas de métrique du côté émission ; seul l'écho d'émission permet de contrôler ce qui a été rayonné. <span class="tag t-pub">[AWS]</span> à rapprocher de nos relevés <span class="tag t-prat">[pratique]</span></li>
+    <li>Rien côté montée : pas de métrique du côté émission ; seul l'écho d'émission permet de contrôler ce qui a été rayonné. <span class="tag t-pub">[AWS]</span> à rapprocher de nos relevés <span class="tag t-prat">[retour d'expérience]</span></li>
   </ul>
   <div class="gloss" role="note"><strong class="t">AWS en clair : CloudWatch et SNS.</strong> <em>CloudWatch</em> collecte des métriques et journaux et déclenche des <em>alarmes</em>. <em>SNS</em> envoie une notification (courriel, message) quand une alarme se déclenche.</div>
   <h3>Ce que nous surveillons</h3>
   <table>
-    <caption>Chaîne de contrôle autour d'un contact synchrone <span class="tag t-prat">[pratique]</span></caption>
+    <caption>Chaîne de contrôle autour d'un contact synchrone <span class="tag t-prat">[retour d'expérience]</span></caption>
     <thead><tr><th scope="col">Étape</th><th scope="col">Contrôle</th></tr></thead>
     <tbody>
       <tr><th scope="row">Avant la passe</th><td>Vérification de santé en lecture seule de la machine (sept contrôles) ; délai de démarrage à froid d'environ 89 s, bien en deçà des 10 minutes de préparation</td></tr>
@@ -249,11 +249,11 @@
   </table>
   <h3>Pièges relevés</h3>
   <ul>
-    <li>Le moniteur de DDX affiche parfois « horloge non synchronisée » alors que la synchronisation est bonne : se fier à <code>chronyc</code>. <span class="tag t-prat">[pratique]</span></li>
-    <li>Une exécution de machine d'états « réussie » ne prouve pas le résultat : au contact n°10, l'étape de rendu avait été lancée mais le travail avait été tué par manque de mémoire. La preuve est le produit : fichiers déposés, métrique de produits écrits non nulle et émise après le dépôt, horodatages récents. <span class="tag t-prat">[pratique]</span></li>
-    <li>Un contact en échec peut ne laisser aucun message d'erreur : les preuves brutes (capture du réseau) ont été décisives. <span class="tag t-prat">[pratique]</span></li>
+    <li>Le moniteur de DDX affiche parfois « horloge non synchronisée » alors que la synchronisation est bonne : se fier à <code>chronyc</code>. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Une exécution de machine d'états « réussie » ne prouve pas le résultat : au contact n°10, l'étape de rendu avait été lancée mais le travail avait été tué par manque de mémoire. La preuve est le produit : fichiers déposés, métrique de produits écrits non nulle et émise après le dépôt, horodatages récents. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Un contact en échec peut ne laisser aucun message d'erreur : les preuves brutes (capture du réseau) ont été décisives. <span class="tag t-prat">[retour d'expérience]</span></li>
   </ul>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a> ; relevés du contact n°10 et de la répétition générale (<span class="tag t-prat">[pratique]</span>, vérifiés les 11 et 14 décembre 2026).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a> ; relevés du contact n°10 et de la répétition générale (<span class="tag t-prat">[retour d'expérience]</span>, vérifiés les 11 et 14 décembre 2026).</p>
 </section>
 
 <section class="block" id="ephemerides-temps" aria-labelledby="h-eph">
@@ -271,7 +271,7 @@
   </table>
   <ul>
     <li>Les éphémérides peuvent être chiffrées avec une clé client. Un contact peut recevoir une éphéméride de remplacement jusqu'à 15 minutes avant son début. <span class="tag t-pub">[AWS]</span></li>
-    <li>Pour un satellite public, l'éphéméride est gérée par AWS (chez nous, source Space-Track) ; pour les autres, la création d'une éphéméride personnalisée passe par une activation via le support. <span class="tag t-prat">[pratique]</span></li>
+    <li>Pour un satellite public, l'éphéméride est gérée par AWS (chez nous, source Space-Track) ; pour les autres, la création d'une éphéméride personnalisée passe par une activation via le support. <span class="tag t-prat">[retour d'expérience]</span></li>
     <li>Les règles de fraîcheur et de validation des éphémérides n'ont pas été relues. <span class="tag t-nv">[non vérifié]</span></li>
   </ul>
   <div class="gloss" role="note"><strong class="t">En clair : TLE, OEM.</strong> Le TLE (deux lignes d'éléments orbitaux) est le format public classique, peu précis dans la durée. L'OEM (CCSDS) est une table de positions et vitesses datées, plus précise, recommandée en début de vie (LEOP).</div>
@@ -279,11 +279,11 @@
   <p>La configuration d'émission ne comporte qu'une fréquence centrale fixe, une polarisation et une PIRE : aucune option de précompensation Doppler n'est documentée. Si le service ne la fait pas à partir de l'éphéméride, le modem du client doit décaler le signal lui-même ; à demander à AWS. <span class="tag t-nv">[non vérifié]</span></p>
   <h3>Temps</h3>
   <ul>
-    <li>Le récepteur se synchronise sur Amazon Time Sync par chrony, en UTC ; l'écart relevé est de l'ordre de la microseconde. <span class="tag t-prat">[pratique]</span></li>
-    <li>Tous nos horodatages (événements, noms de fichiers, compteurs) sont en UTC. <span class="tag t-prat">[pratique]</span></li>
-    <li>Les paquets reçus portent des champs d'horodatage (TSI=1 et TSF=2 dans l'en-tête relevé). <span class="tag t-prat">[pratique]</span> Leur sens (UTC, temps réel) est celui du standard VITA 49, non relu pour ce document. <span class="tag t-nv">[non vérifié]</span></li>
+    <li>Le récepteur se synchronise sur Amazon Time Sync par chrony, en UTC ; l'écart relevé est de l'ordre de la microseconde. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Tous nos horodatages (événements, noms de fichiers, compteurs) sont en UTC. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Les paquets reçus portent des champs d'horodatage (TSI=1 et TSF=2 dans l'en-tête relevé). <span class="tag t-prat">[retour d'expérience]</span> Leur sens (UTC, temps réel) est celui du standard VITA 49, non relu pour ce document. <span class="tag t-nv">[non vérifié]</span></li>
   </ul>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html">chiffrement au repos (éphémérides)</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html">contacts</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a> ; dossiers du projet (<span class="tag t-prat">[pratique]</span>).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html">chiffrement au repos (éphémérides)</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html">contacts</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a> ; dossiers du projet (<span class="tag t-prat">[retour d'expérience]</span>).</p>
 </section>
 
 <section class="block" id="securite-chiffrement" aria-labelledby="h-sec">
@@ -295,8 +295,8 @@
     <thead><tr><th scope="col">Tronçon</th><th scope="col">Protection</th></tr></thead>
     <tbody>
       <tr><th scope="row">Liaison radio</th><td>Aucune pour un satellite à diffusion publique, par définition ; n'importe qui peut la recevoir</td></tr>
-      <tr><th scope="row">Antenne vers le client</th><td>Agent : chiffrement par clé KMS du client et correction d'erreur ; DDX : DTLS, certificats auto-signés <span class="tag t-pub">[AWS]</span> (version 1.2 observée <span class="tag t-prat">[pratique]</span>)</td></tr>
-      <tr><th scope="row">Au repos dans notre stockage</th><td>Chiffrement côté serveur avec une clé client <span class="tag t-prat">[pratique]</span></td></tr>
+      <tr><th scope="row">Antenne vers le client</th><td>Agent : chiffrement par clé KMS du client et correction d'erreur ; DDX : DTLS, certificats auto-signés <span class="tag t-pub">[AWS]</span> (version 1.2 observée <span class="tag t-prat">[retour d'expérience]</span>)</td></tr>
+      <tr><th scope="row">Au repos dans notre stockage</th><td>Chiffrement côté serveur avec une clé client <span class="tag t-prat">[retour d'expérience]</span></td></tr>
       <tr><th scope="row">Dans le service</th><td>Le service démodule et décode : il voit les trames en clair, sauf protection de niveau supérieur <span class="tag t-ded">[déduction]</span></td></tr>
     </tbody>
   </table>
@@ -365,7 +365,7 @@
   </ul>
   <h3>Pistes de durcissement côté client</h3>
   <ul>
-    <li>Isoler la machine réceptrice : accès d'administration par un canal authentifié (pas de port ouvert), pare-feu limité à ce qui est nécessaire. Notre récepteur est administré par Systems Manager, et son pare-feu n'autorise en entrée que le flux UDP interne. <span class="tag t-prat">[pratique]</span></li>
+    <li>Isoler la machine réceptrice : accès d'administration par un canal authentifié (pas de port ouvert), pare-feu limité à ce qui est nécessaire. Notre récepteur est administré par Systems Manager, et son pare-feu n'autorise en entrée que le flux UDP interne. <span class="tag t-prat">[retour d'expérience]</span></li>
     <li>Garder à jour les logiciels tiers (DDX, bibliothèques de sécurité, modem) et surveiller leurs avis.</li>
     <li>Protéger le plan de gestion (identités, droits minimaux, clés) autant que la liaison.</li>
   </ul>
@@ -403,13 +403,13 @@
   <p><span class="tag t-pub">[AWS]</span> pour le périmètre. Le twin existe depuis août 2024 dans toutes les régions où le service est disponible. L'inscription du satellite se fait par le questionnaire d'onboarding ; AWS indique qu'elle doit se faire dans un compte de non-production. Le prix indiqué est « nettement plus bas » qu'en production.</p>
   <h3>Où nous en sommes</h3>
   <ul>
-    <li>Notre compte n'est pas inscrit au digital twin à la date du relevé : aucun site « Digital Twin » n'est listé et la liste des contacts y est vide. Une demande d'inscription a été rédigée (brouillon du 18 novembre) ; nos dossiers ne contiennent aucune trace d'envoi ni d'inscription. <span class="tag t-prat">[pratique]</span></li>
-    <li>Tarification relevée par l'API de prix : facturation par contact (et non à la minute) ; la première tranche de 0 à 50 contacts est à 0 USD, puis des tranches à partir de 0,50 USD par contact. On ne sait pas si les 50 contacts gratuits sont mensuels ou uniques. <span class="tag t-prat">[pratique]</span> <span class="tag t-nv">[non vérifié]</span> pour la périodicité, et pour les quotas et le délai d'inscription.</li>
+    <li>Notre compte n'est pas inscrit au digital twin à la date du relevé : aucun site « Digital Twin » n'est listé et la liste des contacts y est vide. Une demande d'inscription a été rédigée (brouillon du 18 novembre) ; nos dossiers ne contiennent aucune trace d'envoi ni d'inscription. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Tarification relevée par l'API de prix : facturation par contact (et non à la minute) ; la première tranche de 0 à 50 contacts est à 0 USD, puis des tranches à partir de 0,50 USD par contact. On ne sait pas si les 50 contacts gratuits sont mensuels ou uniques. <span class="tag t-prat">[retour d'expérience]</span> <span class="tag t-nv">[non vérifié]</span> pour la périodicité, et pour les quotas et le délai d'inscription.</li>
     <li>L'exigence d'un compte de non-production n'est pas vérifiée comme appliquée. <span class="tag t-nv">[non vérifié]</span></li>
   </ul>
   <h3>Ce que le twin aurait couvert, et ce qui l'a été autrement</h3>
   <div class="case">
-    <strong>Répétition générale (« dry run ») et contact n°10.</strong> <span class="tag t-prat">[pratique]</span>
+    <strong>Répétition générale (« dry run ») et contact n°10.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     <ul>
       <li>La répétition générale n'a <em>pas</em> utilisé le digital twin : elle a déclenché la vraie fonction et la vraie machine d'états avec un événement de test, sur la vraie machine réceptrice, dans les mêmes conditions que le live (mêmes droits, machine arrêtée au départ).</li>
       <li>Résultats : démarrage à froid prêt en environ 88,6 s (une valeur isolée à 32 s) ; DDX répond en environ 5 ms à une poignée de main DTLS rejouée (HelloVerifyRequest), ce qui est la seule preuve DTLS possible sans le client réel d'AWS.</li>
@@ -417,7 +417,7 @@
     </ul>
   </div>
   <p>Conclusion : le twin sert à tester l'automatisation et les régressions de configuration (deux défauts de configuration avaient laissé le profil synchrone sans aucun contact offert pendant un mois) ; le plan de données exige au moins un contact réel.</p>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a> ; <a href="https://aws.amazon.com/about-aws/whats-new/2024/08/digital-twin-available-aws-ground-station/">annonce d'août 2024</a> ; <a href="https://aws.amazon.com/blogs/publicsector/test-and-integrate-ground-segment-with-aws-ground-station-digital-twin/">billet AWS sur le test et l'intégration</a> ; dossiers du projet : demande d'inscription, répétition générale, relevé du contact n°10 (<span class="tag t-prat">[pratique]</span>).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a> ; <a href="https://aws.amazon.com/about-aws/whats-new/2024/08/digital-twin-available-aws-ground-station/">annonce d'août 2024</a> ; <a href="https://aws.amazon.com/blogs/publicsector/test-and-integrate-ground-segment-with-aws-ground-station-digital-twin/">billet AWS sur le test et l'intégration</a> ; dossiers du projet : demande d'inscription, répétition générale, relevé du contact n°10 (<span class="tag t-prat">[retour d'expérience]</span>).</p>
 </section>
 
 <section class="block" id="uplink" aria-labelledby="h-up">
@@ -439,7 +439,7 @@
 
 <section class="block" id="sources" aria-labelledby="h-src">
   <h2 id="h-src">Sources et limites</h2>
-  <p>Pages consultées le 16 décembre 2026. Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[pratique]</span> proviennent des relevés de contacts et de la documentation interne du projet, non publics ; ils ne portent ici ni identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau.</p>
+  <p>Pages consultées le 16 décembre 2026. Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> proviennent des relevés de contacts et de la documentation interne du projet, non publics ; ils ne portent ici ni identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau.</p>
   <h3>AWS</h3>
   <ul>
     <li><a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a></li>

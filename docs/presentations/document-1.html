@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -51,7 +51,7 @@
   <p><strong>Légende des faits.</strong>
     <span class="tag t-pub">[AWS]</span> fait public AWS, avec lien ;
     <span class="tag t-pub">[tiers]</span> fait public hors AWS, avec lien ;
-    <span class="tag t-prat">[pratique]</span> constaté sur nos propres contacts (projet) ;
+    <span class="tag t-prat">[retour d'expérience]</span> constaté en conditions réelles, sans détail de mise en œuvre ;
     <span class="tag t-ded">[déduction]</span> raisonnement de l'auteur ;
     <span class="tag t-nv">[non vérifié]</span> à ne pas considérer comme un fait.
     Le sens est porté par le texte de l'étiquette, pas par la couleur seule.</p>
@@ -87,7 +87,7 @@
   <ul>
     <li>11 sites d'antennes, entre le sud de l'Amérique du Sud et la Scandinavie ; aucun site AWS en haute latitude polaire. <span class="tag t-pub">[AWS]</span></li>
     <li>Deux chemins de données au choix : asynchrone (fichiers dans un stockage) ou synchrone (flux temps réel vers une machine virtuelle).</li>
-    <li>Contact n°10 du projet : premier contact synchrone réussi avec le récepteur d'application dataflow endpoint (DDX), passe complète récupérée sans perte. <span class="tag t-prat">[pratique]</span> Voir <a href="#architecture-technique">architecture technique</a>.</li>
+    <li>Contact n°10 du projet : premier contact synchrone réussi avec le récepteur d'application dataflow endpoint (DDX), passe complète récupérée sans perte. <span class="tag t-prat">[retour d'expérience]</span> Voir <a href="#architecture-technique">architecture technique</a>.</li>
     <li>Ce document ne traite pas la chaîne de traitement d'image, hors périmètre. Le document 2 approfondit souveraineté, interfaces, sécurité et digital twin.</li>
   </ul>
   <p class="src">Sources : sections suivantes ; liste complète en <a href="#sources">fin de document</a>.</p>
@@ -156,7 +156,7 @@
     </tbody>
   </table>
   <p><span class="tag t-pub">[AWS]</span> pour la liste et les rattachements. <span class="tag t-ded">[déduction]</span> pour les latitudes : AWS ne publie pas de coordonnées dans les pages consultées. Les antennes de Séoul ne sont plus prises en charge depuis le 16 juin 2026. Les données d'un site peuvent être livrées vers n'importe quelle région supportée. Il existe aussi des « antennes dédiées » construites sur mesure et gérées par AWS, hors des sites publics (lieux et capacités non publiés ; contact via le support AWS).</p>
-  <p><strong>Lecture pour un opérateur :</strong> un satellite héliosynchrone voit chaque orbite depuis un site de haute latitude, mais seulement quelques passes par jour depuis un site de latitude moyenne. L'accès réel dépend aussi du masque d'élévation : nous observons un masque effectif d'environ 10° <span class="tag t-prat">[pratique]</span>, sans valeur publique trouvée.</p>
+  <p><strong>Lecture pour un opérateur :</strong> un satellite héliosynchrone voit chaque orbite depuis un site de haute latitude, mais seulement quelques passes par jour depuis un site de latitude moyenne. L'accès réel dépend aussi du masque d'élévation : nous observons un masque effectif d'environ 10° <span class="tag t-prat">[retour d'expérience]</span>, sans valeur publique trouvée.</p>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">sites</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dedicated-antennas.html">antennes dédiées</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a>.</p>
 </section>
 
@@ -190,16 +190,16 @@
     <li><strong>Synchrone</strong> : le signal est démodulé et décodé par le service, puis transmis en temps réel à une machine virtuelle du client. <span class="tag t-pub">[AWS]</span></li>
   </ul>
   <div class="case">
-    <strong>Contact n°10, premier contact synchrone réussi du projet.</strong> <span class="tag t-prat">[pratique]</span>
+    <strong>Contact n°10, premier contact synchrone réussi du projet.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     Satellite polaire d'observation (NOAA-20), site de Stockholm, passe de 11 minutes avec une élévation maximale de 80°, mode synchrone démodulé et décodé, récepteur sur une machine virtuelle EC2 avec l'application dataflow endpoint (DDX).
     <ul>
       <li>Session DTLS établie ; 946 101 paquets reçus côté réseau étendu, aucun paquet perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
       <li>Passe complète récupérée : 1 219 512 trames de 1 024 octets (1,25 Go), aucune perte à l'écoute.</li>
       <li>Facturé 120 USD : 11 min 01 s arrondies à 12 minutes à 10 USD la minute.</li>
-      <li>Les deux contacts synchrones précédents (n°8 et n°9) avaient échoué et n'ont pas été facturés <span class="tag t-prat">[pratique]</span> ; AWS ne documente pas cette règle, il ne faut pas la tenir pour acquise.</li>
+      <li>Les deux contacts synchrones précédents (n°8 et n°9) avaient échoué et n'ont pas été facturés <span class="tag t-prat">[retour d'expérience]</span> ; AWS ne documente pas cette règle, il ne faut pas la tenir pour acquise.</li>
     </ul>
   </div>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">choix synchrone / asynchrone</a> ; relevé de contact du projet (<span class="tag t-prat">[pratique]</span>, vérifié le 14 décembre 2026).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">choix synchrone / asynchrone</a> ; relevé de contact du projet (<span class="tag t-prat">[retour d'expérience]</span>, vérifié le 14 décembre 2026).</p>
 </section>
 
 <section class="block" id="usages-meteo" aria-labelledby="h-meteo">
@@ -274,7 +274,7 @@
       <tr><th scope="row">Source</th><td colspan="2"><span class="tag t-pub">[AWS]</span> <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a></td></tr>
     </tbody>
   </table>
-  <p><strong>Fonctionnement observé en synchrone</strong> <span class="tag t-prat">[pratique]</span> : l'événement PREPASS déclenche le démarrage et l'armement du récepteur environ 10 minutes avant le début de la visibilité ; il lui faut environ 90 secondes pour être prêt. Les paquets reçus portent tous le même type VITA 49 « données d'extension » ; des alarmes surveillent l'état de préparation. Le contact n°10 a validé pour la première fois ce chemin de bout en bout.</p>
+  <p><strong>Fonctionnement observé en synchrone</strong> <span class="tag t-prat">[retour d'expérience]</span> : l'événement PREPASS déclenche le démarrage et l'armement du récepteur environ 10 minutes avant le début de la visibilité ; il lui faut environ 90 secondes pour être prêt. Les paquets reçus portent tous le même type VITA 49 « données d'extension » ; des alarmes surveillent l'état de préparation. Le contact n°10 a validé pour la première fois ce chemin de bout en bout.</p>
   <h3>Services AWS connexes</h3>
   <table>
     <caption>Services utilisés autour du contact, expliqués en une phrase</caption>
@@ -298,7 +298,7 @@
     <li>Un client peut autoriser d'autres comptes AWS à planifier des contacts pour son satellite. <span class="tag t-pub">[AWS]</span></li>
     <li>Un partenaire de service peut s'interposer (voir <a href="#clients-integrations">partenariats</a>).</li>
   </ul>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; relevé du contact n°10 (<span class="tag t-prat">[pratique]</span>).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; relevé du contact n°10 (<span class="tag t-prat">[retour d'expérience]</span>).</p>
 </section>
 
 <section class="block" id="offre-tarif-sla" aria-labelledby="h-tarif">
@@ -311,14 +311,14 @@
     <li>La licence de spectre par site est chiffrée sur devis après le questionnaire d'onboarding. <span class="tag t-pub">[AWS]</span></li>
   </ul>
   <table>
-    <caption>Tarifs à la minute relevés le 1er septembre 2026 par l'API de prix AWS <span class="tag t-prat">[pratique]</span></caption>
+    <caption>Tarifs à la minute relevés le 1er septembre 2026 par l'API de prix AWS <span class="tag t-prat">[retour d'expérience]</span></caption>
     <thead><tr><th scope="col">Sites</th><th scope="col">Étroite</th><th scope="col">Large</th></tr></thead>
     <tbody>
       <tr><th scope="row">Bahreïn, Le Cap, Irlande, Ohio, Oregon, Singapour, Stockholm</th><td>10 USD</td><td>22 USD</td></tr>
       <tr><th scope="row">Alaska, Dubbo, Hawaï, Punta Arenas</th><td>15 USD</td><td>25 USD</td></tr>
     </tbody>
   </table>
-  <p>La page de prix web n'affiche pas ces chiffres ; ils viennent de l'API Price List. Exemple facturé : contact n°10, 12 minutes à 10 USD, soit 120 USD. <span class="tag t-prat">[pratique]</span></p>
+  <p>La page de prix web n'affiche pas ces chiffres ; ils viennent de l'API Price List. Exemple facturé : contact n°10, 12 minutes à 10 USD, soit 120 USD. <span class="tag t-prat">[retour d'expérience]</span></p>
   <p>Annulation : possible plus de 15 minutes avant le début ; l'arrêt d'un contact en cours est facturé selon des scénarios précisés par AWS. <span class="tag t-pub">[AWS]</span></p>
   <h3>SLA</h3>
   <p>Un SLA publié existe (dernière mise à jour le 2 mai 2022) : 99,9 % de disponibilité mensuelle par région. Crédits de service de 10 % si le taux est entre 99,0 % et 99,9 %, 25 % entre 95,0 % et 99,0 %, 100 % en dessous de 95,0 %. <span class="tag t-pub">[AWS]</span> La disponibilité est calculée par tranches de 5 minutes à partir de la part de requêtes d'API (réserver, lister, annuler) sans erreur 500 ou 503. Elle ne mesure donc ni la réussite d'un contact ni la qualité de la liaison. <span class="tag t-ded">[déduction]</span> (lecture de l'auteur) Le crédit se demande auprès du support.</p>
@@ -363,10 +363,10 @@
       <tr><th scope="row">Descente numérisée, bande étroite</th><td>VITA 49 (signal data)</td><td>Oui <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Descente numérisée, bande large</th><td>Format AWS « Class 2 »</td><td>Format propre, détails fournis à l'onboarding <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Montée et écho</th><td>VITA 49 (signal data)</td><td>Oui <span class="tag t-pub">[AWS]</span></td></tr>
-      <tr><th scope="row">Démodulé / décodé</th><td>Extension du cadre VITA 49</td><td>Oui ; observé : paquets d'extension, trames de 1 024 octets <span class="tag t-prat">[pratique]</span></td></tr>
+      <tr><th scope="row">Démodulé / décodé</th><td>Extension du cadre VITA 49</td><td>Oui ; observé : paquets d'extension, trames de 1 024 octets <span class="tag t-prat">[retour d'expérience]</span></td></tr>
       <tr><th scope="row">Contenu des trames NOAA-20</th><td>CADU CCSDS</td><td>Oui, côté satellite</td></tr>
       <tr><th scope="row">Éphémérides</th><td>TLE, OEM CCSDS, azimut-élévation</td><td>Oui, avec restrictions <span class="tag t-pub">[AWS]</span></td></tr>
-      <tr><th scope="row">Protocoles sol type SLE</th><td>CCSDS SLE</td><td>Non fourni par AWS ; proposé par KSAT <span class="tag t-prat">[pratique]</span></td></tr>
+      <tr><th scope="row">Protocoles sol type SLE</th><td>CCSDS SLE</td><td>Non fourni par AWS ; proposé par KSAT <span class="tag t-prat">[retour d'expérience]</span></td></tr>
       <tr><th scope="row">Sécurité de la liaison (SDLS)</th><td>CCSDS 355.1-B-1</td><td>Aucune mention dans la documentation AWS consultée <span class="tag t-nv">[non vérifié]</span></td></tr>
     </tbody>
   </table>
@@ -426,9 +426,9 @@
     <tbody>
       <tr><th scope="row">Aqua</th><td>Plus supporté par AWS depuis le 30 novembre 2024, selon un billet AWS, alors que la page d'onboarding le liste encore. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">SNPP</th><td>NOAA a cessé la livraison des données le 2 novembre 2026 ; désorbitation prévue en décembre 2026. <span class="tag t-pub">[tiers]</span></td></tr>
-      <tr><th scope="row">NOAA-20</th><td>Utilisé par le projet (contact n°10). <span class="tag t-prat">[pratique]</span></td></tr>
+      <tr><th scope="row">NOAA-20</th><td>Utilisé par le projet (contact n°10). <span class="tag t-prat">[retour d'expérience]</span></td></tr>
       <tr><th scope="row">Terra</th><td>Statut opérationnel non vérifié. <span class="tag t-nv">[non vérifié]</span></td></tr>
-      <tr><th scope="row">NOAA-21</th><td>Absent de la liste AWS, mais onboardé dans notre compte pour plusieurs sites. <span class="tag t-prat">[pratique]</span></td></tr>
+      <tr><th scope="row">NOAA-21</th><td>Absent de la liste AWS, mais onboardé dans notre compte pour plusieurs sites. <span class="tag t-prat">[retour d'expérience]</span></td></tr>
     </tbody>
   </table>
   <h3>Procédure pour ajouter un satellite</h3>
@@ -444,7 +444,7 @@
   <ul>
     <li>Il teste le plan de contrôle (réservation, événements, automatisation), pas le signal ni le débit. <span class="tag t-pub">[AWS]</span> Il ne livre aucune donnée ni télémétrie.</li>
     <li>Disponible dans toutes les régions où le service existe. <span class="tag t-pub">[AWS]</span></li>
-    <li>Notre répétition générale n'a pas utilisé le digital twin (notre compte n'y est pas inscrit) : elle a exercé la vraie chaîne d'automatisation avec un événement de test (démarrage du récepteur à froid en environ 89 s) avant le contact n°10, qui a validé la session DTLS réelle et le débit réel. <span class="tag t-prat">[pratique]</span></li>
+    <li>Notre répétition générale n'a pas utilisé le digital twin (notre compte n'y est pas inscrit) : elle a exercé la vraie chaîne d'automatisation avec un événement de test (démarrage du récepteur à froid en environ 89 s) avant le contact n°10, qui a validé la session DTLS réelle et le débit réel. <span class="tag t-prat">[retour d'expérience]</span></li>
   </ul>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a> ; <a href="https://www.nesdis.noaa.gov/news/cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-onafter-november-2-2026">NOAA, arrêt de S-NPP</a> ; <a href="https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/">billet AWS sur l'observation de la Terre</a>.</p>
 </section>
@@ -464,7 +464,7 @@
 
 <section class="block" id="sources" aria-labelledby="h-src">
   <h2 id="h-src">Sources</h2>
-  <p>Toutes les pages ci-dessous ont été consultées le 16 décembre 2026. Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[pratique]</span> proviennent des relevés de contacts et de la documentation interne du projet, non publics.</p>
+  <p>Toutes les pages ci-dessous ont été consultées le 16 décembre 2026. Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> proviennent des relevés de contacts et de la documentation interne du projet, non publics.</p>
   <h3>AWS</h3>
   <ul>
     <li><a href="https://aws.amazon.com/ground-station/">Page produit</a>, <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a>, <a href="https://aws.amazon.com/ground-station/sla/">SLA</a></li>

@@ -189,17 +189,16 @@ module "sync_pipeline" {
   count  = var.enable_sync_pipeline ? 1 : 0
   source = "./modules/sync_pipeline"
 
-  project_name           = var.project_name
-  environment            = var.environment
-  account_id             = data.aws_caller_identity.current.account_id
-  satellite_norad_id     = var.satellite_norad_id
-  satellite_id           = var.satellite_id
-  satellite_onboarded    = var.satellite_onboarded
-  groundstation_role_arn = module.security.groundstation_role_arn
-  kms_key_arn            = module.security.kms_key_arn
-  kms_key_id             = module.security.kms_key_id
-  sns_topic_arn          = module.security.sns_topic_arn
-  tags                   = local.common_tags
+  project_name        = var.project_name
+  environment         = var.environment
+  account_id          = data.aws_caller_identity.current.account_id
+  satellite_norad_id  = var.satellite_norad_id
+  satellite_id        = var.satellite_id
+  satellite_onboarded = var.satellite_onboarded
+  kms_key_arn         = module.security.kms_key_arn
+  kms_key_id          = module.security.kms_key_id
+  sns_topic_arn       = module.security.sns_topic_arn
+  tags                = local.common_tags
 
   # Temporary network canary Lambda (validates the GS ENI -> receiver UDP path).
   enable_network_canary = var.enable_network_canary

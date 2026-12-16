@@ -418,8 +418,8 @@ resource "awscc_groundstation_dataflow_endpoint_group" "receiver" {
         mtu = 1500
       }
       security_details = {
-        role_arn           = var.groundstation_role_arn
-        security_group_ids = [aws_security_group.receiver.id]
+        role_arn           = aws_iam_role.dfeg.arn
+        security_group_ids = [aws_security_group.dataflow_endpoint.id]
         subnet_ids         = [data.aws_subnets.default.ids[0]]
       }
     }

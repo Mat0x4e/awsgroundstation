@@ -30,11 +30,6 @@ variable "satellite_onboarded" {
   default     = false
 }
 
-variable "groundstation_role_arn" {
-  description = "ARN of the IAM role for Ground Station service data delivery (from modules/security)"
-  type        = string
-}
-
 variable "kms_key_arn" {
   description = "ARN of the shared KMS key (from modules/security)"
   type        = string

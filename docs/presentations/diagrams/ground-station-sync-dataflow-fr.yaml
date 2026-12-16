@@ -1,0 +1,126 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+  # Reference diagram (neutral): AWS Ground Station synchronous contact with a dataflow endpoint.
+  # Render (repo root):
+  #   awsdac docs/presentations/diagrams/ground-station-sync-dataflow-fr.yaml -o docs/presentations/assets/ground-station-sync-dataflow-fr.png -f
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - Body
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Contact synchrone AWS Ground Station avec un dataflow endpoint"
+      Align: center
+    Body:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Satellite
+        - AWSCloud
+    Satellite:
+      Type: AWS::Diagram::Resource
+      Preset: "Satellite"
+      Title: "Satellite"
+      Align: center
+    AWSCloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: horizontal
+      Align: center
+      Children:
+        - Antenna
+        - Customer
+    Antenna:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Site d'antenne"
+      Align: center
+    Customer:
+      Type: AWS::Region
+      Title: "Région AWS du client"
+      Children:
+        - VPC
+        - Storage
+    VPC:
+      Type: AWS::EC2::VPC
+      Title: "VPC du client"
+      Children:
+        - Subnet
+    Subnet:
+      Type: AWS::EC2::Subnet
+      Preset: PrivateSubnet
+      Title: "Sous-réseau"
+      Children:
+        - DataENI
+        - Receiver
+    DataENI:
+      Type: AWS::EC2::NetworkInterface
+      Title: "ENI dataflow"
+    Receiver:
+      Type: AWS::EC2::Instance
+      Title: "EC2 : application DDX"
+    Storage:
+      Type: AWS::Diagram::VerticalStack
+      Children:
+        - App
+        - Bucket
+    App:
+      Type: AWS::Diagram::Resource
+      Preset: "Client"
+      Title: "Application du client"
+      Align: center
+    Bucket:
+      Type: AWS::S3::Bucket
+      Title: "Stockage des données"
+      Align: center
+  Links:
+    - Source: Satellite
+      SourcePosition: E
+      Target: Antenna
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "1 Liaison RF"
+    - Source: Antenna
+      SourcePosition: E
+      Target: DataENI
+      TargetPosition: W
+      LineStyle: dashed
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        TargetLeft:
+          Title: "2 Flux DTLS"
+    - Source: DataENI
+      SourcePosition: E
+      Target: Receiver
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "3"
+    - Source: Receiver
+      SourcePosition: E
+      Target: App
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "4 Flux en temps réel"
+    - Source: App
+      SourcePosition: S
+      Target: Bucket
+      TargetPosition: N
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "5 Stockage"

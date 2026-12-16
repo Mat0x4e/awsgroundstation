@@ -1,0 +1,478 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS Ground Station : souveraineté, interfaces, sécurité et digital twin</title>
+<style>
+  :root { --ink:#1b2430; --muted:#4a5565; --line:#c9d1dc; --bg-soft:#f3f6fa; --accent:#0b5cad; --warn:#8a4b00; --ok:#0d6b3a; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); line-height: 1.55; margin: 0; background: #fff; }
+  main, header.top, footer { max-width: 1100px; margin: 0 auto; padding: 0 1.25rem; }
+  header.top { padding-top: 2rem; }
+  h1 { font-size: 2rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.45rem; margin: 0 0 .6rem; border-bottom: 2px solid var(--accent); padding-bottom: .25rem; }
+  h3 { font-size: 1.1rem; margin: 1.2rem 0 .4rem; }
+  a { color: var(--accent); }
+  a:focus, summary:focus { outline: 3px solid #f0a000; outline-offset: 2px; }
+  code { background: var(--bg-soft); padding: .05rem .3rem; border-radius: 3px; font-size: .92em; }
+  .meta { color: var(--muted); font-size: .95rem; }
+  nav.toc { background: var(--bg-soft); border: 1px solid var(--line); border-radius: 6px; padding: .8rem 1.2rem; margin: 1.2rem 0; }
+  nav.toc ol { columns: 2; margin: .3rem 0; padding-left: 1.3rem; }
+  section.block { border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.25rem 1.1rem; margin: 1.5rem 0; page-break-inside: avoid; }
+  .key { background: #e8f1fb; border-left: 5px solid var(--accent); padding: .5rem .8rem; margin: .5rem 0 .9rem; font-weight: 600; }
+  .gloss { background: #fff8e6; border: 1px solid #e0c36a; border-radius: 6px; padding: .5rem .9rem; margin: .8rem 0; font-size: .96rem; }
+  .gloss strong.t { color: var(--warn); }
+  .case { background: #eaf6ee; border: 1px solid #8cc9a0; border-radius: 6px; padding: .5rem .9rem; margin: .8rem 0; }
+  .tag { font-weight: 700; font-size: .85em; padding: .02rem .35rem; border-radius: 3px; white-space: nowrap; }
+  .t-prat { background: #dff3e6; color: var(--ok); border: 1px solid var(--ok); }
+  .t-pub { background: #e8f1fb; color: var(--accent); border: 1px solid var(--accent); }
+  .t-ded { background: #fff0d6; color: var(--warn); border: 1px solid var(--warn); }
+  .t-nv { background: #fde7e7; color: #8f1d1d; border: 1px solid #8f1d1d; }
+  .t-na { background: #f0e6fa; color: #5a1e8a; border: 1px solid #5a1e8a; }
+  table { border-collapse: collapse; width: 100%; margin: .6rem 0; font-size: .95rem; }
+  th, td { border: 1px solid var(--line); padding: .35rem .55rem; text-align: left; vertical-align: top; }
+  th { background: var(--bg-soft); }
+  caption { text-align: left; font-weight: 600; margin-bottom: .3rem; }
+  figure { margin: 1rem 0; }
+  figure img, figure svg { max-width: 100%; height: auto; border: 1px solid var(--line); background: #fff; }
+  figcaption { color: var(--muted); font-size: .9rem; }
+  .src { color: var(--muted); font-size: .88rem; border-top: 1px dashed var(--line); margin-top: .8rem; padding-top: .4rem; }
+  .skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; background: #fff; padding: .4rem; z-index: 5; }
+  footer { padding-bottom: 3rem; color: var(--muted); font-size: .9rem; }
+  @media (max-width: 700px) { nav.toc ol { columns: 1; } }
+  @media print { nav.toc ol { columns: 1; } section.block { border-color: #999; } a { color: #000; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#resume">Aller au contenu</a>
+<header class="top">
+  <h1>AWS Ground Station : souveraineté, interfaces, sécurité et digital twin</h1>
+  <p class="meta">Document 2 sur 2 (approfondissement du <a href="document-1.html">document 1</a>). Date de relevé : 16 décembre 2026. Public : spécialistes des satellites, débutants sur AWS. Les chiffres volatils portent leur date de vérification.</p>
+  <p><strong>Légende des faits.</strong>
+    <span class="tag t-pub">[AWS]</span> fait public AWS, avec lien ;
+    <span class="tag t-pub">[tiers]</span> fait public hors AWS, avec lien ;
+    <span class="tag t-prat">[retour d'expérience]</span> constaté en conditions réelles, sans détail de mise en œuvre ;
+    <span class="tag t-na">[notre architecture]</span> choix de conception de notre mise en œuvre ;
+    <span class="tag t-ded">[déduction]</span> raisonnement de l'auteur ;
+    <span class="tag t-nv">[non vérifié]</span> à ne pas considérer comme un fait.
+    Le sens est porté par le texte de l'étiquette, pas par la couleur seule.</p>
+  <nav class="toc" aria-label="Table des matières">
+    <strong>Sommaire</strong>
+    <ol>
+      <li><a href="#resume">Résumé</a></li>
+      <li><a href="#souverainete">Cas d'usage : souveraineté</a></li>
+      <li><a href="#interfaces-protocoles">Interfaces et interconnexion : protocoles</a></li>
+      <li><a href="#flux-reservation">Types de flux, réservation et acquisition des contacts</a></li>
+      <li><a href="#monitoring-control">Monitoring et contrôle</a></li>
+      <li><a href="#ephemerides-temps">Éphémérides et gestion du temps</a></li>
+      <li><a href="#securite-chiffrement">Sécurité : chiffrement dans les deux sens</a></li>
+      <li><a href="#securite-cve">Sécurité : vulnérabilités et attaques récentes</a></li>
+      <li><a href="#digital-twin">Digital twin en profondeur</a></li>
+      <li><a href="#uplink">Uplink, Citizen-Band et satellites publics</a></li>
+      <li><a href="#sources">Sources et limites</a></li>
+    </ol>
+  </nav>
+</header>
+
+<main>
+
+<section class="block" id="resume" aria-labelledby="h-resume">
+  <h2 id="h-resume">Résumé</h2>
+  <p class="key">Les données d'une passe sont chiffrées en transit, mais le service doit pouvoir les lire pour les démoduler : chiffrer la charge utile « sans déléguer » se fait au niveau de la liaison ou de l'application, côté client, pas dans le service.</p>
+  <ul>
+    <li><strong>Souveraineté</strong> : on choisit la région de livraison ; la clé de chiffrement du transport (mode Agent) est celle du client, mais le mode que nous utilisons (application dataflow endpoint) <span class="tag t-na">[notre architecture]</span> repose sur DTLS sans clé client.</li>
+    <li><strong>Interfaces</strong> : trois couches (signal numérisé VITA 49, flux démodulé sur UDP chiffré DTLS, fichiers). Ce chemin a été validé de bout en bout en conditions réelles. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li><strong>Sécurité</strong> : la liaison radio vers un satellite public n'est pas à protéger (diffusion publique) ; pour son propre satellite, la protection de la commande (SDLS) est de la responsabilité de l'opérateur. Les incidents publics récents visent le segment sol et ses logiciels.</li>
+    <li><strong>Digital twin</strong> : banc de test du plan de contrôle, sans signal ni données ; il ne peut pas tester DTLS ni le récepteur. L'accès est soumis à une demande d'inscription. <span class="tag t-pub">[AWS]</span></li>
+    <li>La chaîne de traitement d'image est hors périmètre ; elle n'apparaît qu'au titre de la vérification d'un contact.</li>
+  </ul>
+  <p class="src">Sources : sections suivantes ; liste complète en <a href="#sources">fin de document</a>.</p>
+</section>
+
+<section class="block" id="souverainete" aria-labelledby="h-sou">
+  <h2 id="h-sou">Cas d'usage : souveraineté</h2>
+  <p class="key">Trois questions : où les données sont stockées et traitées, qui détient les clés, et qui peut y accéder. AWS permet de maîtriser la première, partiellement la deuxième, et la troisième relève du cadre juridique.</p>
+  <div class="gloss" role="note" aria-label="AWS en clair : région et clé gérée par le client">
+    <strong class="t">AWS en clair : région, KMS et clé gérée par le client.</strong>
+    Une <em>région</em> est un ensemble de centres de données dans une zone géographique ; on choisit celle où ses ressources vivent. <em>KMS</em> (Key Management Service) crée et garde des clés de chiffrement. Une <em>clé gérée par le client</em> (CMK) est une clé KMS dont le client contrôle la politique d'accès (qui peut l'utiliser, quand la désactiver), par opposition à une clé détenue par AWS.
+  </div>
+  <h3>Où vont les données</h3>
+  <ul>
+    <li>Le signal est reçu physiquement sur l'un des 11 sites d'antennes, puis livré vers la région AWS choisie à la configuration ; la livraison inter-régions ne demande plus de configuration spéciale depuis septembre 2025. <span class="tag t-pub">[AWS]</span></li>
+    <li>Deux sites sont dans l'Union européenne : Irlande et Stockholm. <span class="tag t-ded">[déduction]</span> à partir de la <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">liste des sites</a>. Les données peuvent être livrées vers n'importe quelle région AWS prise en charge. <span class="tag t-pub">[AWS]</span></li>
+    <li>La réception sur un site se fait sous la licence radio de ce pays ; AWS dépose les licences auprès des régulateurs locaux. <span class="tag t-pub">[AWS]</span></li>
+  </ul>
+  <h3>Qui détient les clés</h3>
+  <table>
+    <caption>Les clés selon le mode et l'élément protégé</caption>
+    <thead><tr><th scope="col">Élément</th><th scope="col">Protection</th><th scope="col">Clé du client ?</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Flux numérisé livré par l'Agent AWS</th><td>Chiffré avec une clé KMS du client déclarée dans le mission profile</td><td>Oui</td></tr>
+      <tr><th scope="row">Flux livré par l'application dataflow endpoint (DDX)</th><td>DTLS avec certificats auto-signés, sans configuration</td><td>Non : le certificat est géré par le service</td></tr>
+      <tr><th scope="row">Données au repos dans le service</th><td>Chiffrement par défaut, clés détenues par AWS ; clé client possible pour les éphémérides</td><td>Seulement pour les éphémérides</td></tr>
+      <tr><th scope="row">Données déposées dans le stockage du client</th><td>Chiffrement côté serveur avec une clé client configurable <span class="tag t-na">[notre architecture]</span></td><td>Oui</td></tr>
+    </tbody>
+  </table>
+  <p>Sources de ce tableau : <span class="tag t-pub">[AWS]</span> pages « chiffrement en transit » et « chiffrement au repos ».</p>
+  <h3>Chiffrer la charge utile sans déléguer : ce qui est possible</h3>
+  <p>Cette exigence n'est pas prioritaire ; l'analyse est donnée pour mémoire.</p>
+  <ul>
+    <li>Le transport vers le client n'est pas hors de portée du service : l'Agent utilise une clé que le service doit pouvoir employer, et DDX termine lui-même la session DTLS. <span class="tag t-ded">[déduction]</span></li>
+    <li>Une protection appliquée par le satellite ou l'application (par exemple SDLS, voir <a href="#securite-chiffrement">sécurité</a>) traverse le service sans qu'il la connaisse : en signal numérisé (DigIF), il ne voit que des échantillons. <span class="tag t-ded">[déduction]</span></li>
+    <li>En mode démodulé et décodé, la documentation ne dit pas si des trames protégées sont transmises intactes. <span class="tag t-nv">[non vérifié]</span></li>
+  </ul>
+  <h3>Cadre juridique</h3>
+  <p>Les lois à portée extraterritoriale visant les fournisseurs de cloud (par exemple le CLOUD Act américain) sont à instruire avec un conseil juridique : aucune source n'a été consultée pour ce document et il ne vaut pas avis juridique. <span class="tag t-nv">[non vérifié]</span> La liste des régions européennes équipées de sites et les engagements contractuels de localisation des données n'ont pas été étudiés ici. <span class="tag t-nv">[non vérifié]</span></p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html">chiffrement au repos</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">sites</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a>.</p>
+</section>
+
+<section class="block" id="interfaces-protocoles" aria-labelledby="h-int">
+  <h2 id="h-int">Interfaces et interconnexion : protocoles</h2>
+  <p class="key">Trois couches : le signal radio numérisé (VITA 49), le flux démodulé (UDP chiffré par DTLS) et les fichiers (S3). Ce chemin a été validé de bout en bout en conditions réelles.</p>
+  <figure>
+    <svg role="img" aria-labelledby="svg1-t svg1-d" viewBox="0 0 900 330" width="900" height="330" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, Arial, sans-serif" font-size="14">
+      <title id="svg1-t">Trois couches d'interface d'AWS Ground Station</title>
+      <desc id="svg1-d">Trois lignes. Ligne 1 : l'antenne envoie le signal numérisé au format VITA 49 vers un agent, qui livre soit une machine du client, soit des fichiers dans S3. Ligne 2 : l'antenne démodule et décode, puis envoie un flux UDP chiffré par DTLS vers l'application dataflow endpoint d'une machine du client, qui le transmet en UDP local à un programme récepteur. Ligne 3 : les fichiers déposés dans S3, lisibles par n'importe quel traitement.</desc>
+      <rect x="1" y="1" width="898" height="328" fill="#ffffff" stroke="#c9d1dc"/>
+      <g stroke="#1b2430" stroke-width="1.5" fill="#f3f6fa">
+        <rect x="20" y="25" width="150" height="60"/><rect x="330" y="25" width="190" height="60"/><rect x="690" y="25" width="190" height="60"/>
+        <rect x="20" y="130" width="150" height="60"/><rect x="330" y="130" width="190" height="60"/><rect x="690" y="130" width="190" height="60"/>
+        <rect x="20" y="235" width="150" height="60"/><rect x="330" y="235" width="190" height="60"/><rect x="690" y="235" width="190" height="60"/>
+      </g>
+      <g stroke="#1b2430" stroke-width="2" fill="none">
+        <line x1="170" y1="55" x2="330" y2="55"/><line x1="520" y1="55" x2="690" y2="55"/>
+        <line x1="170" y1="160" x2="330" y2="160"/><line x1="520" y1="160" x2="690" y2="160"/>
+        <line x1="170" y1="265" x2="330" y2="265"/><line x1="520" y1="265" x2="690" y2="265"/>
+      </g>
+      <g fill="#1b2430">
+        <text x="30" y="50">Antenne</text><text x="30" y="70">couche 1</text>
+        <text x="338" y="50">Agent AWS</text><text x="338" y="70">(FEC + clé KMS)</text>
+        <text x="698" y="50">Machine du client</text><text x="698" y="70">ou fichiers S3</text>
+        <text x="30" y="155">Antenne</text><text x="30" y="175">couche 2</text>
+        <text x="338" y="155">DDX (DTLS)</text><text x="338" y="175">sur machine client</text>
+        <text x="698" y="155">Programme récepteur</text><text x="698" y="175">(UDP local)</text>
+        <text x="30" y="260">Antenne</text><text x="30" y="280">couche 3</text>
+        <text x="338" y="260">Livraison S3</text><text x="338" y="280">(pcap, 30 s)</text>
+        <text x="698" y="260">Traitement au</text><text x="698" y="280">choix du client</text>
+        <text x="180" y="48" font-size="12">VITA 49</text><text x="180" y="153" font-size="12">démodulé</text><text x="180" y="258" font-size="12">numérisé</text>
+        <text x="530" y="48" font-size="12">IP, UDP</text><text x="530" y="153" font-size="12">UDP local</text><text x="530" y="258" font-size="12">objets</text>
+      </g>
+    </svg>
+    <figcaption>Les trois couches d'interface. Couche 1 : signal numérisé (VITA 49) ; couche 2 : flux démodulé sur UDP chiffré (DTLS) ; couche 3 : fichiers dans S3 (chemin asynchrone). Schéma de l'auteur, sans nom de ressource.</figcaption>
+  </figure>
+  <div class="gloss" role="note" aria-label="AWS en clair : réseau">
+    <strong class="t">AWS en clair : réseau.</strong>
+    Un <em>VPC</em> est un réseau privé virtuel dans une région ; il contient des <em>sous-réseaux</em>. Un <em>groupe de sécurité</em> est un pare-feu virtuel attaché à une interface réseau (ENI) : il liste ce qui peut entrer et sortir. <em>UDP</em> envoie des paquets sans connexion ; <em>DTLS</em> est la version de TLS adaptée à UDP : poignée de main, authentification, chiffrement. <em>VITA 49</em> transporte des échantillons radio numérisés sur IP.
+  </div>
+  <h3>Ce qu'on a vérifié sur le flux démodulé</h3>
+  <p>Le service ouvre une session DTLS vers l'application dataflow endpoint (DDX) de la machine réceptrice, puis y envoie les données ; si personne ne répond à la poignée de main, aucune donnée n'est envoyée et le contact est jugé en échec avec un message d'erreur vide. <span class="tag t-pub">[AWS]</span> Un récepteur UDP brut sans DDX ne reçoit que des ClientHello DTLS et rien d'autre. <span class="tag t-prat">[retour d'expérience]</span></p>
+  <div class="case">
+    <strong>À titre d'exemple : ce qui traverse le réseau lors d'un contact synchrone réussi.</strong> <span class="tag t-prat">[retour d'expérience]</span>
+    <ul>
+      <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; environ 946 000 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
+      <li>DDX fournit au récepteur local un paquet par trame ; environ 1,2 million de paquets de 1 024 octets (1,25 Go), aucun abandon, aucune erreur de tampon de réception.</li>
+      <li>Tous les paquets sont de type 3 VITA 49 (« données d'extension »), sans paquet de contexte : la disposition réelle des paquets, non documentée par AWS, est ainsi vérifiable en conditions réelles.</li>
+      <li>Écart non expliqué : le compteur de paquets de données de DDX (observable via son API REST locale) peut différer du nombre de paquets reçus par le récepteur. Le sens de ce compteur n'est pas établi. <span class="tag t-nv">[non vérifié]</span></li>
+    </ul>
+  </div>
+  <h3>Réseau : deux modèles à ne pas confondre</h3>
+  <table>
+    <caption>Deux façons de livrer un flux synchrone vers une machine EC2</caption>
+    <thead><tr><th scope="col"></th><th scope="col">Agent AWS</th><th scope="col">Application dataflow endpoint</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">D'où vient le flux</th><td>Adresses publiques d'AWS (liste de préfixes publiée par AWS)</td><td>Une interface réseau créée par le service dans le sous-réseau du client, avec une adresse privée</td></tr>
+      <tr><th scope="row">Règle de pare-feu</th><td>Entrée depuis la liste de préfixes AWS</td><td>Entrée et sortie UDP vers le groupe de sécurité du point de terminaison ; une règle écrite pour l'Agent ne correspond jamais</td></tr>
+      <tr><th scope="row">Chiffrement</th><td>Clé KMS du client</td><td>DTLS, certificats auto-signés</td></tr>
+      <tr><th scope="row">Contraintes machine</th><td>Types d'instances listés, cœurs dédiés</td><td>Au moins 4 vCPU : sur 2 vCPU le service DDX ne démarre pas</td></tr>
+    </tbody>
+  </table>
+  <p>Source des deux premières lignes et de la dernière : <span class="tag t-prat">[retour d'expérience]</span> (confusion des deux modèles ; inspection de l'image DDX). Source de la ligne chiffrement : <span class="tag t-pub">[AWS]</span> page « chiffrement en transit ».</p>
+  <div class="gloss" role="note" aria-label="Note sur l'Elastic IP">
+    <strong class="t">Note — Elastic IP et ENI.</strong> Le flux de données arrive via l'ENI privée du dataflow endpoint (adresse RFC 1918 dans le sous-réseau). L'Elastic IP attachée à l'instance EC2 sert uniquement à l'administration (SSH ou Systems Manager) et à la sortie vers Internet ; elle ne reçoit pas les données de la passe. Confondre les deux génère une règle de groupe de sécurité incorrecte qui bloque tous les paquets. <span class="tag t-na">[notre architecture]</span>
+  </div>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
+</section>
+
+<section class="block" id="flux-reservation" aria-labelledby="h-flux">
+  <h2 id="h-flux">Types de flux, réservation et acquisition des contacts</h2>
+  <p class="key">On réserve un contact par API ; AWS publie des événements pendant son déroulement ; les données suivent l'un des chemins choisis dans le mission profile, pour la descente comme pour la montée.</p>
+  <h3>Les types de flux</h3>
+  <table>
+    <caption>Trois types de flux, selon le mode de livraison</caption>
+    <thead><tr><th scope="col">Flux</th><th scope="col">Sens</th><th scope="col">Ce qui circule</th><th scope="col">Machine à gérer</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Asynchrone</th><td>Descente</td><td>Échantillons numérisés, déposés en fichiers dans S3 environ toutes les 30 secondes <span class="tag t-pub">[AWS]</span></td><td>Aucune pendant la passe</td></tr>
+      <tr><th scope="row">Synchrone, descente</th><td>Descente</td><td>Signal numérisé (VITA 49) ou trames démodulées et décodées, en temps quasi réel <span class="tag t-pub">[AWS]</span></td><td>Une machine EC2 prête avant la passe</td></tr>
+      <tr><th scope="row">Synchrone, montée</th><td>Montée</td><td>Échantillons à émettre (VITA 49), que le client module lui-même ; une copie de ce qui est émis revient en « écho » <span class="tag t-pub">[AWS]</span></td><td>Une machine EC2 avec modem logiciel</td></tr>
+    </tbody>
+  </table>
+  <p>Pas de montée depuis S3 : la montée est uniquement synchrone. <span class="tag t-pub">[AWS]</span> Le schéma complet du chemin synchrone est dans le <a href="document-1.html#architecture-technique">document 1</a>.</p>
+  <h3>Réserver un contact</h3>
+  <div class="gloss" role="note"><strong class="t">AWS en clair : API, événement et fonction.</strong> Tout se pilote par appels d'API (par exemple <code>ListContacts</code>, <code>ReserveContact</code>). <em>EventBridge</em> publie les changements d'état sous forme d'événements. <em>Lambda</em> est un petit programme lancé par un événement, sans serveur à administrer. <em>Step Functions</em> enchaîne des étapes avec reprise sur erreur.</div>
+  <ol>
+    <li><strong>Lister</strong> les fenêtres de passe offertes pour un satellite, un site et un mission profile (<code>ListContacts</code>) ; on peut réserver de 15 minutes à 7 jours à l'avance. <span class="tag t-pub">[AWS]</span></li>
+    <li><strong>Réserver</strong> la fenêtre choisie (<code>ReserveContact</code>) ; le contact est l'unité de facturation. Annulation possible plus de 15 minutes avant le début. <span class="tag t-pub">[AWS]</span></li>
+    <li><strong>Remplacer l'éphéméride</strong> si besoin, jusqu'à 15 minutes avant le début (<code>UpdateContact</code>). <span class="tag t-pub">[AWS]</span></li>
+  </ol>
+  <p>À titre d'exemple <span class="tag t-prat">[retour d'expérience]</span> : le mur de 7 jours est effectif ; le masque d'élévation effectif est d'environ 10° ; avec une configuration synchrone correcte, de 21 à 34 contacts peuvent être offerts par station onboardée sur 7 jours. <strong>Le mission profile sur lequel on réserve détermine quelle automatisation démarre</strong> : les règles d'événements sont filtrées dessus.</p>
+  <h3>Acquisition : le déroulement d'un contact</h3>
+  <table>
+    <caption>Chronologie d'un contact synchrone (exemple) <span class="tag t-prat">[retour d'expérience]</span></caption>
+    <thead><tr><th scope="col">Délai relatif (UTC)</th><th scope="col">Événement</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">J - 10 min</th><td>Événement PREPASS ; une fonction démarre la machine réceptrice et vérifie qu'elle est prête</td></tr>
+      <tr><th scope="row">J (début de visibilité)</th><td>Début de la visibilité (acquisition du signal) ; session DTLS ouverte par le service</td></tr>
+      <tr><th scope="row">J + ~11 min</th><td>Fin de la visibilité</td></tr>
+      <tr><th scope="row">J + ~13 min</th><td>Événement POSTPASS, contact COMPLETED ; une machine d'états envoie les preuves et les trames dans le stockage, arrête la machine, puis lance le traitement partagé</td></tr>
+    </tbody>
+  </table>
+  <p>Cas d'échec : un contact FAILED suit le même chemin avec une issue « échec » : preuves envoyées, machine arrêtée, notification, pas de traitement. <span class="tag t-prat">[retour d'expérience]</span> Un contact peut passer en échec sans message d'erreur exploitable (voir <a href="#interfaces-protocoles">interfaces</a>).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html">contacts</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.billing.html">facturation</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
+</section>
+
+<section class="block" id="monitoring-control" aria-labelledby="h-mon">
+  <h2 id="h-mon">Monitoring et contrôle</h2>
+  <p class="key">Les événements du contact, les compteurs de réception et quelques alarmes suffisent à piloter une passe ; mais un statut « réussi » n'est jamais une preuve : on vérifie le produit.</p>
+  <h3>Ce qu'AWS fournit</h3>
+  <ul>
+    <li>Événements d'état de contact via EventBridge (PREPASS, PASS, POSTPASS, COMPLETED, FAILED). <span class="tag t-pub">[AWS]</span></li>
+    <li>Des métriques CloudWatch par contact, émises dans la région du site du contact (précision de décembre 2025). <span class="tag t-pub">[AWS]</span></li>
+    <li>Rien côté montée : pas de métrique du côté émission ; seul l'écho d'émission permet de contrôler ce qui a été rayonné. <span class="tag t-pub">[AWS]</span></li>
+  </ul>
+  <div class="gloss" role="note"><strong class="t">AWS en clair : CloudWatch et SNS.</strong> <em>CloudWatch</em> collecte des métriques et journaux et déclenche des <em>alarmes</em>. <em>SNS</em> envoie une notification (courriel, message) quand une alarme se déclenche.</div>
+  <h3>Ce qu'il est utile de surveiller</h3>
+  <table>
+    <caption>Éléments de contrôle autour d'un contact synchrone <span class="tag t-prat">[retour d'expérience]</span></caption>
+    <thead><tr><th scope="col">Étape</th><th scope="col">Contrôle</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Avant la passe</th><td>Vérification de santé en lecture seule de la machine (sept contrôles) ; délai de démarrage à froid d'environ 89 s, bien en deçà des 10 minutes de préparation</td></tr>
+      <tr><th scope="row">Alarmes de préparation</th><td>Trois alarmes dédiées : récepteur prêt, DDX prêt, programme d'écoute prêt ; elles doivent rester au vert pendant la préparation</td></tr>
+      <tr><th scope="row">Pendant et après</th><td>Compteurs DDX (paquets reçus côté réseau étendu, perdus, réordonnés, qualité) via son API REST locale ; compteurs du récepteur (paquets, abandons, erreurs de tampon)</td></tr>
+      <tr><th scope="row">Orchestration</th><td>Alarmes sur les erreurs de fonctions, les échecs de machines d'états et l'état de la machine EC2 (reprise automatique) ; notification par SNS</td></tr>
+    </tbody>
+  </table>
+  <h3>Pièges relevés</h3>
+  <ul>
+    <li>Le moniteur de DDX affiche parfois « horloge non synchronisée » alors que la synchronisation est bonne : se fier à <code>chronyc</code>. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Une exécution d'orchestrateur « réussie » ne prouve pas que le produit existe : à titre d'exemple, l'étape de rendu peut être lancée puis tuée par manque de mémoire sans que l'orchestrateur le détecte. La preuve est le produit : fichiers déposés, métrique de produits écrits non nulle et émise après le dépôt, horodatages récents. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Un contact en échec peut ne laisser aucun message d'erreur : les preuves brutes (capture du réseau) ont été décisives. <span class="tag t-prat">[retour d'expérience]</span></li>
+  </ul>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
+</section>
+
+<section class="block" id="ephemerides-temps" aria-labelledby="h-eph">
+  <h2 id="h-eph">Éphémérides et gestion du temps</h2>
+  <p class="key">AWS fournit les éphémérides des satellites publics ; pour les autres, on les fournit. Le temps de référence est UTC, tenu côté récepteur par Amazon Time Sync.</p>
+  <h3>Éphémérides</h3>
+  <table>
+    <caption>Formats acceptés pour le pointage</caption>
+    <thead><tr><th scope="col">Format</th><th scope="col">Remarque</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">TLE</th><td>Y compris le codage Alpha-5 depuis le 28 mai 2026, pour les numéros de catalogue 100 000 à 339 999 <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">OEM (CCSDS, format KVN)</th><td>Avec des restrictions précisées par AWS <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Azimut-élévation</th><td>Depuis octobre 2025 <span class="tag t-pub">[AWS]</span></td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li>Les éphémérides peuvent être chiffrées avec une clé client. Un contact peut recevoir une éphéméride de remplacement jusqu'à 15 minutes avant son début. <span class="tag t-pub">[AWS]</span></li>
+    <li>Pour un satellite public, l'éphéméride est gérée par AWS (source Space-Track) ; pour les autres, la création d'une éphéméride personnalisée passe par une activation via le support. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Les règles de fraîcheur et de validation des éphémérides n'ont pas été relues. <span class="tag t-nv">[non vérifié]</span></li>
+  </ul>
+  <div class="gloss" role="note"><strong class="t">En clair : TLE, OEM.</strong> Le TLE (deux lignes d'éléments orbitaux) est le format public classique, peu précis dans la durée. L'OEM (CCSDS) est une table de positions et vitesses datées, plus précise, recommandée en début de vie (LEOP).</div>
+  <h3>Doppler</h3>
+  <p>La configuration d'émission ne comporte qu'une fréquence centrale fixe, une polarisation et une PIRE : aucune option de précompensation Doppler n'est documentée. Si le service ne la fait pas à partir de l'éphéméride, le modem du client doit décaler le signal lui-même ; à demander à AWS. <span class="tag t-nv">[non vérifié]</span></p>
+  <h3>Temps</h3>
+  <ul>
+    <li>Le récepteur se synchronise sur Amazon Time Sync par chrony, en UTC ; l'écart est de l'ordre de la microseconde. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Les horodatages des événements et des compteurs sont en UTC. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Les paquets reçus portent des champs d'horodatage (TSI=1 et TSF=2 dans l'en-tête relevé). <span class="tag t-prat">[retour d'expérience]</span> Leur sens (UTC, temps réel) est celui du standard VITA 49, non relu pour ce document. <span class="tag t-nv">[non vérifié]</span></li>
+  </ul>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html">chiffrement au repos (éphémérides)</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html">contacts</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
+</section>
+
+<section class="block" id="securite-chiffrement" aria-labelledby="h-sec">
+  <h2 id="h-sec">Sécurité : chiffrement dans les deux sens</h2>
+  <p class="key">Le transport est chiffré, mais AWS démodule en clair. La liaison satellite d'un satellite public n'est pas protégée par conception ; pour son propre satellite, c'est à l'opérateur de protéger sa commande (SDLS).</p>
+  <h3>Descente (satellite vers sol)</h3>
+  <table>
+    <caption>Les quatre tronçons d'une descente</caption>
+    <thead><tr><th scope="col">Tronçon</th><th scope="col">Protection</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Liaison radio</th><td>Aucune pour un satellite à diffusion publique, par définition ; n'importe qui peut la recevoir</td></tr>
+      <tr><th scope="row">Antenne vers le client</th><td>Agent : chiffrement par clé KMS du client et correction d'erreur ; DDX : DTLS, certificats auto-signés <span class="tag t-pub">[AWS]</span> (version 1.2 observée <span class="tag t-prat">[retour d'expérience]</span>)</td></tr>
+      <tr><th scope="row">Au repos dans le stockage du client</th><td>Chiffrement côté serveur avec une clé client configurable <span class="tag t-na">[notre architecture]</span></td></tr>
+      <tr><th scope="row">Dans le service</th><td>Le service démodule et décode : il voit les trames en clair, sauf protection de niveau supérieur <span class="tag t-ded">[déduction]</span></td></tr>
+    </tbody>
+  </table>
+  <h3>Montée (sol vers satellite)</h3>
+  <ul>
+    <li>Le client fabrique la commande, la module dans un modem logiciel et envoie des échantillons (VITA 49) à l'Agent ; AWS ne module pas les commandes. <span class="tag t-pub">[AWS]</span></li>
+    <li>Entre le client et l'antenne, l'Agent chiffre les échantillons avec la clé du client ; à l'antenne ils sont déchiffrés, convertis en radio et rayonnés <strong>en clair</strong>. <span class="tag t-ded">[déduction]</span></li>
+    <li>L'équipement d'AWS au site a donc accès aux échantillons déchiffrés : démoduler ces échantillons redonne les commandes. Si la commande n'est pas protégée par le satellite, quiconque émet en bande S à portée peut en injecter ou en rejouer. <span class="tag t-ded">[déduction]</span></li>
+  </ul>
+  <div class="gloss" role="note" aria-label="En clair : SDLS">
+    <strong class="t">En clair : SDLS (Space Data Link Security).</strong> Standard CCSDS qui ajoute à chaque trame de commande un en-tête de sécurité et une étiquette d'authentification (MAC), avec un numéro de séquence contre le rejeu. Le satellite n'exécute que les trames authentiques et fraîches. Les clés restent chez l'opérateur, ce qui rend acceptable un segment sol partagé.
+  </div>
+  <table>
+    <caption>Qui voit quoi, sur la montée</caption>
+    <thead><tr><th scope="col">Acteur</th><th scope="col">Sans SDLS</th><th scope="col">Avec SDLS</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Client (système de contrôle)</th><td>Tout</td><td>Tout</td></tr>
+      <tr><th scope="row">Réseau entre le client et l'antenne</th><td>Échantillons chiffrés</td><td>Échantillons chiffrés</td></tr>
+      <tr><th scope="row">Équipement du fournisseur au site</th><td>Commandes lisibles par démodulation</td><td>En-têtes lisibles, contenu chiffré, trames falsifiées rejetées à bord</td></tr>
+      <tr><th scope="row">Toute personne à portée du signal</th><td>Commandes lisibles, injection et rejeu possibles</td><td>En-têtes seuls ; injection et rejeu rejetés</td></tr>
+    </tbody>
+  </table>
+  <p><span class="tag t-ded">[déduction]</span> (analyse du chemin de commande uplink). SDLS ajoute 30 octets par trame dans le profil AES-256-GCM étudié, soit moins de 3 % d'une trame de 1 024 octets. La norme est le <a href="https://public.ccsds.org/Pubs/355x1b1.pdf">Blue Book CCSDS 355.1-B-1</a> pour les procédures étendues (gestion des clés) ; la documentation AWS consultée ne mentionne pas SDLS. <span class="tag t-nv">[non vérifié]</span> pour son traitement éventuel en mode démodulé.</p>
+  <h3>Où garder les clés SDLS</h3>
+  <p>KMS ne convient pas directement : SDLS demande de l'AES-GCM brut avec vecteur d'initialisation et étiquette de son propre format. Le stockage de secrets ou un module de sécurité matériel conviennent, avec chargement des clés au démarrage. <span class="tag t-ded">[déduction]</span> Des implémentations existent côté sol (Yamcs) et côté bord (NASA CryptoLib) : voir les <a href="#securite-cve">vulnérabilités de CryptoLib</a>.</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html">chiffrement au repos</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://public.ccsds.org/Pubs/355x1b1.pdf">CCSDS 355.1-B-1</a> (existence seulement) ; <span class="tag t-ded">[déduction]</span> pour l'analyse uplink.</p>
+</section>
+
+<section class="block" id="securite-cve" aria-labelledby="h-cve">
+  <h2 id="h-cve">Sécurité : vulnérabilités et attaques récentes</h2>
+  <p class="key">Les incidents publics visent le segment sol et les logiciels de commande, pas la radio. Aucun de ceux relevés ne concerne directement AWS Ground Station, mais plusieurs concernent des briques qu'un client y ajoute.</p>
+  <table>
+    <caption>Incidents et failles (relevé au 16 décembre 2026)</caption>
+    <thead><tr><th scope="col">Cas</th><th scope="col">Nature</th><th scope="col">Pertinence</th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">AIT-GUI (NASA/JPL, août 2026)</th>
+        <td>Console web de commande qui écoute par défaut sur toutes les interfaces réseau, sans identifiants ni protection CSRF, avec traversée de chemin. Avis noté 9,4 (CVSS 3.1) ; un CVE distinct existe pour le défaut d'authentification. La version 2.5.2 limite l'écoute au poste local mais n'ajoute pas d'authentification. Aucune exploitation rapportée. <span class="tag t-pub">[tiers]</span></td>
+        <td>Ne jamais exposer une console de contrôle sur le réseau ; l'accès doit passer par une couche authentifiée. <span class="tag t-ded">[déduction]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">NASA CryptoLib (2025)</th>
+        <td>Série de CVE (par exemple CVE-2025-29909, CVE-2025-29911, CVE-2025-29912, CVE-2025-29913, CVE-2025-54878, CVE-2025-59534, CVE-2025-64096) : dépassements de tampon et injection de commande par trames TC ou AOS malformées. Les deux derniers sont corrigés en version 1.4. <span class="tag t-pub">[tiers]</span></td>
+        <td>Bibliothèque typique pour mettre en œuvre SDLS ; elle se trouve chez le client (bord et sol), pas dans le service AWS. Mettre à jour et filtrer les trames avant la bibliothèque. <span class="tag t-ded">[déduction]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">KA-SAT / Viasat (février 2022)</th>
+        <td>Effacement de dizaines de milliers de modems par le logiciel AcidRain, après accès par un VPN mal configuré ; plus de 5 800 éoliennes allemandes ont perdu leur supervision ; attribution à la Russie par l'UE et le Royaume-Uni. <span class="tag t-pub">[tiers]</span></td>
+        <td>Le point d'entrée est le plan de gestion du segment sol, pas la liaison radio.</td>
+      </tr>
+      <tr>
+        <th scope="row">Guide NSA, ASD/ACSC (24 mars 2026)</th>
+        <td>Le segment sol est décrit comme le plus interconnecté et vulnérable ; menaces : brouillage, usurpation, interception, logiciels malveillants, déni de service, attaques sur l'identité. <span class="tag t-pub">[tiers]</span></td>
+        <td>Cadre de référence pour un durcissement du segment sol.</td>
+      </tr>
+      <tr>
+        <th scope="row">Rapport Recorded Future (2026)</th>
+        <td>Les attaques passent par le segment sol, le fournisseur, le terminal et le plan de gestion ; une étude relayée indique qu'environ la moitié des satellites géostationnaires observables émettaient des données non chiffrées. <span class="tag t-pub">[tiers]</span></td>
+        <td>Confirme que la protection de la liaison reste rare.</td>
+      </tr>
+    </tbody>
+  </table>
+  <ul>
+    <li>Aucun bulletin de sécurité AWS propre à Ground Station (ni pour l'Agent, ni pour l'application dataflow endpoint) n'a été trouvé ; l'absence de résultat ne prouve pas l'absence de faille. <span class="tag t-nv">[non vérifié]</span></li>
+    <li>Les pages NVD, ENISA et Sentinel pour CryptoLib n'ont été lues que par leurs extraits de recherche ; les versions corrigées ne sont données que pour deux CVE. <span class="tag t-nv">[non vérifié]</span></li>
+  </ul>
+  <h3>Pistes de durcissement côté client</h3>
+  <ul>
+    <li>Isoler la machine réceptrice : accès d'administration par un canal authentifié (pas de port ouvert), pare-feu limité au flux UDP entrant nécessaire. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Garder à jour les logiciels tiers (DDX, bibliothèques de sécurité, modem) et surveiller leurs avis.</li>
+    <li>Protéger le plan de gestion (identités, droits minimaux, clés) autant que la liaison.</li>
+  </ul>
+  <p>Ces pistes sont des recommandations de l'auteur. <span class="tag t-ded">[déduction]</span></p>
+  <p class="src">Sources : <a href="https://thehackernews.com/2026/08/nasa-ait-gui-flaws-could-let.html">The Hacker News, AIT-GUI</a> ; <a href="https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-59534">NVD, CVE-2025-59534</a> ; <a href="https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-29911">NVD, CVE-2025-29911</a> ; <a href="https://euvd.enisa.europa.eu/vulnerability/EUVD-2025-6608">ENISA, EUVD-2025-6608</a> ; <a href="https://thehackernews.com/2022/05/eu-blames-russia-for-cyberattack-on-ka.html">The Hacker News, KA-SAT</a> ; <a href="https://www.darkreading.com/cyber-risk/satellites-ground-level-cybersecurity-problem">Dark Reading</a> ; <a href="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4443075/nsa-and-asds-acsc-release-joint-guidance-on-leo-satcom-system-risks-and-mitigat/">NSA</a>.</p>
+</section>
+
+<section class="block" id="digital-twin" aria-labelledby="h-twin">
+  <h2 id="h-twin">Éléments attendus pour faire fonctionner le service : digital twin en profondeur</h2>
+  <p class="key">Le digital twin est un banc de test du plan de contrôle, pas une simulation de signal : il ne peut pas tester le chiffrement DTLS ni le récepteur.</p>
+  <div class="gloss" role="note"><strong class="t">AWS en clair : digital twin.</strong> Chaque site existe en double, préfixé « Digital Twin », avec les mêmes capacités, le même masque et les mêmes coordonnées. On y réserve des contacts fictifs. Les appels d'API et les événements sont ceux de la production ; aucune antenne n'émet ni ne reçoit, aucune donnée n'est livrée.</div>
+  <h3>Ce qu'il teste, ce qu'il ne teste pas</h3>
+  <table>
+    <caption>Périmètre du digital twin</caption>
+    <thead><tr><th scope="col">Testé</th><th scope="col">Non testé</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><ul>
+          <li>Appels d'API et réponses</li>
+          <li>Acceptation des mission profiles et des configurations</li>
+          <li>Planification et contention entre contacts</li>
+          <li>Événements EventBridge et automatisation déclenchée</li>
+          <li>Droits IAM, Lambda, EC2, Step Functions, alarmes</li>
+        </ul></td>
+        <td><ul>
+          <li>Toute émission ou réception radio</li>
+          <li>Livraison de données : rien n'arrive dans S3 ni sur EC2</li>
+          <li>Télémétrie : non fournie sur les sites twin</li>
+          <li>DTLS, DDX, format réel des paquets, débit</li>
+          <li>Bilan de liaison, effets d'élévation et de météo</li>
+        </ul></td>
+      </tr>
+    </tbody>
+  </table>
+  <p><span class="tag t-pub">[AWS]</span> pour le périmètre. Le twin existe depuis août 2024 dans toutes les régions où le service est disponible. L'inscription du satellite se fait par le questionnaire d'onboarding ; AWS indique qu'elle doit se faire dans un compte de non-production. Le prix indiqué est « nettement plus bas » qu'en production.</p>
+  <h3>Accès au digital twin</h3>
+  <ul>
+    <li>L'inscription est soumise à demande, dans un compte de non-production selon AWS. <span class="tag t-pub">[AWS]</span></li>
+    <li>Tarification relevée par l'API Price List AWS (au 16 décembre 2026) : facturation par contact (non à la minute) ; la première tranche de 0 à 50 contacts est à 0 USD, puis des tranches à partir de 0,50 USD par contact. La périodicité des 50 contacts gratuits et les quotas sont <span class="tag t-nv">[non vérifié]</span>.</li>
+    <li>L'exigence d'un compte de non-production n'est pas vérifiée comme appliquée. <span class="tag t-nv">[non vérifié]</span></li>
+  </ul>
+  <h3>Ce que le twin couvre et ce qui ne l'est pas</h3>
+  <div class="case">
+    <strong>À titre d'exemple : méthodologie de répétition générale sans satellite (distincte du digital twin AWS).</strong> <span class="tag t-prat">[retour d'expérience]</span>
+    <p>Cette méthode ne nécessite pas d'être inscrit au programme digital twin d'AWS ; elle teste la chaîne d'automatisation complète avec un événement de déclenchement synthétique, sur la vraie machine réceptrice, dans les mêmes conditions que le live (mêmes droits IAM, machine arrêtée au départ).</p>
+    <ul>
+      <li>Démarrage à froid prêt en environ 89 s ; DDX répond en environ 5 ms à une poignée de main DTLS rejouée (HelloVerifyRequest), seule preuve DTLS possible sans le client réel d'AWS.</li>
+      <li>Le premier contact réel valide ce qu'aucun test hors antenne ne couvre : la poignée de main avec le vrai client AWS, l'encapsulation DDX, la disposition réelle des paquets VITA 49 et le débit réel.</li>
+    </ul>
+  </div>
+  <p>Conclusion : le twin sert à tester l'automatisation et les régressions de configuration ; la répétition générale sans satellite complète ce que le twin ne peut pas couvrir ; le plan de données exige au moins un contact réel.</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a> ; <a href="https://aws.amazon.com/about-aws/whats-new/2024/08/digital-twin-available-aws-ground-station/">annonce d'août 2024</a> ; <a href="https://aws.amazon.com/blogs/publicsector/test-and-integrate-ground-segment-with-aws-ground-station-digital-twin/">billet AWS sur le test et l'intégration</a> ; <a href="https://aws.amazon.com/fr/ground-station/pricing/">API Price List AWS</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
+</section>
+
+<section class="block" id="uplink" aria-labelledby="h-up">
+  <h2 id="h-up">Uplink, Citizen-Band et satellites publics</h2>
+  <p class="key">L'uplink n'a presque pas de sens sur un satellite public : AWS n'émet qu'en bande S et seulement vers un satellite onboardé par son opérateur. La Citizen-Band (radio CB, 27 MHz) n'a pas de satellite dédié ; l'analogue réaliste est le service d'amateur par satellite, hors des bandes d'AWS.</p>
+  <ul>
+    <li>Aucun uplink vers les satellites à diffusion publique (Aqua, SNPP, NOAA-20, Terra) : ils sont en descente seule. <span class="tag t-pub">[AWS]</span></li>
+    <li>Retour de l'équipe AWS Ground Station (décembre 2026) : l'uplink n'est activé que sur demande du client, qui paie la licence de spectre, et seulement pour un satellite qu'il possède ou qu'il est autorisé à opérer. Il est impossible pour les satellites à diffusion publique. <span class="tag t-pub">[AWS]</span></li>
+    <li>AWS émet uniquement en bande S, de 2025 à 2110 MHz (jusqu'à 40 MHz de largeur, PIRE de 20 à 50 dBW) ; elle reçoit en bande S et en bande X. <span class="tag t-pub">[AWS]</span></li>
+    <li>Une montée réelle exige un satellite à soi (ou d'un partenaire) en bande S, onboardé et licencié par site. <span class="tag t-pub">[AWS]</span> (voir aussi le tableau des <a href="#flux-reservation">flux</a> et la <a href="#securite-chiffrement">sécurité de la commande</a>)</li>
+  </ul>
+  <h3>Citizen-Band : que faut-il en penser ?</h3>
+  <p>La Citizen-Band (CB, « CiBi » en français courant) est une radio terrestre en modulation d'amplitude, de fréquence ou BLU, sur 40 canaux autour de 27 MHz. En France, l'usage est libre (sans licence individuelle) mais la puissance est limitée à 4 W. <span class="tag t-pub">[tiers]</span> Ces fréquences se propagent par réflexion ionosphérique, pas vers l'espace de façon exploitable, et aucun satellite n'est connu pour les écouter. <span class="tag t-ded">[déduction]</span></p>
+  <p>L'analogue réaliste est le service d'amateur par satellite : des radioamateurs émettent vers des satellites dédiés (transpondeurs FM ou linéaires, relais de paquets). Il exige un opérateur titulaire d'une licence ; l'IARU ne coordonne un satellite que si la personne responsable des communications est un radioamateur licencié (sauf autorisation écrite d'une administration). <span class="tag t-pub">[tiers]</span> En Europe, ces liaisons montantes se font surtout en VHF et UHF (autour de 145 et 435 MHz) ; la liste exacte des bandes et des conditions nationales est à reprendre sur le site de l'IARU et auprès de l'ANFR. <span class="tag t-nv">[non vérifié]</span></p>
+  <p>Avec AWS Ground Station : l'émission n'existe qu'en bande S de 2025 à 2110 MHz, donc ni en 27 MHz (CB) ni en VHF/UHF amateur. AWS ne peut pas servir d'émetteur CB ou radioamateur. <span class="tag t-ded">[déduction]</span> à partir des capacités publiées. Un uplink « ouvert au public » sur AWS supposerait un satellite en bande S, onboardé par son opérateur et licencié site par site, avec des commandes authentifiées : ce n'est pas un usage grand public.</p>  <h3>Pour un opérateur qui a son satellite</h3>
+  <p>Le chemin de la commande est : système de contrôle, paquet, trame (avec SDLS), CLTU, modem logiciel sur EC2, échantillons VITA 49, Agent, antenne. Le modem est à la charge du client ; AWS ne compense pas le Doppler de façon documentée et n'émet aucune métrique côté montée. Un partenaire de service (par exemple un réseau GSaaS) peut fournir le modem. <span class="tag t-ded">[déduction]</span></p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding, satellites à diffusion publique</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités des sites</a> ; <a href="https://www.assemblee-nationale.fr/dyn/11/questions/QANR5L11QE13788">Assemblée nationale, régime de la CB</a> ; <a href="https://www.iaru.org/wp-content/uploads/2019/12/short_info_paper.pdf">IARU, coordination des satellites amateurs</a> ; retour de l'équipe AWS Ground Station (échange non public, décembre 2026).</p>
+</section>
+
+<section class="block" id="sources" aria-labelledby="h-src">
+  <h2 id="h-src">Sources et limites</h2>
+  <p>Pages consultées le 16 décembre 2026. Lors d'une vérification automatisée des 43 liens (décembre 2026), 38 ont répondu (2xx/3xx) et 5 ont renvoyé une erreur 403 — vraisemblablement un blocage côté serveur plutôt qu'un lien mort (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> ont été constatés en conditions réelles ; les faits <span class="tag t-na">[notre architecture]</span> décrivent les choix de conception de notre mise en œuvre ; aucun identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau n'apparaît ici.</p>
+  <h3>AWS</h3>
+  <ul>
+    <li><a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a></li>
+    <li>Guide utilisateur : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">sites</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html">contacts</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.billing.html">facturation</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html">chiffrement au repos</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique</a></li>
+    <li>Billets et annonces : <a href="https://aws.amazon.com/about-aws/whats-new/2024/08/digital-twin-available-aws-ground-station/">digital twin (2024)</a>, <a href="https://aws.amazon.com/blogs/publicsector/test-and-integrate-ground-segment-with-aws-ground-station-digital-twin/">test et intégration avec le digital twin</a></li>
+  </ul>
+  <h3>Hors AWS</h3>
+  <ul>
+    <li><a href="https://public.ccsds.org/Pubs/355x1b1.pdf">CCSDS 355.1-B-1 (SDLS, procédures étendues)</a> (existence seulement)</li>
+    <li><a href="https://thehackernews.com/2026/08/nasa-ait-gui-flaws-could-let.html">The Hacker News, AIT-GUI</a> ; <a href="https://thehackernews.com/2022/05/eu-blames-russia-for-cyberattack-on-ka.html">The Hacker News, KA-SAT</a></li>
+    <li><a href="https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-59534">NVD, CVE-2025-59534</a> ; <a href="https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-29911">NVD, CVE-2025-29911</a> ; <a href="https://euvd.enisa.europa.eu/vulnerability/EUVD-2025-6608">ENISA, EUVD-2025-6608</a></li>
+    <li><a href="https://www.darkreading.com/cyber-risk/satellites-ground-level-cybersecurity-problem">Dark Reading</a> ; <a href="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4443075/nsa-and-asds-acsc-release-joint-guidance-on-leo-satcom-system-risks-and-mitigat/">NSA, sécurité LEO SATCOM</a></li>
+    <li><a href="https://www.assemblee-nationale.fr/dyn/11/questions/QANR5L11QE13788">Assemblée nationale, régime de la CB (question écrite)</a> ; <a href="https://www.iaru.org/wp-content/uploads/2019/12/short_info_paper.pdf">IARU, coordination des satellites amateurs</a></li>
+  </ul>
+  <h3>Limites connues de ce document</h3>
+  <ul>
+    <li>Cadre juridique de la souveraineté (lois extraterritoriales, régions et engagements contractuels) : non étudié, à confier à un conseil juridique.</li>
+    <li>Prise en charge par le service de trames protégées par SDLS en mode démodulé et décodé : non documentée.</li>
+    <li>Règles de fraîcheur des éphémérides, Doppler en montée, sens du compteur de paquets de DDX : non vérifiés.</li>
+    <li>Digital twin : périodicité des contacts gratuits, quotas et délai d'inscription non vérifiés.</li>
+    <li>Radioamateurs, Argos/Kineis, Iridium : sources publiques à compléter.</li>
+    <li>Citizen-Band et radioamateurs : bandes exactes, puissances et licences nationales à confirmer auprès de l'IARU et de l'ANFR.</li>
+  </ul>
+</section>
+
+</main>
+<footer>
+  <p>AWS Ground Station : souveraineté, interfaces, sécurité et digital twin, document 2. Relevé du 16 décembre 2026.</p>
+</footer>
+</body>
+</html>

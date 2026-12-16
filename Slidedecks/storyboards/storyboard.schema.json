@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Slidedeck storyboard",
+  "type": "object",
+  "required": ["slides"],
+  "properties": {
+    "template": {"type": "string", "description": "template path; --template overrides it; default is the enriched template if present, else the official one"},
+    "deck": {"type": "object", "properties": {"title": {"type": "string"}, "author": {"type": "string"}}},
+    "slides": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/slide"}}
+  },
+  "definitions": {
+    "text": {
+      "oneOf": [
+        {"type": "string"},
+        {"type": "array", "items": {"oneOf": [
+          {"type": "string"},
+          {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}, "level": {"type": "integer", "minimum": 0, "maximum": 4}}}
+        ]}}
+      ]
+    },
+    "chart": {
+      "type": "object", "required": ["categories", "series"],
+      "properties": {
+        "type": {"enum": ["column", "bar", "stacked_column", "stacked_bar", "line", "pie"]},
+        "categories": {"type": "array", "items": {"type": "string"}},
+        "series": {"type": "array", "items": {"type": "object", "required": ["name", "values"],
+          "properties": {"name": {"type": "string"}, "values": {"type": "array"}, "number_format": {"type": "string"}}}},
+        "title": {"type": "string"}, "data_labels": {"type": "boolean"},
+        "number_format": {"type": "string"}, "alt": {"type": "string"}
+      }
+    },
+    "table": {
+      "type": "object", "required": ["columns", "rows"],
+      "properties": {
+        "columns": {"type": "array", "items": {"type": "string"}},
+        "rows": {"type": "array", "items": {"type": "array"}},
+        "alt": {"type": "string"}
+      }
+    },
+    "picture": {
+      "type": "object", "required": ["path", "alt"],
+      "properties": {"path": {"type": "string"}, "alt": {"type": "string"}, "fit": {"enum": ["crop", "fit"]}}
+    },
+    "diagram": {
+      "type": "object", "required": ["source"],
+      "properties": {"source": {"type": "string", "description": "docs/diagrams/x.yaml (rendered with awsdac when the PNG is missing or older), a .png, or an .svg"},
+                     "alt": {"type": "string"}}
+    },
+    "slide": {
+      "type": "object",
+      "anyOf": [{"required": ["layout"]}, {"required": ["type"]}],
+      "properties": {
+        "layout": {"type": "string", "description": "exact layout name from layout_map.json"},
+        "type": {"enum": ["title", "section", "content", "two-column", "chart", "table", "diagram", "closing"]},
+        "title_lines": {"enum": [1, 2], "description": "2 selects the taller-title variant '<layout>_Title_2Lines' of the layout when the enriched template has one (titles above about 45 characters at 34 pt)"},
+        "title": {"type": "string"}, "subtitle": {"type": "string"}, "number": {"type": "string"},
+        "headings": {"type": "array", "items": {"$ref": "#/definitions/text"}},
+        "body": {"$ref": "#/definitions/text"},
+        "columns": {"type": "array"},
+        "chart": {"$ref": "#/definitions/chart"},
+        "table": {"$ref": "#/definitions/table"},
+        "picture": {"$ref": "#/definitions/picture"},
+        "diagram": {"$ref": "#/definitions/diagram"},
+        "source": {"type": "string"},
+        "notes": {"type": "string"}
+      }
+    }
+  }
+}

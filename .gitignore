@@ -52,3 +52,8 @@ infra/.batch_compute_validate/
 .worktrees/
 # list-contacts offer dumps written at the repo root by the booking commands (one-off, dated data)
 /contacts_*.json
+# Slide deck pipeline: generated decks, QA renders and reports (Slidedecks/template/_inspect/ is kept: it is the
+# reference map of the corporate template)
+Slidedecks/_build/
+# Derived from the official potx by scripts/slidedeck/enrich_template.py (re-run it after a template refresh)
+Slidedecks/template/Corporate_EN2_enriched.potx

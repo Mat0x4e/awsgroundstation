@@ -101,7 +101,7 @@ resource "aws_cloudwatch_event_target" "start_sdr_pipeline" {
 
 resource "aws_cloudwatch_event_rule" "pcap_uploaded" {
   name        = "${var.project_name}-pcap-uploaded"
-  description = "SUPERSEDED by ${var.project_name}-contact-completed-sdr — per-object triggering cannot assemble a whole contact"
+  description = "SUPERSEDED by ${var.project_name}-contact-completed-sdr - per-object triggering cannot assemble a whole contact"
   state       = "DISABLED"
 
   event_pattern = jsonencode({

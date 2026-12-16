@@ -115,7 +115,7 @@ resource "awscc_groundstation_mission_profile" "noaa20_hrd" {
       error_message = <<-EOT
         satellite_onboarded must be set to true before creating Ground Station resources.
         NOAA-20 (NORAD ID ${var.satellite_norad_id}) must be onboarded into this AWS account
-        as a manual prerequisite — contacts cannot be scheduled for a satellite that is not
+        as a manual prerequisite - contacts cannot be scheduled for a satellite that is not
         registered. Follow the onboarding steps at:
         https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.html
         Once confirmed, set satellite_onboarded = true in terraform.tfvars.

@@ -267,7 +267,7 @@ resource "aws_cloudwatch_log_metric_filter" "chunk_failed" {
 # ──────────────────────────────────────────────────────────────────────────
 resource "aws_cloudwatch_metric_alarm" "chunks_all_failed" {
   alarm_name        = "${var.project_name}-sdr-chunks-all-failed"
-  alarm_description = "Every chunk in a contact fan-out failed — aggregation will produce no output. ToleratedFailurePercentage=100 keeps the pipeline running on partial results; this alarm fires when there are zero partial results."
+  alarm_description = "Every chunk in a contact fan-out failed - aggregation will produce no output. ToleratedFailurePercentage=100 keeps the pipeline running on partial results; this alarm fires when there are zero partial results."
 
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 1

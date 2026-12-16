@@ -36,7 +36,7 @@ resource "aws_sfn_state_machine" "sdr_pipeline" {
   type     = "STANDARD"
 
   definition = jsonencode({
-    Comment = "NOAA-20 CADU-to-TIFF SDR pipeline — chunk processing + final aggregation"
+    Comment = "NOAA-20 CADU-to-TIFF SDR pipeline - chunk processing + final aggregation"
     # 180 min (10800s) headroom rationale:
     # - Batch fan-out: 25 chunks / MaxConcurrency=19 => 2 waves. Each fresh Spot instance
     #   pulls the ~20 GiB SDR image (~13 min cold) then processes (~23 min) => ~70-75 min
@@ -187,7 +187,7 @@ resource "aws_sfn_state_machine" "sdr_pipeline" {
             "stage"   = "ListChunks"
             "reason"  = "No .pcap objects found for this contact in the reception bucket"
           }
-          Subject = "SDR Pipeline — contact delivered no data"
+          Subject = "SDR Pipeline - contact delivered no data"
         }
         ResultPath = null
         Next       = "FailExecution"
@@ -593,7 +593,7 @@ resource "aws_sfn_state_machine" "sdr_pipeline" {
       # (see iam.tf SNSPublish statement, also used by AggregationFailure / NoChunksFound).
       NotifyVisualizationFailed = {
         Type     = "Task"
-        Comment  = "Publish viz-failure SNS notification — products preserved, pipeline still SUCCEEDS"
+        Comment  = "Publish viz-failure SNS notification - products preserved, pipeline still SUCCEEDS"
         Resource = "arn:aws:states:::aws-sdk:sns:publish"
         Parameters = {
           TopicArn = var.sns_topic_arn
@@ -666,7 +666,7 @@ resource "aws_sfn_state_machine" "sdr_pipeline" {
             "error.$" = "$.error"
             "stage"   = "FinalAggregation"
           }
-          Subject = "SDR Pipeline — Final Aggregation Failed"
+          Subject = "SDR Pipeline - Final Aggregation Failed"
         }
         ResultPath = null
         Next       = "FailExecution"
@@ -676,13 +676,13 @@ resource "aws_sfn_state_machine" "sdr_pipeline" {
       FailExecution = {
         Type  = "Fail"
         Error = "SDRPipelineFailure"
-        Cause = "Pipeline failed — see SNS notification for details"
+        Cause = "Pipeline failed - see SNS notification for details"
       }
 
       # ── 10. AlreadyProcessing ──────────────────────────────────────────────
       AlreadyProcessing = {
         Type    = "Succeed"
-        Comment = "A .processing marker already exists — this contact is already being processed (idempotent exit)"
+        Comment = "A .processing marker already exists - this contact is already being processed (idempotent exit)"
       }
     }
   })

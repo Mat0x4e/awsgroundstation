@@ -33,7 +33,7 @@
 
 resource "aws_cloudwatch_metric_alarm" "products_written_zero" {
   alarm_name        = "${var.project_name}-viirs-products-written-zero"
-  alarm_description = "VIIRS visualization produced zero products in the last 5-minute window — possible imagery-generation failure (REL-4)"
+  alarm_description = "VIIRS visualization produced zero products in the last 5-minute window - possible imagery-generation failure (REL-4)"
 
   namespace   = "SDRPipeline"
   metric_name = "ProductsWritten"

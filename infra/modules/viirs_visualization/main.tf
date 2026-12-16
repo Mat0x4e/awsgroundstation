@@ -28,7 +28,7 @@ data "archive_file" "viirs_orchestrator" {
 
 resource "aws_lambda_function" "viirs_orchestrator" {
   function_name = "${var.project_name}-viirs-orchestrator"
-  description   = "VIIRS visualization orchestrator — detects path and submits CodeBuild job"
+  description   = "VIIRS visualization orchestrator - detects path and submits CodeBuild job"
 
   filename         = data.archive_file.viirs_orchestrator.output_path
   source_code_hash = data.archive_file.viirs_orchestrator.output_base64sha256

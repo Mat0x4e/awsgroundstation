@@ -9,7 +9,7 @@
 
 resource "aws_codebuild_project" "viirs_visualization" {
   name          = "${var.project_name}-viirs-visualization"
-  description   = "VIIRS visualization pipeline — SatDump and NASA paths (buildspec selected dynamically by Lambda)"
+  description   = "VIIRS visualization pipeline - SatDump and NASA paths (buildspec selected dynamically by Lambda)"
   build_timeout = 15
   service_role  = aws_iam_role.codebuild_service.arn
 

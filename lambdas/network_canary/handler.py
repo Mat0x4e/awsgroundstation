@@ -1,7 +1,8 @@
 """TEMPORARY network canary: sends UDP datagrams to the sync receiver.
 
-Runs inside the VPC to validate the security-group path (Lambda -> dataflow
-ENI) before a paid contact. No AWS SDK calls, no internet: UDP only.
+Runs inside the VPC, wearing the endpoint SG (the one the Ground Station
+X-ENI wears), to validate the security-group path (endpoint SG -> instance SG)
+before a paid contact. No AWS SDK calls, no internet: UDP only.
 
 Event (all optional):
     target_ip     str   default env CANARY_TARGET_IP

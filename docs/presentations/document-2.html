@@ -29,6 +29,7 @@
   .t-pub { background: #e8f1fb; color: var(--accent); border: 1px solid var(--accent); }
   .t-ded { background: #fff0d6; color: var(--warn); border: 1px solid var(--warn); }
   .t-nv { background: #fde7e7; color: #8f1d1d; border: 1px solid #8f1d1d; }
+  .t-na { background: #f0e6fa; color: #5a1e8a; border: 1px solid #5a1e8a; }
   table { border-collapse: collapse; width: 100%; margin: .6rem 0; font-size: .95rem; }
   th, td { border: 1px solid var(--line); padding: .35rem .55rem; text-align: left; vertical-align: top; }
   th { background: var(--bg-soft); }
@@ -52,6 +53,7 @@
     <span class="tag t-pub">[AWS]</span> fait public AWS, avec lien ;
     <span class="tag t-pub">[tiers]</span> fait public hors AWS, avec lien ;
     <span class="tag t-prat">[retour d'expérience]</span> constaté en conditions réelles, sans détail de mise en œuvre ;
+    <span class="tag t-na">[notre architecture]</span> choix de conception de notre mise en œuvre ;
     <span class="tag t-ded">[déduction]</span> raisonnement de l'auteur ;
     <span class="tag t-nv">[non vérifié]</span> à ne pas considérer comme un fait.
     Le sens est porté par le texte de l'étiquette, pas par la couleur seule.</p>
@@ -79,7 +81,7 @@
   <h2 id="h-resume">Résumé</h2>
   <p class="key">Les données d'une passe sont chiffrées en transit, mais le service doit pouvoir les lire pour les démoduler : chiffrer la charge utile « sans déléguer » se fait au niveau de la liaison ou de l'application, côté client, pas dans le service.</p>
   <ul>
-    <li><strong>Souveraineté</strong> : on choisit la région de livraison ; la clé de chiffrement du transport (mode Agent) est celle du client, mais le mode que nous utilisons (application dataflow endpoint) repose sur DTLS sans clé client.</li>
+    <li><strong>Souveraineté</strong> : on choisit la région de livraison ; la clé de chiffrement du transport (mode Agent) est celle du client, mais le mode que nous utilisons (application dataflow endpoint) <span class="tag t-na">[notre architecture]</span> repose sur DTLS sans clé client.</li>
     <li><strong>Interfaces</strong> : trois couches (signal numérisé VITA 49, flux démodulé sur UDP chiffré DTLS, fichiers). Ce chemin a été validé de bout en bout en conditions réelles. <span class="tag t-prat">[retour d'expérience]</span></li>
     <li><strong>Sécurité</strong> : la liaison radio vers un satellite public n'est pas à protéger (diffusion publique) ; pour son propre satellite, la protection de la commande (SDLS) est de la responsabilité de l'opérateur. Les incidents publics récents visent le segment sol et ses logiciels.</li>
     <li><strong>Digital twin</strong> : banc de test du plan de contrôle, sans signal ni données ; il ne peut pas tester DTLS ni le récepteur. L'accès est soumis à une demande d'inscription. <span class="tag t-pub">[AWS]</span></li>
@@ -109,7 +111,7 @@
       <tr><th scope="row">Flux numérisé livré par l'Agent AWS</th><td>Chiffré avec une clé KMS du client déclarée dans le mission profile</td><td>Oui</td></tr>
       <tr><th scope="row">Flux livré par l'application dataflow endpoint (DDX)</th><td>DTLS avec certificats auto-signés, sans configuration</td><td>Non : le certificat est géré par le service</td></tr>
       <tr><th scope="row">Données au repos dans le service</th><td>Chiffrement par défaut, clés détenues par AWS ; clé client possible pour les éphémérides</td><td>Seulement pour les éphémérides</td></tr>
-      <tr><th scope="row">Données déposées dans le stockage du client</th><td>Chiffrement côté serveur avec une clé client configurable <span class="tag t-prat">[retour d'expérience]</span></td><td>Oui</td></tr>
+      <tr><th scope="row">Données déposées dans le stockage du client</th><td>Chiffrement côté serveur avec une clé client configurable <span class="tag t-na">[notre architecture]</span></td><td>Oui</td></tr>
     </tbody>
   </table>
   <p>Sources de ce tableau : <span class="tag t-pub">[AWS]</span> pages « chiffrement en transit » et « chiffrement au repos ».</p>
@@ -168,8 +170,8 @@
   <div class="case">
     <strong>À titre d'exemple : ce qui traverse le réseau lors d'un contact synchrone réussi.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     <ul>
-      <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; environ 946 000 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
-      <li>DDX fournit au récepteur local un paquet par trame ; environ 1,2 million de paquets de 1 024 octets (1,25 Go), aucun abandon, aucune erreur de tampon de réception.</li>
+      <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; aucun paquet perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
+      <li>DDX fournit au récepteur local un paquet par trame ; paquets de 1 024 octets, aucun abandon, aucune erreur de tampon de réception.</li>
       <li>Tous les paquets sont de type 3 VITA 49 (« données d'extension »), sans paquet de contexte : la disposition réelle des paquets, non documentée par AWS, est ainsi vérifiable en conditions réelles.</li>
       <li>Écart non expliqué : le compteur de paquets de données de DDX (observable via son API REST locale) peut différer du nombre de paquets reçus par le récepteur. Le sens de ce compteur n'est pas établi. <span class="tag t-nv">[non vérifié]</span></li>
     </ul>
@@ -187,7 +189,7 @@
   </table>
   <p>Source des deux premières lignes et de la dernière : <span class="tag t-prat">[retour d'expérience]</span> (confusion des deux modèles ; inspection de l'image DDX). Source de la ligne chiffrement : <span class="tag t-pub">[AWS]</span> page « chiffrement en transit ».</p>
   <div class="gloss" role="note" aria-label="Note sur l'Elastic IP">
-    <strong class="t">Note — Elastic IP et ENI.</strong> Le flux de données arrive via l'ENI privée du dataflow endpoint (adresse RFC 1918 dans le sous-réseau). L'Elastic IP attachée à l'instance EC2 sert uniquement à l'administration (SSH ou Systems Manager) et à la sortie vers Internet ; elle ne reçoit pas les données de la passe. Confondre les deux génère une règle de groupe de sécurité incorrecte qui bloque tous les paquets. <span class="tag t-prat">[retour d'expérience]</span>
+    <strong class="t">Note — Elastic IP et ENI.</strong> Le flux de données arrive via l'ENI privée du dataflow endpoint (adresse RFC 1918 dans le sous-réseau). L'Elastic IP attachée à l'instance EC2 sert uniquement à l'administration (SSH ou Systems Manager) et à la sortie vers Internet ; elle ne reçoit pas les données de la passe. Confondre les deux génère une règle de groupe de sécurité incorrecte qui bloque tous les paquets. <span class="tag t-na">[notre architecture]</span>
   </div>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
 </section>
@@ -299,7 +301,7 @@
     <tbody>
       <tr><th scope="row">Liaison radio</th><td>Aucune pour un satellite à diffusion publique, par définition ; n'importe qui peut la recevoir</td></tr>
       <tr><th scope="row">Antenne vers le client</th><td>Agent : chiffrement par clé KMS du client et correction d'erreur ; DDX : DTLS, certificats auto-signés <span class="tag t-pub">[AWS]</span> (version 1.2 observée <span class="tag t-prat">[retour d'expérience]</span>)</td></tr>
-      <tr><th scope="row">Au repos dans le stockage du client</th><td>Chiffrement côté serveur avec une clé client configurable <span class="tag t-prat">[retour d'expérience]</span></td></tr>
+      <tr><th scope="row">Au repos dans le stockage du client</th><td>Chiffrement côté serveur avec une clé client configurable <span class="tag t-na">[notre architecture]</span></td></tr>
       <tr><th scope="row">Dans le service</th><td>Le service démodule et décode : il voit les trames en clair, sauf protection de niveau supérieur <span class="tag t-ded">[déduction]</span></td></tr>
     </tbody>
   </table>
@@ -442,7 +444,7 @@
 
 <section class="block" id="sources" aria-labelledby="h-src">
   <h2 id="h-src">Sources et limites</h2>
-  <p>Pages consultées le 16 décembre 2026. Lors d'une vérification automatisée des 43 liens (décembre 2026), 38 ont répondu (2xx/3xx) et 5 ont renvoyé une erreur 403 — vraisemblablement un blocage côté serveur plutôt qu'un lien mort (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> ont été constatés en conditions réelles ; aucun identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau n'apparaît ici.</p>
+  <p>Pages consultées le 16 décembre 2026. Lors d'une vérification automatisée des 43 liens (décembre 2026), 38 ont répondu (2xx/3xx) et 5 ont renvoyé une erreur 403 — vraisemblablement un blocage côté serveur plutôt qu'un lien mort (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> ont été constatés en conditions réelles ; les faits <span class="tag t-na">[notre architecture]</span> décrivent les choix de conception de notre mise en œuvre ; aucun identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau n'apparaît ici.</p>
   <h3>AWS</h3>
   <ul>
     <li><a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a></li>

@@ -29,6 +29,7 @@
   .t-pub { background: #e8f1fb; color: var(--accent); border: 1px solid var(--accent); }
   .t-ded { background: #fff0d6; color: var(--warn); border: 1px solid var(--warn); }
   .t-nv { background: #fde7e7; color: #8f1d1d; border: 1px solid #8f1d1d; }
+  .t-na { background: #f0e6fa; color: #5a1e8a; border: 1px solid #5a1e8a; }
   table { border-collapse: collapse; width: 100%; margin: .6rem 0; font-size: .95rem; }
   th, td { border: 1px solid var(--line); padding: .35rem .55rem; text-align: left; vertical-align: top; }
   th { background: var(--bg-soft); }
@@ -52,6 +53,7 @@
     <span class="tag t-pub">[AWS]</span> fait public AWS, avec lien ;
     <span class="tag t-pub">[tiers]</span> fait public hors AWS, avec lien ;
     <span class="tag t-prat">[retour d'expérience]</span> constaté en conditions réelles, sans détail de mise en œuvre ;
+    <span class="tag t-na">[notre architecture]</span> choix de conception de notre mise en œuvre ;
     <span class="tag t-ded">[déduction]</span> raisonnement de l'auteur ;
     <span class="tag t-nv">[non vérifié]</span> à ne pas considérer comme un fait.
     Le sens est porté par le texte de l'étiquette, pas par la couleur seule.</p>
@@ -87,7 +89,7 @@
   <ul>
     <li>11 sites d'antennes, entre le sud de l'Amérique du Sud et la Scandinavie ; aucun site AWS en haute latitude polaire. <span class="tag t-pub">[AWS]</span></li>
     <li>Deux chemins de données au choix : asynchrone (fichiers dans un stockage) ou synchrone (flux temps réel vers une machine virtuelle).</li>
-    <li>Le chemin synchrone avec l'application dataflow endpoint a été validé de bout en bout sur une passe complète récupérée sans perte. <span class="tag t-prat">[retour d'expérience]</span> Voir <a href="#architecture-technique">architecture technique</a>.</li>
+    <li>Le chemin synchrone avec l'application dataflow endpoint a été validé de bout en bout. <span class="tag t-prat">[retour d'expérience]</span> Voir <a href="#architecture-technique">architecture technique</a>.</li>
     <li>Ce document ne traite pas la chaîne de traitement d'image, hors périmètre. Le document 2 approfondit souveraineté, interfaces, sécurité et digital twin.</li>
   </ul>
   <p class="src">Sources : sections suivantes ; liste complète en <a href="#sources">fin de document</a>.</p>
@@ -193,8 +195,8 @@
     <strong>À titre d'exemple : un contact synchrone réussi avec un satellite polaire.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     Satellite polaire d'observation (NOAA-20), mode synchrone démodulé et décodé, récepteur sur EC2 avec l'application dataflow endpoint (DDX).
     <ul>
-      <li>Session DTLS établie ; environ 946 000 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
-      <li>Passe complète récupérée : environ 1,2 million de trames de 1 024 octets (1,25 Go), aucune perte à l'écoute.</li>
+      <li>Session DTLS établie ; aucun paquet perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
+      <li>Trames de 1 024 octets reçues sans perte jusqu'à l'écoute.</li>
       <li>Exemple de facturation : un passage d'environ 11 min facturé 12 min, soit 120 USD au tarif bande étroite de Stockholm.</li>
       <li>Un contact en échec sur un récepteur UDP brut (sans DDX) n'est pas facturé <span class="tag t-prat">[retour d'expérience]</span> ; AWS ne documente pas cette règle, il ne faut pas la tenir pour acquise.</li>
     </ul>
@@ -276,7 +278,7 @@
   <p class="key">La même antenne alimente deux chemins ; le choix est un paramètre du mission profile, et les deux chemins se rejoignent dès que les trames sont dans S3.</p>
   <figure>
     <img src="assets/sync-contact-dataflow-fr.png" alt="Schéma de l'architecture synchrone : le satellite émet vers l'antenne du site AWS ; le flux DTLS traverse le réseau AWS jusqu'à l'ENI privée du dataflow endpoint dans le VPC du client ; l'instance EC2 exécute l'application DDX (réception DTLS) et le récepteur (écoute UDP locale) ; une Elastic IP distincte sert uniquement à l'administration et à la sortie ; après réception, les trames sont déposées dans S3 pour le traitement partagé.">
-    <figcaption>Architecture synchrone avec dataflow endpoint : flux DTLS jusqu'à l'ENI privée du VPC, DDX sur EC2 avec Elastic IP dédiée à l'administration/sortie, stockage S3. Rendu awsdac v0.23. <span class="tag t-prat">[retour d'expérience]</span></figcaption>
+    <figcaption>Architecture synchrone avec dataflow endpoint : flux DTLS jusqu'à l'ENI privée du VPC, DDX sur EC2 avec Elastic IP dédiée à l'administration/sortie, stockage S3. Rendu awsdac v0.23. <span class="tag t-na">[notre architecture]</span></figcaption>
   </figure>
   <figure>
     <img src="assets/ground-station-sync-dataflow-fr.png" alt="Schéma d'un contact synchrone AWS Ground Station : le satellite émet en liaison descendante RF vers un site d'antenne, les données transitent par le réseau AWS en flux chiffré DTLS jusqu'à l'ENI du dataflow endpoint dans le VPC du client, puis vers une instance EC2 exécutant l'application DDX, qui transmet le flux en temps réel à l'application du client pour stockage.">
@@ -293,7 +295,7 @@
       <tr><th scope="row">Source</th><td colspan="2"><span class="tag t-pub">[AWS]</span> <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a></td></tr>
     </tbody>
   </table>
-  <p><strong>Fonctionnement observé en synchrone</strong> <span class="tag t-prat">[retour d'expérience]</span> : l'événement PREPASS déclenche le démarrage et l'armement du récepteur environ 10 minutes avant le début de la visibilité ; il lui faut environ 90 secondes pour être prêt. Les paquets reçus portent tous le même type VITA 49 « données d'extension » ; des alarmes surveillent l'état de préparation.</p>
+  <p><strong>Fonctionnement observé en synchrone</strong> <span class="tag t-prat">[retour d'expérience]</span> : l'événement PREPASS déclenche le démarrage et l'armement du récepteur environ 10 minutes avant le début de la visibilité ; il lui faut environ 90 secondes pour être prêt. Les paquets reçus portent tous le même type VITA 49 « données d'extension » ; des alarmes surveillent l'état de préparation. Le chemin synchrone avec dataflow endpoint a été validé de bout en bout. <span class="tag t-na">[notre architecture]</span></p>
   <h3>Services AWS connexes</h3>
   <table>
     <caption>Services utilisés autour du contact, expliqués en une phrase</caption>
@@ -483,7 +485,7 @@
 
 <section class="block" id="sources" aria-labelledby="h-src">
   <h2 id="h-src">Sources</h2>
-  <p>Pages consultées le 16 décembre 2026. Lors d'une vérification automatisée des 43 liens (décembre 2026), 38 ont répondu (2xx/3xx) et 5 ont renvoyé une erreur 403 — vraisemblablement un blocage côté serveur plutôt qu'un lien mort (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> ont été constatés en conditions réelles ; aucun identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau n'apparaît ici.</p>
+  <p>Pages consultées le 16 décembre 2026. Lors d'une vérification automatisée des 43 liens (décembre 2026), 38 ont répondu (2xx/3xx) et 5 ont renvoyé une erreur 403 — vraisemblablement un blocage côté serveur plutôt qu'un lien mort (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> ont été constatés en conditions réelles ; les faits <span class="tag t-na">[notre architecture]</span> décrivent les choix de conception de notre mise en œuvre ; aucun identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau n'apparaît ici.</p>
   <h3>AWS</h3>
   <ul>
     <li><a href="https://aws.amazon.com/ground-station/">Page produit</a>, <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a>, <a href="https://aws.amazon.com/ground-station/sla/">SLA</a></li>

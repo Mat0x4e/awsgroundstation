@@ -443,6 +443,28 @@ Microphysics product. Decide then between (a) adopting Polar2Grid as the render 
 keeping our renderer and adding Polar2Grid only for night/EDR products, or (c) no change. Do not
 replace the renderer before that comparison.
 
+**Evaluation done 2026-12-16 - DECISION: (c) no change** (owner). Spike on contact #10's 8 granules,
+Polar2Grid 3.3.0 from conda-forge in WSL2 on the operator laptop (WSL capped at 7.5 GB RAM, below
+the vendor's 16 GB minimum; no AWS resources were created, by brief). Findings:
+
+| Criterion | Ours (after PRs #24-#28) | Polar2Grid 3.3 |
+|---|---|---|
+| Geolocation | GEO-based, verified 2.0 km vs onboard ephemeris | Identical (same GMTCO/GITCO; best shift 0,0, r = -0.997 over 16.5 M cells) |
+| Fill codes, granule gaps | Masked >= 65528; gaps split | Clean (fill transparent; gap left empty) |
+| Resampling | Per-pixel mesh / grid, blocky at full zoom | Smoother (EWA) |
+| Rayleigh correction | None (documented) | CREFL available |
+| Destripe | Per-detector histogram matching | None |
+| Night products | None | Night Microphysics, night fog, night IR |
+| Memory | 4.2 GiB peak for all products, full pass | M15 full pass 5.8 GB; sharpened RGB full pass did not fit in 7.5 GB (estimate 12-16+ GB, not measured) |
+| Failure reporting | Non-zero exit on a failed product | Logs "No product files produced", then SUCCESS, exit 0 (silent failure) |
+| Licence / size | Ours | GPL-3.0; about +1.3 GB to the render image |
+
+Why (c): no gain in geolocation accuracy; the real benefits (Rayleigh, smoother resampling) are
+modest and separable; it is heavier and fails silently. Revisit as (b) - a separate, optional
+render branch for night products, not a replacement - if night/winter imagery is wanted; first
+measure a full pass on the 30 GiB render job (one Batch job with a Polar2Grid image; needs approval).
+Report and side-by-side images: `.agents/tasks/polar2grid-eval/` (operator workspace, not committed).
+
 ---
 
 ## ADR-002 — Whole-pipeline compute platform: remove CodeBuild from the runtime (extends ADR-001)

@@ -51,6 +51,9 @@ python scripts/verify_geometry.py <dir>        # geometry checks only, no AWS ne
 - M15 fill leak: after masking every uint16 code >= 65528 (not just 65535), the fraction of M15
   brightness temperature > 305 K must be ~0 (WARN above 0.01 %). Unmasked fill codes 65533/65534
   calibrate to ~381 K and show up as hot stripes or gaps in Thermal IR.
+- Why these two checks, the measured numbers, and why a coastline overlay is never geolocation
+  evidence: `.kiro/skills/viirs-processing/SKILL.md` (entries "Geolocation" and "uint16 Fill Codes").
+  This skill owns the procedure; that skill owns the reasoning.
 
 ## Reprocess a contact end-to-end
 

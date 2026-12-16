@@ -91,6 +91,10 @@ Layers pushed by a timed-out build stay in ECR, so a retry pushes less. Always c
 (Raising `timeoutInMinutes` in `infra/modules/sdr_pipeline/codebuild_image.tf` is the
 permanent fix.)
 
+## Why a Batch job runs stale code
+The reasoning (symptom, live evidence, the cutover hazard when the orchestrator already points at
+`:latest`) is in the entry "AWS Batch + Image-Build CodeBuild" of `.kiro/skills/terraform-aws/SKILL.md`.
+This skill owns the commands; if the two ever differ on a command, this skill wins.
 ## Note
 
 Unlike the aggregation entrypoint (which is pulled from S3 at job start -- see the

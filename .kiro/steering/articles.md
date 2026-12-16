@@ -84,7 +84,7 @@ Article 8 sources:
   goal, architecture or receiver design.
 - `docs/GLOSSARY.md` - e.g. a redefined term used in the article.
 - `.kiro/skills/aws-ground-station/` - e.g. a corrected Ground Station fact.
-- `.kiro/steering/aws-knowledge.md` - e.g. a new verified AWS gotcha.
+- `.kiro/skills/terraform-aws/`, `.kiro/skills/viirs-processing/` and `.kiro/steering/aws-knowledge.md` - e.g. a new verified AWS gotcha.
 
 Article 9 sources:
 - `docs/LESSONS_SYNC_FIRST_CONTACTS.md` - e.g. a new or revised lesson.

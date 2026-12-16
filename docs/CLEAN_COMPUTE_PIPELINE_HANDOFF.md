@@ -8,7 +8,7 @@ re-discovering anything.
 **Decision record:** `docs/ARCHITECTURE_REFINEMENT.md` → ADR-001 + ADR-002
 **Full execution log:** `docs/CLEAN_COMPUTE_PIPELINE_MIGRATION.md` (read this for the per-stage
 detail, every gotcha, and the validation evidence)
-**AWS steering (live-learned gotchas):** `.kiro/steering/aws-knowledge.md`
+**AWS steering (live-learned gotchas):** `.kiro/skills/terraform-aws/SKILL.md` (moved from `.kiro/steering/aws-knowledge.md` on 2026-12-16; that file now holds the cross-cutting rules and an index)
 
 ## Goal (ADR-002)
 
@@ -45,7 +45,7 @@ must remain set for the pipeline to run (the Map + async aggregation are Batch-o
 - `scripts/viirs/` — the 3 NASA bug fixes (granule-token reconciliation, thermal NaN sanitise,
   single-stretch destripe-on-raw) + `tests/test_nasa_render_bugs.py`.
 
-### Six Stage-1 launch gotchas (all fixed; full detail in aws-knowledge.md)
+### Six Stage-1 launch gotchas (all fixed; full detail in the terraform-aws skill, entry "AWS Batch on EC2 Spot")
 SCP Owner-tag requirement; encrypted EBS; aws/ebs-not-CMK on Spot EBS; LT version pinning
 (numeric latest_version); 200 GiB root volume for the ~20 GiB image; `ContainerOverrides.Environment`
 vs `Ref::`. Plus: SFN timeout 5400->10800; CSPP needs HTTP port 80 egress for jpssdb LUT fetches.
@@ -134,7 +134,7 @@ aws stepfunctions start-execution --state-machine-arn <sdr-pipeline arn> --input
   Never edit infra/Python directly. Subagents run Terraform plan-only; the orchestrating session
   applies after the user agrees (see `.kiro/steering/delegation-and-safety.md`).
 - `bash scripts/*.sh` from PowerShell may not inherit the refreshed SSO token — run AWS CLI
-  directly in PowerShell if a `bash`-wrapped command fails with `InvalidToken` (see aws-knowledge.md).
+  directly in PowerShell if a `bash`-wrapped command fails with `InvalidToken` (see `.kiro/steering/aws-knowledge.md`, entry "PowerShell + bash Subshell").
 
 ## Session update -- 2026-10-22 (Stage 3 delivered + cleanup)
 
@@ -185,7 +185,7 @@ closed. Resume context below.
      and the Batch fan-out; idle since 2026-09-02). Trimmed the stale import/rename comment in
      `sdr_pipeline/codebuild_image.tf`.
    - Steering: added the "image-build source ref must hold the code before Batch validation"
-     learning to `.kiro/steering/aws-knowledge.md` (see the CRITICAL gotcha below).
+     learning to `.kiro/steering/aws-knowledge.md` (now in `.kiro/skills/terraform-aws/SKILL.md`; see the CRITICAL gotcha below).
 
 ### CRITICAL gotcha discovered (do not repeat)
 The `viirs-docker-build` CodeBuild project builds from GitHub `sourceVersion=main`, but the
@@ -195,7 +195,7 @@ failed with "/opt/scripts/viirs/render_entrypoint.sh: No such file or directory"
 push the branch, then rebuild pinned to it: `aws codebuild start-build --project-name
 groundstation-noaa20-viirs-docker-build --source-version med-pass-cspp-codebuild`. A container
 job runs IMAGE-BAKED code, so the image-build source ref is part of the deploy. Once this merges
-to `main`, a default rebuild from `main` is correct again. Full writeup in aws-knowledge.md.
+to `main`, a default rebuild from `main` is correct again. Full writeup in the terraform-aws skill (entry "AWS Batch + Image-Build CodeBuild").
 
 ### Current architecture (as deployed 2026-10-22) -- tested [T] vs untested [U]
 See `docs/Asciiart-archi.txt` "TARGET" diagram -- it now matches reality EXCEPT render uses the

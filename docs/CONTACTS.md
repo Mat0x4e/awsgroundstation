@@ -523,7 +523,7 @@ gates could not have caught — documented here as the continuous-learning recor
    This contact's *original CodeBuild* metric is a permanent `0` (metrics can't be
    backfilled) — hence the WARN, not FAIL, in its report. (The later 2026-10-22 Batch
    re-render DID emit it: `ProductsWritten=11` satdump / `14` nasa — see below.) See
-   `aws-knowledge.md` → "Metrics That Measure Build Output...".
+   `.kiro/skills/terraform-aws/SKILL.md` (was `aws-knowledge.md`) → "Metrics That Measure Build Output...".
 
 2. **`verify_pass.py` used a fixed 6h metric lookback** → false FAIL when verifying a pass
    >6h after it ran. Fix: the metric window is now derived from the SFN execution times.

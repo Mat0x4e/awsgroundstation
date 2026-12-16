@@ -1,7 +1,7 @@
 # outputs.tf — values needed by the bakeoff harness to submit and measure jobs.
 
 output "job_queue_name" {
-  description = "Name of the Batch job queue — pass to the harness submit command"
+  description = "Name of the Batch job queue - pass to the harness submit command"
   value       = aws_batch_job_queue.bakeoff.name
 }
 
@@ -11,7 +11,7 @@ output "job_queue_arn" {
 }
 
 output "job_definition_name" {
-  description = "Name of the Batch job definition (unqualified — always latest revision)"
+  description = "Name of the Batch job definition (unqualified - always latest revision)"
   value       = aws_batch_job_definition.bakeoff_chunk.name
 }
 
@@ -26,6 +26,6 @@ output "compute_environment_arn" {
 }
 
 output "log_group_name" {
-  description = "CloudWatch log group name for Batch job logs — used by the harness to tail logs and for Cost Explorer tag filtering"
+  description = "CloudWatch log group name for Batch job logs - used by the harness to tail logs and for Cost Explorer tag filtering"
   value       = aws_cloudwatch_log_group.bakeoff.name
 }

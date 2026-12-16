@@ -57,7 +57,7 @@ resource "aws_iam_role_policy_attachment" "batch_service" {
 
 resource "aws_iam_role" "batch_instance" {
   name        = "${local.bakeoff_prefix}-instance"
-  description = "EC2 instance role for the bakeoff Batch CE — allows the ECS agent to register, pull images, and route logs"
+  description = "EC2 instance role for the bakeoff Batch CE - allows the ECS agent to register, pull images, and route logs"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -104,7 +104,7 @@ resource "aws_iam_instance_profile" "batch_instance" {
 
 resource "aws_iam_role" "spot_fleet" {
   name        = "${local.bakeoff_prefix}-spot-fleet"
-  description = "Spot Fleet IAM role for the bakeoff Batch CE — provider v5 schema requirement for SPOT type (not exercised at runtime with SPOT_CAPACITY_OPTIMIZED)"
+  description = "Spot Fleet IAM role for the bakeoff Batch CE - provider v5 schema requirement for SPOT type (not exercised at runtime with SPOT_CAPACITY_OPTIMIZED)"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -141,7 +141,7 @@ resource "aws_iam_role_policy_attachment" "spot_fleet" {
 
 resource "aws_iam_role" "batch_job" {
   name        = "${local.bakeoff_prefix}-job"
-  description = "Task role for bakeoff Batch jobs — S3 read reception, S3 write bakeoff/* only, ECR pull sdr repo, KMS, logs"
+  description = "Task role for bakeoff Batch jobs - S3 read reception, S3 write bakeoff/* only, ECR pull sdr repo, KMS, logs"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -271,7 +271,7 @@ resource "aws_iam_role_policy" "batch_job" {
 
 resource "aws_iam_role" "batch_execution" {
   name        = "${local.bakeoff_prefix}-execution"
-  description = "ECS task execution role for bakeoff Batch jobs — ECR pull and CloudWatch Logs write only (pre-container phase)"
+  description = "ECS task execution role for bakeoff Batch jobs - ECR pull and CloudWatch Logs write only (pre-container phase)"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -343,7 +343,7 @@ resource "aws_iam_role_policy" "batch_execution" {
 
 resource "aws_security_group" "bakeoff" {
   name        = "${local.bakeoff_prefix}-sg"
-  description = "Batch bakeoff compute instances — no inbound; HTTPS (443) egress only for ECR, S3, and CloudWatch Logs"
+  description = "Batch bakeoff compute instances - no inbound; HTTPS (443) egress only for ECR, S3, and CloudWatch Logs"
   vpc_id      = data.aws_vpc.default.id
 
   # No ingress rules — Batch job containers do not accept inbound connections

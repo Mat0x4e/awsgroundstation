@@ -8,7 +8,7 @@ variable "project_name" {
 }
 
 variable "account_id" {
-  description = "AWS account ID — used to scope IAM trust policies and derive resource ARNs"
+  description = "AWS account ID - used to scope IAM trust policies and derive resource ARNs"
   type        = string
 }
 
@@ -33,7 +33,7 @@ variable "reception_bucket_arn" {
 }
 
 variable "output_bucket_name" {
-  description = "Name of the SDR pipeline output S3 bucket. Bakeoff jobs write to the bakeoff/* prefix only — production contacts/ is never touched."
+  description = "Name of the SDR pipeline output S3 bucket. Bakeoff jobs write to the bakeoff/* prefix only - production contacts/ is never touched."
   type        = string
 }
 
@@ -43,7 +43,7 @@ variable "output_bucket_arn" {
 }
 
 variable "max_vcpus" {
-  description = "Maximum vCPUs for the Batch compute environment. Default 240 is sufficient for ~30 chunks × 8 vCPU = 240, removing the CodeBuild concurrency throttle under test."
+  description = "Maximum vCPUs for the Batch compute environment. Default 240 is sufficient for ~30 chunks x 8 vCPU = 240, removing the CodeBuild concurrency throttle under test."
   type        = number
   default     = 240
 }

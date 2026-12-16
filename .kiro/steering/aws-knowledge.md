@@ -839,3 +839,12 @@ Contact #10 (I1/I2/I3 false colour at the time): east edge near-vertical at ~46E
 - ✅ Use the SDR `Reflectance` as is, drop pixels past SZA 85 deg, apply a fixed piecewise-linear stretch with a soft knee (satpy / Polar2Grid `crefl_scaling`: 0,25,55,100,255 -> 0,90,140,175,255 of 255).
 - How it was found (do this before trusting a normalisation): bin raw M5 by SZA for thick cold cloud (M15 BT < 235 K). It stays 0.59-0.76 median from SZA 60 to 90 deg; a rho*cos(sza) quantity would fall by x5 over that range. Clear land (BT > 270 K) rises slowly with SZA (0.08 -> 0.22, path radiance, no Rayleigh correction), never falls.
 - Measure clipped fractions per stage (raw / after normalisation / after stretch) on real data before changing a stretch.
+
+## Non-ASCII in Terraform Argument Values: Only Two Fields Are Restricted (SNS Subject Is Not One)
+**Symptom**: `terraform apply` fails at creation with an invalid-character error on an IAM role `description` or an EC2 security group `description` containing an em dash, while `terraform validate` passes.
+- ❌ Em/en dash, smart quotes, arrows in a `description` of `aws_iam_role` (Latin-1 range only) or `aws_security_group` (ASCII only).
+- ✅ ASCII in Terraform argument values (`-`, `->`, `"`, `'`, `...`, `x`). The repo rule stays as hygiene: it is consistent and it avoids the two restricted fields.
+- Verified live in this project: CodeBuild, Lambda, EventBridge, alarm descriptions, dashboards and Step Functions definitions accepted the em dash. SNS `Subject` accepts UTF-8 (no line breaks or control characters, under 100 characters): https://docs.aws.amazon.com/sns/latest/api/API_Publish.html. Do NOT claim SNS Subject must be ASCII.
+- A debt test that checks only keys (not values/counts) lets the number of offenders drift silently: assert the exact offender set.
+**Why**: each AWS API validates its own character set; only IAM role description and EC2 SG description are narrower than UTF-8 here.
+**Process lesson**: the read-only investigation (G11) stated the SNS restriction from memory and it was wrong; the implementing agent caught it by reading the API reference. Cite restrictions from the API reference, never assume them.

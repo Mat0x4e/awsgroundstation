@@ -119,6 +119,26 @@ def test_dfeg_policy_has_no_s3_kms_or_wildcard_action():
     assert not bad, f"forbidden actions in the DFEG role policy: {bad}"
 
 
+# --- Step B: DFEG uses the endpoint SG and the dedicated role -------------------
+
+def _dfeg_block() -> str:
+    return _resource("ec2.tf", "awscc_groundstation_dataflow_endpoint_group", "receiver")
+
+
+def test_dfeg_uses_dedicated_role_not_shared_role_var():
+    body = _dfeg_block()
+    assert re.search(r"role_arn\s*=\s*aws_iam_role\.dfeg\.arn", body)
+    assert "var.groundstation_role_arn" not in body
+
+
+def test_dfeg_security_group_ids_is_endpoint_sg_only():
+    body = _dfeg_block()
+    m = re.search(r"security_group_ids\s*=\s*\[([^\]]*)\]", body)
+    assert m, "security_group_ids not found in the DFEG block"
+    assert m.group(1).strip() == f"{ENDPOINT_SG}.id"
+    assert RECEIVER_SG not in m.group(1)
+
+
 # --- R2: canary on the endpoint SG --------------------------------------------
 
 def test_canary_uses_endpoint_sg_not_instance_sg():

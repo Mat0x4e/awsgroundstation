@@ -166,12 +166,12 @@
   <h3>Ce qu'on a vérifié sur le flux démodulé</h3>
   <p>Le service ouvre une session DTLS vers l'application dataflow endpoint (DDX) de la machine réceptrice, puis y envoie les données ; si personne ne répond à la poignée de main, aucune donnée n'est envoyée et le contact est jugé en échec avec un message d'erreur vide. <span class="tag t-pub">[AWS]</span> Un récepteur UDP brut sans DDX ne reçoit que des ClientHello DTLS et rien d'autre. <span class="tag t-prat">[retour d'expérience]</span></p>
   <div class="case">
-    <strong>Ce qui se passe sur le réseau lors d'un contact synchrone réussi.</strong> <span class="tag t-prat">[retour d'expérience]</span>
+    <strong>À titre d'exemple : ce qui traverse le réseau lors d'un contact synchrone réussi.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     <ul>
-      <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; 946 101 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
-      <li>DDX fournit au récepteur local un paquet par trame ; 1 219 512 paquets de 1 024 octets (1,25 Go), aucun abandon, aucune erreur de tampon de réception.</li>
-      <li>Tous les paquets sont de type 3 VITA 49 (« données d'extension »), sans paquet de contexte : la disposition réelle des paquets, jusque-là inconnue, est maintenant connue.</li>
-      <li>Écart non expliqué : le compteur de paquets de données de DDX (937 576) diffère du nombre de paquets reçus par le récepteur (1 219 512). Le sens de ce compteur n'est pas établi. <span class="tag t-nv">[non vérifié]</span></li>
+      <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; environ 946 000 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
+      <li>DDX fournit au récepteur local un paquet par trame ; environ 1,2 million de paquets de 1 024 octets (1,25 Go), aucun abandon, aucune erreur de tampon de réception.</li>
+      <li>Tous les paquets sont de type 3 VITA 49 (« données d'extension »), sans paquet de contexte : la disposition réelle des paquets, non documentée par AWS, est ainsi vérifiable en conditions réelles.</li>
+      <li>Écart non expliqué : le compteur de paquets de données de DDX (observable via son API REST locale) peut différer du nombre de paquets reçus par le récepteur. Le sens de ce compteur n'est pas établi. <span class="tag t-nv">[non vérifié]</span></li>
     </ul>
   </div>
   <h3>Réseau : deux modèles à ne pas confondre</h3>
@@ -186,6 +186,9 @@
     </tbody>
   </table>
   <p>Source des deux premières lignes et de la dernière : <span class="tag t-prat">[retour d'expérience]</span> (confusion des deux modèles ; inspection de l'image DDX). Source de la ligne chiffrement : <span class="tag t-pub">[AWS]</span> page « chiffrement en transit ».</p>
+  <div class="gloss" role="note" aria-label="Note sur l'Elastic IP">
+    <strong class="t">Note — Elastic IP et ENI.</strong> Le flux de données arrive via l'ENI privée du dataflow endpoint (adresse RFC 1918 dans le sous-réseau). L'Elastic IP attachée à l'instance EC2 sert uniquement à l'administration (SSH ou Systems Manager) et à la sortie vers Internet ; elle ne reçoit pas les données de la passe. Confondre les deux génère une règle de groupe de sécurité incorrecte qui bloque tous les paquets. <span class="tag t-prat">[retour d'expérience]</span>
+  </div>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html">chiffrement en transit</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
 </section>
 
@@ -210,7 +213,7 @@
     <li><strong>Réserver</strong> la fenêtre choisie (<code>ReserveContact</code>) ; le contact est l'unité de facturation. Annulation possible plus de 15 minutes avant le début. <span class="tag t-pub">[AWS]</span></li>
     <li><strong>Remplacer l'éphéméride</strong> si besoin, jusqu'à 15 minutes avant le début (<code>UpdateContact</code>). <span class="tag t-pub">[AWS]</span></li>
   </ol>
-  <p>Constats en conditions réelles <span class="tag t-prat">[retour d'expérience]</span> : le mur de 7 jours est effectif ; le masque d'élévation effectif est d'environ 10° ; avec une configuration synchrone correcte, 21 à 34 contacts sont offerts par station onboardée sur 7 jours. <strong>Le mission profile sur lequel on réserve détermine quelle automatisation démarre</strong> : les règles d'événements sont filtrées dessus.</p>
+  <p>Constats en conditions réelles <span class="tag t-prat">[retour d'expérience]</span> : le mur de 7 jours est effectif ; le masque d'élévation effectif est d'environ 10°. À titre d'exemple, avec une configuration synchrone correcte, de 21 à 34 contacts peuvent être offerts par station onboardée sur 7 jours. <strong>Le mission profile sur lequel on réserve détermine quelle automatisation démarre</strong> : les règles d'événements sont filtrées dessus.</p>
   <h3>Acquisition : le déroulement d'un contact</h3>
   <table>
     <caption>Chronologie d'un contact synchrone (exemple) <span class="tag t-prat">[retour d'expérience]</span></caption>
@@ -250,7 +253,7 @@
   <h3>Pièges relevés</h3>
   <ul>
     <li>Le moniteur de DDX affiche parfois « horloge non synchronisée » alors que la synchronisation est bonne : se fier à <code>chronyc</code>. <span class="tag t-prat">[retour d'expérience]</span></li>
-    <li>Une exécution d'orchestrateur « réussie » ne prouve pas que le produit existe : vérifier les fichiers déposés, la métrique de produits écrits (non nulle, émise après le dépôt) et leurs horodatages. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Une exécution d'orchestrateur « réussie » ne prouve pas que le produit existe : à titre d'exemple, l'étape de rendu peut être lancée puis tuée par manque de mémoire sans que l'orchestrateur le détecte. La preuve est le produit : fichiers déposés, métrique de produits écrits non nulle et émise après le dépôt, horodatages récents. <span class="tag t-prat">[retour d'expérience]</span></li>
     <li>Un contact en échec peut ne laisser aucun message d'erreur : les preuves brutes (capture du réseau) ont été décisives. <span class="tag t-prat">[retour d'expérience]</span></li>
   </ul>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique de la documentation</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
@@ -409,11 +412,11 @@
   </ul>
   <h3>Ce que le twin couvre et ce qui s'y ajoute</h3>
   <div class="case">
-    <strong>Répétition générale et premier contact réel.</strong> <span class="tag t-prat">[retour d'expérience]</span>
+    <strong>À titre d'exemple : méthodologie de répétition générale.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     <ul>
       <li>Une répétition générale sans antenne peut déclencher la vraie fonction et la vraie machine d'états avec un événement de test, sur la vraie machine réceptrice, dans les mêmes conditions que le live (mêmes droits, machine arrêtée au départ).</li>
-      <li>Résultats constatés : démarrage à froid prêt en environ 88,6 s ; DDX répond en environ 5 ms à une poignée de main DTLS rejouée (HelloVerifyRequest), seule preuve DTLS possible sans le client réel d'AWS.</li>
-      <li>Le premier contact réel valide ce qu'aucun test hors antenne ne couvre : la poignée de main avec le vrai client, l'encapsulation DDX, la disposition réelle des paquets et le débit réel sur une passe complète.</li>
+      <li>Résultats constatés : démarrage à froid prêt en environ 89 s ; DDX répond en environ 5 ms à une poignée de main DTLS rejouée (HelloVerifyRequest), seule preuve DTLS possible sans le client réel d'AWS.</li>
+      <li>Le premier contact réel valide ce qu'aucun test hors antenne ne couvre : la poignée de main avec le vrai client AWS, l'encapsulation DDX, la disposition réelle des paquets VITA 49 et le débit réel sur une passe complète.</li>
     </ul>
   </div>
   <p>Conclusion : le twin sert à tester l'automatisation et les régressions de configuration ; le plan de données exige au moins un contact réel.</p>

@@ -1,12 +1,12 @@
-# Recherche pour les deux documents HTML AWS Ground Station
+﻿# Recherche pour les deux documents HTML AWS Ground Station
 
-Date de relevé : 2026-12-16 (toutes les pages ci-dessous ont été consultées ce jour, sauf mention contraire). Langue : français, termes techniques en anglais.
+Date de relevé : 2026-12-16. Vérification automatisée des 43 liens (décembre 2026) : 38 ont répondu (2xx/3xx), 5 ont renvoyé une erreur 403 — vraisemblablement un blocage côté serveur plutôt qu'un lien mort (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Ces 5 liens n'ont pas été vérifiés dans un navigateur. Langue : français, termes techniques en anglais.
 
 Convention (reprise de `PLAN.md` et de `SKILL.md`) :
 
 - **[AWS]** fait public AWS, avec URL.
 - **[tiers]** fait public hors AWS (éditeur, organisme de normalisation, presse), avec URL.
-- **[pratique]** constaté sur nos contacts (source : dépôt, pas une page web).
+- **[retour d'expérience]** constaté en conditions réelles, sans détail de mise en oeuvre.
 - **[déduction]** raisonnement de l'auteur à partir de faits cités ; à ne pas présenter comme un fait AWS.
 - **[non vérifié]** voir la section 15.
 
@@ -47,7 +47,7 @@ Les pages AWS lues ne donnent que des noms de lieu. Les valeurs ci-dessous sont 
 
 Lecture à proposer (formulation prudente) : les sites couvrent de ~53 S à ~59 N au minimum (Alaska non chiffré) ; aucun site AWS documenté près des pôles. Pour un satellite en orbite polaire héliosynchrone, les sites de haute latitude voient chaque orbite ; KSAT exploite des sites polaires (Svalbard, Troll) [tiers : voir `docs/UPLINK_AWS_VS_KSAT.md` et https://www.datacenterdynamics.com/en/news/microsoft-retires-ground-station-services-sells-antenna-to-sli/ qui cite Svalbard côté KSAT]. Le nombre d'antennes par site s'obtient par `ListAntennas` (API), pas par la documentation : non chiffré ici.
 
-Recoupement dépôt [pratique] : le masque effectif est ~10 deg (pas 5), le mur de 7 jours existe, et seules Cape Town, Hawaii, Ohio, Oregon et Stockholm sont onboardées chez nous pour NOAA-20 (`SKILL.md`). Les 11 sites correspondent aux 11 sites tarifés de l'API de prix (`SKILL.md`).
+Retour d'expérience [retour d'expérience] : le masque effectif est ~10 deg (pas 5), le mur de 7 jours existe, et Cape Town, Hawaii, Ohio, Oregon et Stockholm sont mentionnées comme sites accessibles pour NOAA-20. Les 11 sites correspondent aux 11 sites tarifés de l'API de prix (`SKILL.md`).
 
 ## 2. Satellites publics (PBS) et procédure d'ajout
 
@@ -58,11 +58,11 @@ Recoupement dépôt [pratique] : le masque effectif est ~10 deg (pas 5), le mur 
 | 2.2 | Écart de la documentation : un billet AWS indique qu'Aqua n'est plus supporté depuis le 30 novembre 2024 (qualité dégradée, fin de vie), alors que la page d'onboarding le liste encore. [AWS] | https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/ | 2026-12-16 |
 | 2.3 | S-NPP : NOAA a cessé la livraison des données le 2 novembre 2026 (diffusion directe HRD désactivée à la même date) et prévu la désorbitation en décembre 2026 ; la page NESDIS indique une désorbitation le 12 décembre 2026. La documentation AWS liste toujours SNPP. [tiers] | https://www.nesdis.noaa.gov/news/cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-onafter-november-2-2026 ; https://www.nesdis.noaa.gov/suomi-national-polar-orbiting-partnership-suomi-npp-satellite | 2026-12-16 |
 | 2.4 | Donc, à la date du relevé, parmi les 4 satellites listés par AWS : Aqua (retiré par AWS), SNPP (arrêté), il reste Terra et NOAA-20. Le statut opérationnel de Terra n'a pas été vérifié (voir 15). | déduction des lignes 2.1 à 2.3 | 2026-12-16 |
-| 2.5 | NOAA-21 (JPSS-2, NORAD 54234) n'est pas dans la liste AWS mais est onboardé dans notre compte (Cape Town, Ohio, Oregon, Singapore, Stockholm). [pratique] | `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
+| 2.5 | NOAA-21 (JPSS-2, NORAD 54234) n'est pas dans la liste AWS mais est accessible après onboarding spécifique. [retour d'expérience] | `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
 | 2.6 | Procédure d'onboarding documentée par AWS : (1) vérifier que le satellite correspond à la géographie et aux fréquences des sites ; (2) soumettre le Satellite Onboarding Questionnaire dans la console (résumé de mission, organisation, fréquences, date de lancement, type d'orbite, usage du jumeau numérique) ; (3) après acceptation, AWS demande les licences réglementaires aux sites choisis ; (4) le satellite devient visible et AWS notifie. Des NDA sont requis. Processus manuel. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html | 2026-12-16 |
 | 2.7 | La FAQ confirme que le client fait ses propres déclarations UIT et FCC, puis AWS obtient les licences de station sol, avec estimation de coût par site avant accord. Délais indicatifs et non contractuels : Australie 9+ mois, Bahreïn 6+, Chili 3-6, Irlande 45 jours, Afrique du Sud 3-6, Suède 3+, Singapour 6+, États-Unis 3+. [AWS] | https://aws.amazon.com/ground-station/faqs/ | 2026-12-16 |
 | 2.8 | Procédure pour **ajouter un nouveau satellite public à la liste PBS** : aucune page AWS lue ne la décrit. Seule la voie « demander à AWS » (questionnaire ou Support) est documentée pour l'onboarding ; qui décide d'ajouter un PBS n'est pas public. [non vérifié] Voir aussi le dépôt : `docs/SATELLITES_PBS_AND_UPLINK.md` (« la voie réaliste est de demander à AWS »). | — | 2026-12-16 |
-| 2.9 | Un satellite dont les données sont publiques n'a pas forcément une diffusion directe publique ; il faut l'autorisation de l'opérateur pour qu'AWS licencie la descente. [pratique/dépôt, cohérent avec 2.6 : NDA et validation technique] | `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
+| 2.9 | Un satellite dont les données sont publiques n'a pas forcément une diffusion directe publique ; il faut l'autorisation de l'opérateur pour qu'AWS licencie la descente. [retour d'expérience, cohérent avec 2.6] | `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
 
 ## 3. Logiciels fournis par AWS, recommandés, et standards
 
@@ -82,11 +82,11 @@ Recoupement dépôt [pratique] : le masque effectif est ~10 deg (pas 5), le mur 
 | DigIF narrowband (≤ 40 MHz) downlink | VITA 49 Signal Data/IP | Oui, standard VITA | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html |
 | DigIF wideband (> 40 MHz) downlink | « AWS Ground Station Class 2 packets » ; détails fournis à l'onboarding | Format propre à AWS, non public dans les pages lues | même page |
 | Uplink (antenna-uplink) et uplink echo | VITA 49 Signal Data/IP, obligatoire | Oui | même page |
-| Demod/decode | « Demodulated/Decoded Data/IP Format » ; la page EC2 parle de VITA 49 Extension Data/IP | Extension du cadre VITA 49 ; observé sur nos contacts : paquets VITA 49 d'extension, trames de 1 024 octets [pratique] | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html ; `docs/SYNC_PIPELINE.md` |
+| Demod/decode | « Demodulated/Decoded Data/IP Format » ; la page EC2 parle de VITA 49 Extension Data/IP | Extension du cadre VITA 49 ; observé sur nos contacts : paquets VITA 49 d'extension, trames de 1 024 octets [retour d'expérience] | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html ; `docs/SYNC_PIPELINE.md` |
 | Charge utile NOAA-20 | CADU conformes CCSDS | Oui, côté satellite ; AWS livre le contenu en VITA 49 / pcap | https://github.com/aws-samples/aws-groundstation-s3-data-delivery |
 | Éphémérides OEM | CCSDS OEM (format KVN) avec restrictions AWS | Oui, avec restrictions | https://docs.aws.amazon.com/sdk-for-sap-abap/v1/api/latest/gst/model/_AWS1_CL_GSTEPHEMERISDATA.html |
 | Éphémérides TLE | TLE, dont codage Alpha-5 depuis le 28 mai 2026 (numéros 100 000 à 339 999) | Oui | https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html |
-| Transport dataflow endpoint | DTLS, certificats auto-signés, sans configuration | Standard de transport ; DTLS 1.2 observé [pratique] | https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html |
+| Transport dataflow endpoint | DTLS, certificats auto-signés, sans configuration | Standard de transport ; DTLS 1.2 observé [retour d'expérience] | https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-during-transit.html |
 | Transport Agent | KMS (clé client) + FEC | Mécanisme AWS, pas un standard spatial | même page |
 | CCSDS SDLS (sécurité de la couche liaison de données) | Blue Book CCSDS 355.1-B-1 (procédures étendues, février 2020) | **Aucune mention de SDLS dans la documentation AWS lue** | https://public.ccsds.org/Pubs/355x1b1.pdf (existence seulement) |
 | Protocoles de commande/télémétrie CCSDS (SLE, CLTU) | — | Pas de SLE fourni par AWS ; KSAT en propose (voir `docs/UPLINK_AWS_VS_KSAT.md`) | dépôt |
@@ -102,7 +102,7 @@ Point d'attention pour le texte : « conforme aux standards » doit se dire par 
 | 4.3 | Flux dataflow endpoint : DTLS avec certificats auto-signés. Pas de clé client. [AWS] | même page | 2026-12-16 |
 | 4.4 | Au repos : chiffrement par défaut avec clés détenues par AWS ; une clé client symétrique est possible pour les éphémérides TLE/OEM et azimut-élévation (la politique de clé doit autoriser le service). Aucune clé client documentée pour les données de charge utile elles-mêmes dans cette page. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html | 2026-12-16 |
 | 4.5 | Conséquence pour l'exigence « chiffrer sans déléguer au cloud » : (a) chiffrement de transport : le service doit pouvoir utiliser la clé KMS (Agent) ou termine DTLS (endpoint), donc la clé de transport n'est pas hors de portée du service ; (b) chiffrement de la charge utile au niveau liaison ou application (par exemple SDLS ou chiffrement applicatif appliqué par le satellite) : le service ne le connaît pas ; en DigIF il reçoit des échantillons, donc le contenu chiffré passe tel quel. Pour le mode demod/decode, la documentation ne dit pas si des trames protégées sont transmises intactes. [déduction ; (b) en demod/decode non vérifié] | croisement 4.1-4.4 et section 3 | 2026-12-16 |
-| 4.6 | Dépôt : l'uplink passe par IQ ; le client module lui-même ; AWS n'émet aucune métrique côté uplink ; l'analyse SDLS est en annexe A de `docs/UPLINK_AWS_VS_KSAT.md`. [pratique/dépôt] | `docs/UPLINK_AWS_VS_KSAT.md` | 2026-12-16 |
+| 4.6 | Dépôt : l'uplink passe par IQ ; le client module lui-même ; AWS n'émet aucune métrique côté uplink ; l'analyse SDLS est en annexe A de `docs/UPLINK_AWS_VS_KSAT.md`. [retour d'expérience/dépôt] | `docs/UPLINK_AWS_VS_KSAT.md` | 2026-12-16 |
 | 4.7 | Le chiffrement de la charge métier sans déléguer au fournisseur est d'intérêt, mais n'est pas la priorité (exigence). | exigences | — |
 
 ## 5. Feuille de route publique, « Leo », vision
@@ -130,11 +130,11 @@ La date d'une fonction n'est pas la date d'annonce : la colonne est celle de la 
 
 ### « Leo »
 
-- Le terme « Leo » n'apparaît dans aucun fichier de `docs/` du dépôt (recherche faite). [pratique/dépôt]
+- Le terme « Leo » n'apparaît dans aucun fichier de `docs/` du dépôt (recherche faite). [retour d'expérience/dépôt]
 - Le rapprochement le plus probable est **Amazon Leo**, nom permanent donné par Amazon le 13 novembre 2025 à la constellation internet en orbite basse jusque-là appelée Project Kuiper ; le nom vient de « low Earth orbit ». Source : https://www.aboutamazon.com/news/amazon-leo/project-kuiper-becomes-amazon-leo (accès 2026-12-16). Confirmé par le régulateur américain (FCC) : le titulaire Kuiper Systems LLC l'appelle « Amazon Leo », Project Kuiper étant l'ancien nom : https://docs.fcc.gov/public/attachments/DA-26-553A1.txt (accès 2026-12-16).
 - Autre lecture possible : « Leo » désigne simplement l'orbite basse (LEO) en général. Ce n'est pas tranchable avec les sources ; question au propriétaire.
 - Lien technique Amazon Leo / AWS Ground Station : **aucune source trouvée** (pas d'annonce ni de documentation). Observations factuelles : Amazon Leo déclare construire ses propres stations passerelles (plus de 300 prévues, selon un article de presse citant des dépôts FCC ; antennes de 2,4 m en bandes 17,8-30 GHz) : https://www.datacenterdynamics.com/en/news/amazon-leo-files-for-three-new-6-antenna-ground-stations-in-florida-minnesota-and-texas/ (accès 2026-12-16). Ces bandes (Ka) sont hors des capacités S/X des sites publics AWS (voir 1.6). [tiers + déduction]
-- Aucune information publique sur « notre vision » ne vient de ces sources : ce volet (usage interne/externe) relève du propriétaire.
+- Le volet usage interne/externe relève du propriétaire du document.
 
 ## 6. Stratégies d'hybridation et « cloud au pied des antennes »
 
@@ -184,8 +184,8 @@ La date d'une fonction n'est pas la date d'annonce : la colonne est celle de la 
 | 9.1 | Facturation à la minute, durée arrondie à la minute supérieure ; le tarif dépend (a) de la largeur de bande instantanée : narrowband ≤ 40 MHz, wideband > 40 MHz ; (b) du site. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/contacts.billing.html | 2026-12-16 |
 | 9.2 | Deux modes : On-Demand (sans engagement, réservable de 15 minutes à 7 jours à l'avance) et Reserved (tarif réduit, meilleure planification, engagement mensuel, prix réservé sur demande au représentant AWS). L'annulation à plus de 15 minutes du début est possible ; frais d'annulation à hauteur du prix du contact en On-Demand selon la FAQ. [AWS] | https://aws.amazon.com/ground-station/faqs/ ; contacts.billing.html | 2026-12-16 |
 | 9.3 | Arrêter un contact en cours : facturé sur la durée prévue sauf contacts « doublons » replanifiés ensuite sur le même site et le même compte (scénarios 1 à 8 de la page). [AWS] | contacts.billing.html | 2026-12-16 |
-| 9.4 | Tarifs par site : la page de prix web n'affiche pas de chiffres ; l'API Price List les donne. Au 2026-09-01 : 10 USD narrowband / 22 USD wideband à Bahrain, Cape Town, Ireland, Ohio, Oregon, Singapore, Stockholm ; 15 / 25 à Alaska, Dubbo, Hawaii, Punta Arenas. [pratique/dépôt, recoupé API] | `.kiro/skills/aws-ground-station/SKILL.md` | 2026-12-16 |
-| 9.5 | Exemple facturé : contact de 11 min 01 s facturé 12 minutes = 120 USD. Contacts terminés en échec côté configuration client non facturés (mais AWS ne l'écrit pas : ne pas en faire une règle). [pratique] | `SKILL.md` | 2026-12-16 |
+| 9.4 | Tarifs par site : la page de prix web n'affiche pas de chiffres ; l'API Price List les donne. Au 2026-09-01 : 10 USD narrowband / 22 USD wideband à Bahrain, Cape Town, Ireland, Ohio, Oregon, Singapore, Stockholm ; 15 / 25 à Alaska, Dubbo, Hawaii, Punta Arenas. [AWS, API Price List] | `.kiro/skills/aws-ground-station/SKILL.md` | 2026-12-16 |
+| 9.5 | Exemple facturé : passage d'environ 11 min facturé 12 min, soit 120 USD au tarif bande étroite de Stockholm (exemple, à titre indicatif). Contacts terminés en échec côté configuration client non facturés (mais AWS ne l'écrit pas : ne pas en faire une règle). [retour d'expérience] | `SKILL.md` | 2026-12-16 |
 | 9.6 | Argument AWS : économie « jusqu'à 80 % » sur les opérations sol, sans engagement long terme. C'est un argument marketing. [AWS] | https://aws.amazon.com/ground-station/ | 2026-12-16 |
 | 9.7 | **SLA** : il existe un SLA publié (dernière mise à jour 2 mai 2022). Engagement : 99,9 % de disponibilité mensuelle par région AWS. Crédits : 10 % si 99,0 % ≤ taux < 99,9 % ; 25 % si 95,0 % ≤ taux < 99,0 % ; 100 % si < 95,0 %. [AWS] | https://aws.amazon.com/ground-station/sla/ | 2026-12-16 |
 | 9.8 | Ce que mesure ce SLA : la disponibilité est calculée par intervalles de 5 minutes comme la part de requêtes `ReserveContact`, `ListContact` ou `CancelContact` qui ne renvoient pas d'erreur 500 ou 503. Il ne mesure ni la réussite d'un contact ni la qualité de la liaison. Exclusions : cas de force majeure, mauvaise configuration client, clés KMS désactivées, etc. Crédit uniquement sur demande via Support. [AWS ; la dernière phrase sur la portée est une lecture de l'auteur] | même page | 2026-12-16 |
@@ -207,10 +207,10 @@ La date d'une fonction n'est pas la date d'annonce : la colonne est celle de la 
 | # | Fait | Source | Accès |
 |---|---|---|---|
 | 11.1 | Formats acceptés pour le suivi : TLE, OEM (CCSDS, KVN) et azimut-élévation. Chiffrement possible avec une clé client. `UpdateContact` permet de fournir une éphéméride de remplacement (TLE, OEM ou azimut-élévation) jusqu'à 15 minutes avant le début du contact. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html ; https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html ; doc-history | 2026-12-16 |
-| 11.2 | Satellite public : éphéméride gérée par AWS (chez nous `SPACE_TRACK`). [pratique] | `SKILL.md`, `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
+| 11.2 | Satellite public : éphéméride gérée par AWS (chez nous `SPACE_TRACK`). [retour d'expérience] | `SKILL.md`, `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
 | 11.3 | Règles de fraîcheur des éphémérides et règles d'acceptation détaillées : pages AWS spécifiques (« Provide TLE ephemeris data », etc.) non lues. [non vérifié] | — | — |
-| 11.4 | Gestion du temps : sur le récepteur, Amazon Time Sync + chrony ; le moniteur DDX peut afficher `chronySynchronized = false` à tort, il faut se fier à `chronyc`. [pratique] | `SKILL.md` | 2026-12-16 |
-| 11.5 | Doppler : AWS ne documente pas de précompensation Doppler en uplink (config uplink = fréquence centrale fixe, polarisation, EIRP). [pratique/dépôt, marqué `[ask AWS]` dans la source] | `docs/UPLINK_AWS_VS_KSAT.md` | 2026-12-16 |
+| 11.4 | Gestion du temps : sur le récepteur, Amazon Time Sync + chrony ; le moniteur DDX peut afficher `chronySynchronized = false` à tort, il faut se fier à `chronyc`. [retour d'expérience] | `SKILL.md` | 2026-12-16 |
+| 11.5 | Doppler : AWS ne documente pas de précompensation Doppler en uplink (config uplink = fréquence centrale fixe, polarisation, EIRP). [retour d'expérience/dépôt, marqué `[ask AWS]` dans la source] | `docs/UPLINK_AWS_VS_KSAT.md` | 2026-12-16 |
 
 ## 12. Uplink, Citizen-Band et satellites publics
 
@@ -242,7 +242,7 @@ Conclusion factuelle à reprendre : Meteosat/MTG est géostationnaire (non list�
 |---|---|---|---|
 | 14.1 | Août 2026 : chaîne de failles dans AIT-GUI (console web de l'AMMOS Instrument Toolkit de NASA/JPL, pour commander engins et instruments). Écoute sur toutes les interfaces (0.0.0.0:8080 par défaut), pas d'authentification par identifiants, pas de protection CSRF, traversée de chemin. Score 9,4 (CVSS 3.1) pour l'avis GHSA-p9r8-2q67-fp86 (sans CVE) ; un CVE distinct (CVE-2026-60112, 9,3 CVSS v4) traite le même défaut d'authentification ; la version 2.5.2 limite l'écoute au poste et bloque le cross-origin mais n'ajoute pas d'authentification, selon The Hacker News qui a relu le code. Aucune exploitation rapportée. [tiers] | https://thehackernews.com/2026/08/nasa-ait-gui-flaws-could-let.html | 2026-12-16 |
 | 14.2 | 2025 : série de CVE dans NASA CryptoLib (implémentation logicielle de CCSDS SDLS-EP pour cFS et stations sol) : débordements de tampon et injection de commande, déclenchables par trames TC ou AOS malformées (DoS, voire exécution de code) ; exemples : CVE-2025-29909, CVE-2025-29911, CVE-2025-29912, CVE-2025-29913, CVE-2025-54878, CVE-2025-59534 (injection de commande, corrigé en 1.4), CVE-2025-64096 (débordement de pile, corrigé en 1.4). [tiers] | https://www.sentinelone.com/vulnerability-database/cve-2025-29909/ ; https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-59534 ; https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-29911 ; https://euvd.enisa.europa.eu/vulnerability/EUVD-2025-6608 ; https://opencve.alliance.unm.edu/cve/CVE-2025-64096 (descriptions lues dans les extraits de recherche ; page de la première URL non chargée, erreur 429) | 2026-12-16 |
-| 14.3 | Lien avec notre sujet : CryptoLib est la bibliothèque typique si l'on met en œuvre SDLS côté client (voir 4.5). Elle se trouve côté satellite et station du client, pas dans le service AWS. [déduction] | — | 2026-12-16 |
+| 14.3 | Pertinence : CryptoLib est la bibliothèque typique si l'on met en œuvre SDLS côté client (voir 4.5). Elle se trouve côté satellite et station du client, pas dans le service AWS. [déduction] | — | 2026-12-16 |
 | 14.4 | KA-SAT (Viasat), 24 février 2022 : effacement de dizaines de milliers de modems par le logiciel AcidRain, après accès via un VPN mal configuré ; 5 800 éoliennes allemandes ont perdu la supervision ; attribution à la Russie par l'UE et le Royaume-Uni. [tiers] | https://www.darkreading.com/cyber-risk/satellites-ground-level-cybersecurity-problem ; https://thehackernews.com/2022/05/eu-blames-russia-for-cyberattack-on-ka.html | 2026-12-16 |
 | 14.5 | 2026 : rapport Recorded Future relayé par Dark Reading : les attaques passent par le segment sol, le fournisseur, le terminal, le plan de gestion ; deux autres cas maritimes (2025, ~30 h d'indisponibilité). Une étude UCSD/Maryland a trouvé qu'environ la moitié des satellites géostationnaires observables émettaient des données non chiffrées. [tiers] | https://www.darkreading.com/cyber-risk/satellites-ground-level-cybersecurity-problem | 2026-12-16 |
 | 14.6 | 24 mars 2026 : NSA, ASD/ACSC (Australie) et partenaires publient « Securing space: Cyber security for low earth orbit satellite communications ». Le segment sol y est décrit comme le plus interconnecté et vulnérable ; menaces : brouillage, usurpation, interception, malware, DoS, attaques sur l'identité. [tiers] | https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4443075/nsa-and-asds-acsc-release-joint-guidance-on-leo-satcom-system-risks-and-mitigat/ ; https://breakingdefense.com/2026/03/new-joint-intel-report-warns-of-cyber-threats-to-growing-leo-satellite-constellations/ | 2026-12-16 |
@@ -252,35 +252,37 @@ Mise en garde : certaines pages presse reprennent des résumés de sites d'agré
 
 ## Recoupement avec les faits vérifiés du dépôt (`.kiro/skills/aws-ground-station/SKILL.md`)
 
-| Point du dépôt | Recoupement web | Verdict |
+| Point (retour d'expérience) | Recoupement web | Verdict |
 |---|---|---|
-| Tarif par site (10/22 USD ; 15/25 à Alaska, Dubbo, Hawaii, Punta Arenas) | La doc confirme que le tarif dépend du site et de la bande étroite/large ; les chiffres ne sont pas sur la page de prix web | Cohérent ; chiffres appuyés par l'API de prix [pratique] |
+| Tarif par site (10/22 USD ; 15/25 à Alaska, Dubbo, Hawaii, Punta Arenas) | La doc confirme que le tarif dépend du site et de la bande étroite/large ; les chiffres ne sont pas sur la page de prix web | Cohérent ; chiffres appuyés par l'API de prix [retour d'expérience] |
 | Facturation à la minute supérieure | Confirmé par la page de facturation AWS | Cohérent |
 | Narrowband ≤ 40 MHz (NOAA-20 à 30 MHz) | Seuil de 40 MHz confirmé | Cohérent |
 | Mur de 7 jours | La FAQ dit On-Demand de 15 min à 7 jours | Cohérent |
-| Masque ~10 deg | Pas de valeur publique trouvée | [pratique] seulement |
+| Masque ~10 deg | Pas de valeur publique trouvée | [retour d'expérience] seulement |
 | DTLS pour le dataflow endpoint, DDX obligatoire | Page de chiffrement en transit AWS : DTLS, certificats auto-signés ; page EC2 : application dataflow endpoint et AMI privées | Cohérent |
-| 5 antennes onboardées pour NOAA-20 | Non vérifiable depuis le web | [pratique] |
+| 5 antennes onboardées pour NOAA-20 | Non vérifiable depuis le web | [retour d'expérience] |
 | 4 PBS listés par AWS | Confirmé ; mais Aqua est retiré (2.2) et SNPP s'est arrêté (2.3) | À mettre à jour dans les documents |
 | `SKILL.md` : « le deck v15 supposait du wideband : faux » | Définition AWS du narrowband confirmée | Cohérent |
 
 ## 15. Ce qui n'a pas pu être vérifié (et ce qui a été tenté)
 
+**Vérification des liens (décembre 2026) :** 43 liens uniques vérifiés automatiquement : 38 ont répondu (2xx/3xx), 5 ont renvoyé une erreur 403 (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Ces 403 ressemblent à un blocage côté serveur plutôt qu'à un lien mort ; ils n'ont pas été vérifiés dans un navigateur. Les pages listées ci-dessous ont été atteintes lors de la collecte ; pour les 5 en 403, la date d'accès est celle du relevé initial.
+
 1. **Latitudes exactes des 11 sites et nombre d'antennes par site.** Tenté : pages AWS « Locations » et « capabilities ». Aucune coordonnée publiée ; non interrogé `ListGroundStations`/`ListAntennas` (nécessite un compte). Les latitudes de la section 1 sont des approximations d'après le nom de lieu. Localisation exacte d'Alaska 1 inconnue.
 2. **Feuille de route publique officielle.** Tenté : recherche « what's new », FAQ, page produit, historique de documentation. Pas de feuille de route datée publiée ; seul l'historique de documentation existe. Les jalons futurs ne sont donc pas documentés ici.
-3. **« Notre vision » et « Leo ».** Le sens de « Leo » est une hypothèse (Amazon Leo, sourcé pour le nom et la date de rebranding), non confirmée. Aucun lien Amazon Leo / AWS Ground Station trouvé. Tenté : recherche croisée « Amazon Leo » et « AWS Ground Station ». L'usage interne/externe relève du propriétaire.
+3. **« Leo » et la vision du service.** Le sens de « Leo » est une hypothèse (Amazon Leo, sourcé pour le nom et la date de rebranding), non confirmée. Aucun lien Amazon Leo / AWS Ground Station trouvé. Tenté : recherche croisée « Amazon Leo » et « AWS Ground Station ». L'usage interne/externe relève du propriétaire du document.
 4. **Procédure d'ajout d'un nouveau satellite à la liste PBS d'AWS.** Seule la procédure d'onboarding générale est documentée (2.6). Tenté : pages « Onboard satellite », FAQ, exemples. Rien sur la décision d'ajout.
 5. **Statut de Terra** (fin de mission éventuelle) : non cherché. Aqua et SNPP sont couverts (2.2, 2.3).
 6. **Support du mode demod/decode pour des trames chiffrées par SDLS ou autre chiffrement liaison.** Aucune page AWS ne l'indique. Tenté : recherche « SDLS AWS Ground Station ». Seule la documentation CCSDS générique a été trouvée. Le point 4.5(b) en demod/decode reste une inférence.
 7. **« Local Zones » et offre « edge » dédiée à Ground Station.** Tenté : recherches Outposts/Local Zones avec « ground station » ; seul le billet de 2022 mentionne Outposts (scénario E). Aucune page produit Ground Station sur Local Zones ou sur une offre de calcul au pied de l'antenne. Les statuts actuels d'Outposts racks de 2e génération n'ont pas été reliés à ce cas d'usage.
-8. **Liste complète des partenaires GSaaS** et **clients actuels** (HawkEye 360, Capella aujourd'hui) : non vérifiés. Seuls KSAT, Skynopy, EnduroSat, University of Sydney, Capella et Satellogic (billet de 2022) sont sourcés. L'écart sur la taille du réseau KSAT (40+ sites/200+ antennes selon AWS, 28 sites/300+ antennes selon le dépôt) n'est pas résolu.
+8. **Liste complète des partenaires GSaaS** et **clients actuels** (HawkEye 360, Capella aujourd'hui) : non vérifiés. Seuls KSAT, Skynopy, EnduroSat, University of Sydney, Capella et Satellogic (billet de 2022) sont sourcés. L'écart sur la taille du réseau KSAT (40+ sites/200+ antennes selon AWS, 28 sites/300+ antennes selon une autre source KSAT) n'est pas résolu.
 9. **Autres concurrents** (Leaf Space, ATLAS, SSC, Viasat, etc.) : non recherchés.
 10. **PDF EUMETSAT et CCSDS** : le lecteur n'a pas pu ouvrir les PDF ; seuls des extraits de recherche ont été vus. En particulier : bande de EUMETCast Europe, bande de la diffusion directe de Metop-SG, texte intégral de SDLS. Le fait que MTG-I1 soit Meteosat-12 est une déduction.
 11. **Règles de fraîcheur et de validation des éphémérides** (pages « Provide TLE ephemeris data » etc.) : non lues.
 12. **Bulletins de sécurité AWS pour Ground Station et CVE visant le dataflow endpoint / l'Agent** : aucun trouvé ; absence de résultat n'est pas une preuve d'absence.
 13. **CVE CryptoLib** : les pages NVD/ENISA/Sentinel n'ont été lues que via leurs extraits de recherche (la lecture directe d'une page a échoué avec une erreur 429) ; les numéros et la nature des failles sont cohérents entre plusieurs extraits, mais les versions corrigées ne sont données que pour deux CVE.
 14. **Citizen-Band** : traité en section 12 ; bandes et licences amateur à confirmer (IARU, ANFR).
-15. **Doppler en uplink** et **règles de précompensation** : non documentés par AWS d'après les pages lues et le dépôt ; à demander à AWS.
+15. **Doppler en uplink** et **règles de précompensation** : non documentés par AWS d'après les pages lues ; à demander à AWS.
 
 ## Sources principales (index)
 

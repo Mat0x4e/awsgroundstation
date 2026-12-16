@@ -50,6 +50,10 @@ Anything not verified is marked `[unverified]`. Do not turn an `[unverified]` it
   2026-09-01: $10 narrowband / $22 wideband at Bahrain, Cape Town, Ireland, Ohio, Oregon,
   Singapore, Stockholm; **$15 / $25 at Alaska, Dubbo, Hawaii, Punta Arenas**. Cost Explorer for
   this account confirms (Hawaii 1 billed $15/min) [practice]. Reserved rates are not in the API.
+- Billing is per minute, rounded up (contact #10: 11m01s billed 12 min = $120, usage type
+  `EUN1-Stockholm1-Contact-Narrowband-Minute`). Contacts ending **FAILED** (customer-side
+  configuration fault: #8, #9) were **not billed**: Cost Explorer shows no Ground Station charge for
+  November 2026 [practice]. AWS's billing page does not state this; do not rely on it as a rule.
 - DigIF ships ~30x the demodulated bitstream: one ~10 min contact is ~43-59 GB of `.pcap`
   (22-27 chunks of ~2.18 GB) [practice].
 - Public-broadcast (PBS) satellites such as NOAA-20: AWS manages the ephemeris; custom ephemeris

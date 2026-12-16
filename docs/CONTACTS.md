@@ -571,6 +571,7 @@ first try; the raw capture in S3 is the deliverable. Flown through the shared ag
 | **Local solar time** | ~12:20 (daytime) |
 | **Data Format** | `UncodedFramesEgress` over UDP :55888 (VITA-49 Extension, layout unverified) |
 | **Estimated Cost** | ~$110-130 (on-demand narrowband, $10/min at Stockholm 1) |
+| **Billed** | **$0** - checked 2026-12-16: Cost Explorer has no AWS Ground Station charge for November 2026 (contacts #8 and #9 both ended FAILED); Sep $110, Oct $130, Dec $120 (#10) are billed. Not documented by AWS: observed practice |
 | **Scheduled By** | Manual `reserve-contact`, user go-ahead 2026-11-20 (scheduler cron remains DISABLED) |
 | **Selected From** | sync offer set 2026-11-20 (125 windows, 5 stations): earliest daytime Stockholm window ≥ 70° |
 
@@ -657,6 +658,7 @@ antenna sends over UDP; `raw/raw_capture.bin` in S3 is the deliverable.
 | **Post-pass End** | 2026-11-26 11:42:38 UTC |
 | **Max Elevation** | 80.42° (AWS) |
 | **Estimated Cost** | ~$120-130 (on-demand narrowband, $10/min at Stockholm 1) |
+| **Billed** | **$0** - checked 2026-12-16 in Cost Explorer (no AWS Ground Station charge for November 2026; FAILED, see contact #8) |
 | **Tags** | `Purpose=first-sync-contact-retry`, `Experiment=packet-format`, `Retry-Of=c5e93aa1` |
 
 Known risks accepted before booking (not validatable offline, see `SYNC_DRY_RUN.md`): real
@@ -757,6 +759,7 @@ No contact booked. Live-faithful dry run of the rebuilt receiver (rule: `.kiro/s
 | **Mission profile** | sync demod/decode `arn:aws:groundstation:eu-central-1:471112743408:mission-profile/2e719f99-35f5-4720-b974-ba177036c1ee` |
 | **Receiver** | `i-01c2d0e58332a7217`, `ami-0da9217abb117f5a1` (DDX 2.6.2), `c6i.xlarge`, dataflow IP `172.31.23.74:55888` |
 | **Estimated cost** | ~11 min x $10/min narrowband = ~$110 |
+| **Billed** | $120.00 - Cost Explorer `EUN1-Stockholm1-Contact-Narrowband-Minute`, 12 min (11m01s rounded up to the minute), 2026-12-13 |
 | **Fallback** | 2026-12-18 11:16:57 - 11:27:59 UTC, 86.4 deg |
 
 **Readiness (before reserving).** DR-1 passed with fixes F4/F6/F7 applied and verified

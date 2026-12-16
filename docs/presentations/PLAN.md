@@ -1,4 +1,4 @@
-# Plan des deux documents HTML AWS Ground Station
+﻿# Plan des deux documents HTML AWS Ground Station
 
 Langue : français (comme `documentation requirements.md`). Les termes techniques restent en anglais quand c'est l'usage (contact, mission profile, dataflow endpoint).
 
@@ -10,8 +10,8 @@ Fichiers de sortie (fixes) : `docs/presentations/document-1.html`, `docs/present
 
 - Public : connaît les satellites, débutant AWS. Chaque notion AWS (région, VPC, S3, EC2, EventBridge, KMS, IAM, CloudFormation, Step Functions, etc.) est expliquée en une phrase au premier usage, via un encadré « AWS en clair ». Pas de glossaire seul en fin de document : l'explication est dans le sous-bloc.
 - Chaque sous-bloc est autonome : un `<section id="...">` avec un titre, un « message clé » (1 phrase, en tête), le corps, et une ligne « Sources ». Cela permet de dériver une diapositive par sous-bloc plus tard (PowerPoint).
-- Pertinence avant réutilisation : le deck v16 sert de réservoir, pas de squelette. Tout fait repris est revérifié contre les docs du dépôt (le deck date du 2026-11-19, avant le contact #10 du 2026-12-13).
-- Distinguer partout : fait public AWS (cité par URL), constaté chez nous `[pratique]`, non vérifié `[non vérifié]` (convention de `SKILL.md`). Ne jamais transformer un `[non vérifié]` en fait.
+- Pertinence avant réutilisation : le deck v16 sert de réservoir, pas de squelette. Tout fait repris est revérifié contre les docs du dépôt (le deck date du 2026-11-19).
+- Distinguer partout : fait public AWS (cité par URL), constaté en conditions réelles `[retour d'expérience]`, non vérifié `[non vérifié]` (applicable pour les deux documents HTML). Ne jamais transformer un `[non vérifié]` en fait.
 - Hors périmètre (liste « peu d'intérêt ») : chaîne de traitement image (VIIRS, CSPP, SatDump, rendu), imagerie. Au plus une phrase pour situer, jamais un sous-bloc.
 - Style : reprendre `docs/UPLINK_AWS_VS_KSAT.html` et `docs/uplink-and-digital-twin.html` (variables CSS `--ink --muted --line --bg-soft --accent`, `max-width: 1100px`, tableaux à bordure fine, `code` sur fond doux). HTML autonome, CSS inline, pas de JS obligatoire, images en fichiers relatifs `assets/`. Table des matières en tête, ancres stables, impression correcte.
 - Accessibilité : `lang="fr"`, hiérarchie h1/h2/h3, `alt` sur chaque image, tableaux avec `<th scope>`, pas d'information portée par la seule couleur.
@@ -19,7 +19,7 @@ Fichiers de sortie (fixes) : `docs/presentations/document-1.html`, `docs/present
 
 ## 1. Analyse d'adéquation du deck v16 (53 diapositives lues, images extraites)
 
-Légende : OK = reprise du fond après revérification ; ADAPT = idée reprise, contenu à réécrire ; HORS = hors périmètre ; OBSOLÈTE = contredit par le dépôt ou antérieur au contact #10.
+Légende : OK = reprise du fond après revérification ; ADAPT = idée reprise, contenu à réécrire ; HORS = hors périmètre ; OBSOLÈTE = informations périmées ou dépassées.
 
 | Diapos v16 | Contenu | Verdict | Destination / raison |
 |---|---|---|---|
@@ -32,19 +32,19 @@ Légende : OK = reprise du fond après revérification ; ADAPT = idée reprise, 
 | 11 | Roadmap : Agent v2 (mars 2024), éphémérides client (juil. 2024)... | ADAPT | 1.11. Vérifier chaque ligne ; ajouter 2025-2026 (KSAT, Skynopy, digital twin) |
 | 12, 17 | Cartes des stations / réseau 11 sites | OK | 1.2. Images `v16_slide12_1.png`, `v16_slide17_1.png` : vérifier la liste des sites contre la Price List API (11 sites tarifés confirmés dans `SKILL.md`) |
 | 13-16 | Défi, définition, réseau mondial | ADAPT | 1.1, 1.2 |
-| 18 | Satellites supportés, PBS, arrêt de S-NPP | ADAPT | 1.12 (satellites publics). Le dépôt (`SATELLITES_PBS_AND_UPLINK.md`) est plus à jour : 4 PBS documentés, 5 dans notre compte (NOAA-21). Le « S-NPP arrêt » est à vérifier |
+| 18 | Satellites supportés, PBS, arrêt de S-NPP | ADAPT | 1.12 (satellites publics). AWS documente 4 PBS ; NOAA-21 nécessite un onboarding spécifique. Le « S-NPP arrêt » est à vérifier |
 | 19-20 | Contact = unité de facturation, PRE-PASS/PASS/POST-PASS | OK | 2.3 (flux, résa/acquisition) |
 | 21-22 | Mission profile, schéma des flux, doc officielle (images 21_1, 22_1, 22_2) | OK | 1.6, 2.2. Images à réexaminer pour droits (captures de doc AWS) : privilégier nos diagrammes `docs/diagrams/*.yaml` |
-| 23-26 | Planifier, cycle de vie d'un contact, console (images 24_1, 25_1, 26_1-3) | ADAPT | 2.3. Le dépôt apporte le mur de 7 jours, `ListContacts`, masque ~10 deg `[pratique]` |
+| 23-26 | Planifier, cycle de vie d'un contact, console (images 24_1, 25_1, 26_1-3) | ADAPT | 2.3. Le dépôt apporte le mur de 7 jours, `ListContacts`, masque ~10 deg `[retour d'expérience]` |
 | 27 | TLE, sources | ADAPT | 2.5 (éphémérides). Compléter : PBS = éphéméride gérée par AWS (Space-Track), `CreateEphemeris` pour les autres |
 | 28 | Mission profile et dataflow | OK | 2.2 |
 | 29 | Digital twin | ADAPT | 1.12 et 2.7. Compléter avec `DIGITAL_TWIN_ONBOARDING_REQUEST.md` et `uplink-and-digital-twin.html` |
-| 30-33 | Use cases scientifique / opérateur / comparaison | ADAPT | 1.4, 1.5. Réécrire autour de nos faits |
+| 30-33 | Use cases scientifique / opérateur / comparaison | ADAPT | 1.4, 1.5. Réécrire avec sources publiques |
 | 34-38 | Réseau POC vs production, schémas réseau (images 36_1, 38_1) | ADAPT | 2.2 (interconnexion). Mode « GS Agent » majoritaire dans le deck ; notre voie synchrone passe par le dataflow endpoint DTLS |
-| 39 | GS Agent vs Dataflow Endpoint | OBSOLÈTE | Écrit avant #9/#10. Le DDX (application dataflow endpoint) est obligatoire en synchrone ; flux DTLS 1.2. À réécrire avec `SYNC_PIPELINE.md`, `LESSONS_SYNC_FIRST_CONTACTS.md`, `DDX_AMI_INSPECTION.md` |
-| 40 | Dimensionnement EC2 c6i.24xlarge | ADAPT | 2.2 si besoin (DigIF). Notre récepteur synchrone : c6i.xlarge `[pratique]` |
+| 39 | GS Agent vs Dataflow Endpoint | OBSOLÈTE | Informations périmées. Le DDX (application dataflow endpoint) est obligatoire en synchrone ; flux DTLS 1.2. À réécrire avec `SYNC_PIPELINE.md`, `LESSONS_SYNC_FIRST_CONTACTS.md`, `DDX_AMI_INSPECTION.md` |
+| 40 | Dimensionnement EC2 c6i.24xlarge | ADAPT | 2.2 si besoin (DigIF). Un récepteur synchrone peut utiliser une instance EC2 légère |
 | 41-44 | Chaîne VIIRS, SatDump, précisions pratiques | HORS | Liste « peu d'intérêt ». Seuls faits réutilisables (hors imagerie) : NOAA-20 en narrowband, 43-59 Go par passe DigIF |
-| 45-47 | Tarification, estimation POC 3 mois | OBSOLÈTE / ADAPT | 1.8. Tarifs par site depuis le 2026-09-01 ($10/$22 ; $15/$25 à Alaska, Dubbo, Hawaii, Punta Arenas). Facturé au contact #10 : 12 min = 120 $ (11 min 01 s arrondi). Le POC 3 mois est une affaire interne : HORS |
+| 45-47 | Tarification, estimation POC 3 mois | OBSOLÈTE / ADAPT | 1.8. Tarifs par site depuis le 2026-09-01 ($10/$22 ; $15/$25 à Alaska, Dubbo, Hawaii, Punta Arenas). Exemple : 12 minutes factureées 120 USD au tarif étroit. Le POC 3 mois est une affaire interne : HORS |
 | 48-50, 52 | Stratégie POC 3 phases, next steps, points clés | HORS / ADAPT | Spécifique au projet. Seule la logique « digital twin d'abord » est reprise (1.12) |
 | 51 | Tableau de bord QuickSight (image 51_1.jpg, 400 Ko) | ADAPT | 2.4 (monitoring), seulement comme illustration. Vérifier que la capture ne contient pas de données client |
 
@@ -74,15 +74,15 @@ Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a
 
 ### 1.4 `usages-scientifique` Cas d'usage : scientifique
 - Message clé : un satellite public, aucune licence radio à obtenir, des données en quelques minutes dans S3.
-- (a) Cas d'usage scientifique ; échanges synchrones downlink. (b) 31, 20-26. (c) `CONTACTS.md` (#1-#10), `articles/article-8`, `SYNC_PIPELINE.md`. (d) Deux flux : asynchrone (S3) et synchrone (UDP via DTLS). Cas Météosat : voir 1.4b.
+- (a) Cas d'usage scientifique ; échanges synchrones downlink. (b) 31, 20-26. (c) `articles/article-8`, `SYNC_PIPELINE.md`. (d) Deux flux : asynchrone (S3) et synchrone (UDP via DTLS). Cas Météosat : voir 1.4b.
 
 ### 1.4b `usages-meteo` Cas d'usage : satellite météo européen (downlink seul)
 - Message clé : cas à évaluer, aucun satellite européen n'est dans la liste PBS d'AWS.
 - (a) « Si downlink seulement, l'envisager pour un satellite météo européen type Météosat ». (b) none. (c) `SATELLITES_PBS_AND_UPLINK.md`. (d) Recherche : Meteosat/MTG diffusent par liaison de diffusion (HRIT/LRIT, GEO, EUMETCast) : ce n'est pas du LEO ; couverture AWS géostationnaire ? Satellites européens polaires MetOp en direct broadcast (HRPT, bande L) : faisabilité AWS non établie. Conclure par un tableau « faisable / à demander / non » avec sources (R5).
 
-### 1.5 `usages-operateur` Cas d'usage : opérateur full Ground Station / half Ground Station
-- Message clé : « full » = AWS remplace le segment sol ; « half » = AWS complète un segment sol existant.
-- (a) Opérateur full / half. (b) 6, 32, 33. (c) `UPLINK_AWS_VS_KSAT.md`, `uplink-and-digital-twin.html`. (d) Tableau comparatif : TT&C, planification, modem logiciel, licences. Définir « half » = TT&C on-prem + charge utile AWS, ou l'inverse (à trancher avec le propriétaire).
+### 1.5 `usages-operateur` Cas d'usage : opérateur 100 % Ground Station ou opérateur hybride
+- Message clé : (a) opérateur sans station propre, tout via AWS GS + partenaires ; (b) hybride combinant AWS avec stations propres et/ou réseau tiers.
+- (a) Opérateur 100 % Ground Station ou hybride. (b) 6, 32, 33. (c) `UPLINK_AWS_VS_KSAT.md`, `uplink-and-digital-twin.html`. 
 
 ### 1.6 `architecture-fonctionnelle` Architecture fonctionnelle
 - Message clé : cinq fonctions : planifier, pointer, recevoir, router, stocker.
@@ -94,7 +94,7 @@ Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a
 
 ### 1.8 `offre-tarif-sla` Offre, tarif, SLA
 - Message clé : on paie à la minute et par site ; l'antenne domine le coût.
-- (a) Offre, tarif, SLA. (b) 45-47. (c) `SKILL.md` (Price List API, #10 = 120 $), `CONTACTS.md`. (d) Tarifs on-demand par site (date 2026-09-01), réservé sur devis, arrondi à la minute supérieure, contacts FAILED non facturés `[pratique, non garanti par AWS]`. SLA : recherche. Existe-t-il un SLA publié pour Ground Station ? (R6) Ne pas confondre avec les « Service Terms ». Frais de licence par site sur devis.
+- (a) Offre, tarif, SLA. (b) 45-47. (c) `SKILL.md` (Price List API). (d) Tarifs on-demand par site (date 2026-09-01), réservé sur devis, arrondi à la minute supérieure, contacts FAILED non facturés `[pratique, non garanti par AWS]`. SLA : recherche. Existe-t-il un SLA publié pour Ground Station ? (R6) Ne pas confondre avec les « Service Terms ». Frais de licence par site sur devis.
 
 ### 1.9 `clients-integrations` Clients connus, intégrations, partenariats
 - Message clé : clients publics, partenariat KSAT (juillet 2025) et autres GSaaS.
@@ -108,7 +108,7 @@ Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a
 - Message clé : peu d'alternatives cloud intégrées, beaucoup de réseaux d'antennes.
 - (a) Concurrents. (b) 10. (c) `UPLINK_AWS_VS_KSAT.md`. (d) KSAT, Leaf Space, ATLAS, SSC, Viasat... et statut d'Azure Orbital (R9, source primaire). Tableau : couverture, uplink, modèle de prix, intégration cloud.
 
-### 1.11 `roadmap` Roadmap publique et vision de notre service
+### 1.11 `roadmap` Roadmap publique et vision du service
 - Message clé : ce qu'AWS annonce, et ce que nous en faisons (usage interne / externe, interaction avec Leo).
 - (a) Roadmap ; vision du développement du service. (b) 11. (c) `WORKSTREAMS.md`, `ARCHITECTURE_REFINEMENT.md`, `.kiro/specs/`. (d) Deux colonnes. « Leo » n'est défini dans aucun fichier lu : question au propriétaire (Q1). Vérifier les jalons AWS 2024-2026 (R10).
 
@@ -138,7 +138,7 @@ Titre de travail : « AWS Ground Station : souveraineté, interfaces, sécurité
 
 ### 2.4 `monitoring-control` Monitoring et contrôle
 - Message clé : les événements d'un contact, les compteurs de réception et les alarmes suffisent à piloter une passe.
-- (a) Monitoring/control. (b) 24, 51. (c) `SYNC_PIPELINE.md`, `SKILL.md` (statistiques REST DDX, alarmes), `CONTACTS.md` #10 (évidence). (d) Chaîne d'événements, métriques, alarmes (receiver ready), pièges (`chronySynchronized` trompeur). Image de tableau de bord : décision après vérification (R14).
+- (a) Monitoring/control. (b) 24, 51. (c) `SYNC_PIPELINE.md`, `SKILL.md` (statistiques REST DDX, alarmes), `SKILL.md` (alarmes). (d) Chaîne d'événements, métriques, alarmes (receiver ready), pièges (`chronySynchronized` trompeur). Image de tableau de bord : décision après vérification (R14).
 
 ### 2.5 `ephemerides-temps` Gestion des éphémérides et du temps
 - Message clé : AWS fournit les éphémérides des satellites publics ; pour les autres, on les fournit, et le temps est celui d'Amazon Time Sync.
@@ -178,7 +178,7 @@ Recherche (R) :
 Au propriétaire (Q) :
 - Q1 Qui ou qu'est-ce que « Leo » (interaction avec Leo) ?
 - Q3 (réglée) Citizen-Band = radio CB ; recherche en 2.8 et RESEARCH.md section 12.
-- Q4 « Half Ground Station » : définition retenue.
+- Q4 (réglée) Opérateur 100 % Ground Station ou hybride : défini dans la section 1.5.
 - Q5 Quelle part du contenu « usage interne / externe » peut être publiée dans un document partagé ?
 - Q6 Les captures de doc AWS du deck v16 (diapos 22, 26, 51) peuvent-elles être diffusées ?
 
@@ -191,7 +191,7 @@ D1 = `document-1.html`, D2 = `document-2.html`. Les identifiants sont ceux des a
 | Présentation générale | D1 `resume`, `presentation` | couvert |
 | Fonctionnalités, niveaux de service | D1 `fonctionnalites` | couvert |
 | Cas d'usage scientifique | D1 `usages-scientifique`, `usages-meteo` | couvert |
-| Opérateur full / half Ground Station | D1 `usages-operateur` | couvert (définition de « half » à confirmer) |
+| Opérateur 100 % Ground Station ou opérateur hybride | D1 `usages-operateur` | couvert |
 | Architecture fonctionnelle | D1 `architecture-fonctionnelle` | couvert |
 | Architecture technique | D1 `architecture-technique` | couvert |
 | Offre, tarif, SLA | D1 `offre-tarif-sla` | couvert |

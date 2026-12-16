@@ -4,7 +4,7 @@ Langue : français (comme `documentation requirements.md`). Les termes technique
 
 Statut : les deux documents HTML sont rédigés ; le tableau de couverture (section 5) est complété avec les identifiants de section réels (D1 = document-1.html, D2 = document-2.html).
 
-Fichiers de sortie (fixes) : `docs/presentations/document-1.html`, `docs/presentations/document-2.html`. Images réutilisables : `docs/presentations/assets/` (13 images extraites du deck v16, noms `v16_slideNN_k.ext`).
+Fichiers de sortie (fixes) : `docs/presentations/document-1.html`, `docs/presentations/document-2.html`. Répertoire d'assets : `docs/presentations/assets/` (images awsdac du diagramme de flux synchrone).
 
 ## 0. Principes
 
@@ -41,7 +41,7 @@ Légende : OK = reprise du fond après revérification ; ADAPT = idée reprise, 
 | 29 | Digital twin | ADAPT | 1.12 et 2.7. Compléter avec `DIGITAL_TWIN_ONBOARDING_REQUEST.md` et `uplink-and-digital-twin.html` |
 | 30-33 | Use cases scientifique / opérateur / comparaison | ADAPT | 1.4, 1.5. Réécrire avec sources publiques |
 | 34-38 | Réseau POC vs production, schémas réseau (images 36_1, 38_1) | ADAPT | 2.2 (interconnexion). Mode « GS Agent » majoritaire dans le deck ; notre voie synchrone passe par le dataflow endpoint DTLS |
-| 39 | GS Agent vs Dataflow Endpoint | OBSOLÈTE | Informations périmées. Le DDX (application dataflow endpoint) est obligatoire en synchrone ; flux DTLS 1.2. À réécrire avec `SYNC_PIPELINE.md`, `LESSONS_SYNC_FIRST_CONTACTS.md`, `DDX_AMI_INSPECTION.md` |
+| 39 | GS Agent vs Dataflow Endpoint | OBSOLÈTE | Informations périmées. Le DDX (application dataflow endpoint) est obligatoire en synchrone ; flux DTLS 1.2. À réécrire avec `SYNC_PIPELINE.md`, `DDX_AMI_INSPECTION.md` |
 | 40 | Dimensionnement EC2 c6i.24xlarge | ADAPT | 2.2 si besoin (DigIF). Un récepteur synchrone peut utiliser une instance EC2 légère |
 | 41-44 | Chaîne VIIRS, SatDump, précisions pratiques | HORS | Liste « peu d'intérêt ». Seuls faits réutilisables (hors imagerie) : NOAA-20 en narrowband, 43-59 Go par passe DigIF |
 | 45-47 | Tarification, estimation POC 3 mois | OBSOLÈTE / ADAPT | 1.8. Tarifs par site depuis le 2026-09-01 ($10/$22 ; $15/$25 à Alaska, Dubbo, Hawaii, Punta Arenas). Exemple : 12 minutes factureées 120 USD au tarif étroit. Le POC 3 mois est une affaire interne : HORS |
@@ -66,7 +66,7 @@ Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a
 
 ### 1.2 `fonctionnalites` Fonctionnalités, niveaux de service et couverture par latitude
 - Message clé : 11 sites à moyenne latitude ; pas de site AWS propre en haute latitude (Svalbard), d'où KSAT.
-- (a) Fonctionnalités, niveaux de service ; « préciser le niveau de couverture (par latitude) ». (b) 7, 12, 16, 17. (c) `UPLINK_AWS_VS_KSAT.md` (comparatif), `SKILL.md` (liste des sites tarifés), `CONTACTS.md` (antennes onboardées). (d) Tableau site / latitude / région AWS de rattachement / capacités (downlink, uplink, bande S/X, digital twin). Calculer l'accès par latitude : durée de visibilité d'une orbite polaire vs inclinée selon latitude du site (calcul SGP4 déjà dans `scripts/plan_pass.py`, à réutiliser en lecture). Définir « niveaux de service » : sans ambiguïté, c'est (i) on-demand vs réservé, (ii) narrowband vs wideband, (iii) downlink seul vs uplink+downlink, (iv) asynchrone DigIF vs synchrone demod/decode (R2). Carte : refaire à partir de la liste vérifiée (R3).
+- (a) Fonctionnalités, niveaux de service ; « préciser le niveau de couverture (par latitude) ». (b) 7, 12, 16, 17. (c) `UPLINK_AWS_VS_KSAT.md` (comparatif), `SKILL.md` (liste des sites tarifés). (d) Tableau site / latitude / région AWS de rattachement / capacités (downlink, uplink, bande S/X, digital twin). Calculer l'accès par latitude : durée de visibilité d'une orbite polaire vs inclinée selon latitude du site (calcul SGP4 déjà dans `scripts/plan_pass.py`, à réutiliser en lecture). Définir « niveaux de service » : sans ambiguïté, c'est (i) on-demand vs réservé, (ii) narrowband vs wideband, (iii) downlink seul vs uplink+downlink, (iv) asynchrone DigIF vs synchrone demod/decode (R2). Carte : refaire à partir de la liste vérifiée (R3).
 
 ### 1.3 `hybridation` Stratégies d'hybridation des opérateurs et cloud au pied des antennes
 - Message clé : peu d'opérateurs tout-AWS ; la plupart combinent leurs stations, des réseaux partenaires et AWS.
@@ -94,7 +94,7 @@ Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a
 
 ### 1.8 `offre-tarif-sla` Offre, tarif, SLA
 - Message clé : on paie à la minute et par site ; l'antenne domine le coût.
-- (a) Offre, tarif, SLA. (b) 45-47. (c) `SKILL.md` (Price List API). (d) Tarifs on-demand par site (date 2026-09-01), réservé sur devis, arrondi à la minute supérieure, contacts FAILED non facturés `[pratique, non garanti par AWS]`. SLA : recherche. Existe-t-il un SLA publié pour Ground Station ? (R6) Ne pas confondre avec les « Service Terms ». Frais de licence par site sur devis.
+- (a) Offre, tarif, SLA. (b) 45-47. (c) `SKILL.md` (Price List API). (d) Tarifs on-demand par site (date 2026-09-01), réservé sur devis, arrondi à la minute supérieure, contacts FAILED non facturés `[retour d'expérience, non garanti par AWS]`. SLA : recherche. Existe-t-il un SLA publié pour Ground Station ? (R6) Ne pas confondre avec les « Service Terms ». Frais de licence par site sur devis.
 
 ### 1.9 `clients-integrations` Clients connus, intégrations, partenariats
 - Message clé : clients publics, partenariat KSAT (juillet 2025) et autres GSaaS.
@@ -130,11 +130,11 @@ Titre de travail : « AWS Ground Station : souveraineté, interfaces, sécurité
 
 ### 2.2 `interfaces-protocoles` Interfaces et interconnexion : protocoles
 - Message clé : trois couches : RF numérisée (VITA 49), flux démodulé (UDP sur DTLS), fichiers (S3).
-- (a) Interfaces, protocoles ; respect des standards. (b) 21, 22, 28, 35-39. (c) `SYNC_PIPELINE.md`, `articles/article-8`, `DDX_AMI_INSPECTION.md`, `LESSONS_SYNC_FIRST_CONTACTS.md` (faute 5), `SKILL.md`. (d) Encapsulation observée au contact #10 : paquets VITA 49 type 3 (extension data), trames de 1 024 octets, 946 101 paquets WAN sans perte `[pratique]`. Réseau : sous-réseau, groupes de sécurité, pièges de route. Expliquer VPC et groupe de sécurité en clair.
+- (a) Interfaces, protocoles ; respect des standards. (b) 21, 22, 28, 35-39. (c) `SYNC_PIPELINE.md`, `articles/article-8`, `DDX_AMI_INSPECTION.md`, `SKILL.md`. (d) Encapsulation observée en conditions réelles : paquets VITA 49 type 3 (extension data), trames de 1 024 octets `[retour d'expérience]`. Réseau : sous-réseau, groupes de sécurité, pièges de route. Expliquer VPC et groupe de sécurité en clair.
 
 ### 2.3 `flux-reservation` Types de flux, réservation et acquisition des contacts
 - Message clé : on réserve un contact (API), AWS déclenche des événements, les données suivent un des deux chemins.
-- (a) Types de flux, résa/acquisition ; échanges synchrones downlink et uplink ; vision SI (flux, tiers). (b) 19-26. (c) `ARCHITECTURE.md`, `SYNC_PIPELINE.md`, `CONTACTS.md`. (d) Flux : async DigIF, sync demod/decode, uplink (IQ à moduler soi-même). Réservation : `ListContacts` → `ReserveContact`, mur de 7 jours, masque ~10°, partage des antennes `[pratique]`. Cycle PREPASS/PASS/POSTPASS via EventBridge.
+- (a) Types de flux, résa/acquisition ; échanges synchrones downlink et uplink ; vision SI (flux, tiers). (b) 19-26. (c) `ARCHITECTURE.md`, `SYNC_PIPELINE.md`. (d) Flux : async DigIF, sync demod/decode, uplink (IQ à moduler soi-même). Réservation : `ListContacts` → `ReserveContact`, mur de 7 jours, masque ~10° `[retour d'expérience]`. Cycle PREPASS/PASS/POSTPASS via EventBridge.
 
 ### 2.4 `monitoring-control` Monitoring et contrôle
 - Message clé : les événements d'un contact, les compteurs de réception et les alarmes suffisent à piloter une passe.
@@ -150,7 +150,7 @@ Titre de travail : « AWS Ground Station : souveraineté, interfaces, sécurité
 
 ### 2.7 `digital-twin` Éléments attendus : digital twin en profondeur
 - Message clé : le digital twin est un banc de test du plan de contrôle, pas une simulation de signal.
-- (a) Éléments attendus (digital twin plus en détail). (b) 29, 49. (c) `DIGITAL_TWIN_ONBOARDING_REQUEST.md`, `uplink-and-digital-twin.html`, `SYNC_DRY_RUN.md`, `SKILL.md` (dry run DR-1). (d) Ce qui est testé, ce qui ne l'est pas (DTLS réel, débit réel), demande d'accès, résultats DR-1 : démarrage à froid ~88,6 s, réponse HelloVerifyRequest en ~5 ms `[pratique]`. Lien avec le contact #10.
+- (a) Éléments attendus (digital twin plus en détail). (b) 29, 49. (c) `DIGITAL_TWIN_ONBOARDING_REQUEST.md`, `uplink-and-digital-twin.html`, `SKILL.md`. (d) Ce qui est testé, ce qui ne l'est pas (DTLS réel, débit réel), demande d'accès, démarrage à froid ~89 s, réponse HelloVerifyRequest en ~5 ms `[retour d'expérience]`.
 
 ### 2.8 `uplink` Uplink, Citizen-Band et satellites publics
 - Message clé : l'uplink n'a presque pas de sens sur un satellite public ; il demande un satellite à soi.

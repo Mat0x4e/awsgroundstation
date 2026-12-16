@@ -7,6 +7,7 @@ Convention (reprise de `PLAN.md` et de `SKILL.md`) :
 - **[AWS]** fait public AWS, avec URL.
 - **[tiers]** fait public hors AWS (éditeur, organisme de normalisation, presse), avec URL.
 - **[retour d'expérience]** constaté en conditions réelles, sans détail de mise en oeuvre.
+- **[notre architecture]** choix de conception de notre mise en oeuvre (non repris dans les documents publics sans ce tag).
 - **[déduction]** raisonnement de l'auteur à partir de faits cités ; à ne pas présenter comme un fait AWS.
 - **[non vérifié]** voir la section 15.
 
@@ -54,7 +55,7 @@ Retour d'expérience [retour d'expérience] : le masque effectif est ~10 deg (pa
 | # | Fait | Source | Accès |
 |---|---|---|---|
 | 2.1 | La page d'onboarding liste comme satellites à diffusion publique : Aqua, SNPP, JPSS-1/NOAA-20, Terra. Aucun uplink possible vers eux, seulement le chemin de descente public. Une fois onboardés, ils sont utilisables immédiatement avec des modèles CloudFormation préconfigurés. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html | 2026-12-16 |
-| 2.1b | Retour de l'équipe AWS Ground Station (transmis par le responsable du projet le 2026-12-16) : l'uplink n'est activé que sur demande du client, qui paie la licence de spectre, et uniquement pour un satellite qu'il possède ou qu'il est autorisé à opérer ; impossible pour les satellites à diffusion publique (PBS). [AWS, retour équipe] | Échange avec l'équipe AWS Ground Station (non public) | 2026-12-16 |
+| 2.1b | Retour de l'équipe AWS Ground Station (décembre 2026) : l'uplink n'est activé que sur demande du client, qui paie la licence de spectre, et uniquement pour un satellite qu'il possède ou qu'il est autorisé à opérer ; impossible pour les satellites à diffusion publique (PBS). [AWS, retour équipe] | Échange avec l'équipe AWS Ground Station (non public) | 2026-12-16 |
 | 2.2 | Écart de la documentation : un billet AWS indique qu'Aqua n'est plus supporté depuis le 30 novembre 2024 (qualité dégradée, fin de vie), alors que la page d'onboarding le liste encore. [AWS] | https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/ | 2026-12-16 |
 | 2.3 | S-NPP : NOAA a cessé la livraison des données le 2 novembre 2026 (diffusion directe HRD désactivée à la même date) et prévu la désorbitation en décembre 2026 ; la page NESDIS indique une désorbitation le 12 décembre 2026. La documentation AWS liste toujours SNPP. [tiers] | https://www.nesdis.noaa.gov/news/cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-onafter-november-2-2026 ; https://www.nesdis.noaa.gov/suomi-national-polar-orbiting-partnership-suomi-npp-satellite | 2026-12-16 |
 | 2.4 | Donc, à la date du relevé, parmi les 4 satellites listés par AWS : Aqua (retiré par AWS), SNPP (arrêté), il reste Terra et NOAA-20. Le statut opérationnel de Terra n'a pas été vérifié (voir 15). | déduction des lignes 2.1 à 2.3 | 2026-12-16 |
@@ -199,7 +200,7 @@ La date d'une fonction n'est pas la date d'annonce : la colonne est celle de la 
 | 10.2 | Synchrone : EC2 avec soit l'Agent, soit l'application dataflow endpoint ; configuration via « Dataflow Endpoint Groups » ; la FAQ précise qu'avant le contact l'EC2 établit la connexion avec la passerelle d'antenne via une interface réseau (ENI). [AWS] | getting-started.step2.html ; FAQ | 2026-12-16 |
 | 10.3 | Le jumeau numérique émet les mêmes événements EventBridge et réponses d'API que la production, mais ne gère pas la livraison de données (dataflows) ni la télémétrie. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html | 2026-12-16 |
 | 10.4 | Services connexes cités par AWS : EC2, S3, VPC, KMS (clés), CloudFormation (recommandé), EventBridge (événements de contact), Lambda et Step Functions (logique événementielle), ECS/EKS/Fargate (conteneurs), DynamoDB, Timestream, SageMaker, Athena, Glue, QuickSight, CloudFront, DataSync, Direct Connect, Outposts, Snow Family, Marketplace. [AWS] | https://aws.amazon.com/blogs/publicsector/virtualizing-satellite-ground-segment-aws/ ; https://docs.aws.amazon.com/ground-station/latest/gs-agent-ug/overview.html | 2026-12-16 |
-| 10.5 | Échanges avec un tiers (pour la vision SI) : (1) l'opérateur du satellite doit autoriser l'usage (NDA, questionnaire) pour un satellite non PBS ; (2) AWS dépose les licences auprès des régulateurs locaux ; (3) les clients peuvent autoriser d'autres comptes AWS à planifier des contacts pour leur satellite (FAQ) ; (4) un partenaire GSaaS peut s'interposer ; (5) pour un satellite PBS, l'éphéméride vient d'AWS (Space-Track chez nous). [AWS + pratique] | FAQ ; `SKILL.md` | 2026-12-16 |
+| 10.5 | Échanges avec un tiers (pour la vision SI) : (1) l'opérateur du satellite doit autoriser l'usage (NDA, questionnaire) pour un satellite non PBS ; (2) AWS dépose les licences auprès des régulateurs locaux ; (3) les clients peuvent autoriser d'autres comptes AWS à planifier des contacts pour leur satellite (FAQ) ; (4) un partenaire GSaaS peut s'interposer ; (5) pour un satellite PBS, l'éphéméride est gérée par AWS (source Space-Track). [AWS + retour d'expérience] | FAQ ; `SKILL.md` | 2026-12-16 |
 | 10.6 | Contacts livrés vers un compte donné ; événements PREPASS/PASS/POSTPASS via EventBridge ; métriques CloudWatch émises dans la région du site du contact (précision du 2025-12-02). [AWS] | doc-history | 2026-12-16 |
 
 ## 11. Éphémérides et temps
@@ -207,7 +208,7 @@ La date d'une fonction n'est pas la date d'annonce : la colonne est celle de la 
 | # | Fait | Source | Accès |
 |---|---|---|---|
 | 11.1 | Formats acceptés pour le suivi : TLE, OEM (CCSDS, KVN) et azimut-élévation. Chiffrement possible avec une clé client. `UpdateContact` permet de fournir une éphéméride de remplacement (TLE, OEM ou azimut-élévation) jusqu'à 15 minutes avant le début du contact. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html ; https://docs.aws.amazon.com/ground-station/latest/ug/contacts.html ; doc-history | 2026-12-16 |
-| 11.2 | Satellite public : éphéméride gérée par AWS (chez nous `SPACE_TRACK`). [retour d'expérience] | `SKILL.md`, `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
+| 11.2 | Satellite public : éphéméride gérée par AWS (source Space-Track). [retour d'expérience] | `SKILL.md`, `docs/SATELLITES_PBS_AND_UPLINK.md` | 2026-12-16 |
 | 11.3 | Règles de fraîcheur des éphémérides et règles d'acceptation détaillées : pages AWS spécifiques (« Provide TLE ephemeris data », etc.) non lues. [non vérifié] | — | — |
 | 11.4 | Gestion du temps : sur le récepteur, Amazon Time Sync + chrony ; le moniteur DDX peut afficher `chronySynchronized = false` à tort, il faut se fier à `chronyc`. [retour d'expérience] | `SKILL.md` | 2026-12-16 |
 | 11.5 | Doppler : AWS ne documente pas de précompensation Doppler en uplink (config uplink = fréquence centrale fixe, polarisation, EIRP). [retour d'expérience/dépôt, marqué `[ask AWS]` dans la source] | `docs/UPLINK_AWS_VS_KSAT.md` | 2026-12-16 |
@@ -267,6 +268,13 @@ Mise en garde : certaines pages presse reprennent des résumés de sites d'agré
 ## 15. Ce qui n'a pas pu être vérifié (et ce qui a été tenté)
 
 **Vérification des liens (décembre 2026) :** 43 liens uniques vérifiés automatiquement : 38 ont répondu (2xx/3xx), 5 ont renvoyé une erreur 403 (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Ces 403 ressemblent à un blocage côté serveur plutôt qu'à un lien mort ; ils n'ont pas été vérifiés dans un navigateur. Les pages listées ci-dessous ont été atteintes lors de la collecte ; pour les 5 en 403, la date d'accès est celle du relevé initial.
+
+Les 5 URL ayant renvoyé HTTP 403 :
+- https://thehackernews.com/2026/08/nasa-ait-gui-flaws-could-let.html (The Hacker News, AIT-GUI)
+- https://thehackernews.com/2022/05/eu-blames-russia-for-cyberattack-on-ka.html (The Hacker News, KA-SAT)
+- https://www.darkreading.com/cyber-risk/satellites-ground-level-cybersecurity-problem (Dark Reading)
+- https://www.datacenterdynamics.com/en/news/microsoft-retires-ground-station-services-sells-antenna-to-sli/ (Data Center Dynamics)
+- https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4443075/nsa-and-asds-acsc-release-joint-guidance-on-leo-satcom-system-risks-and-mitigat/ (NSA)
 
 1. **Latitudes exactes des 11 sites et nombre d'antennes par site.** Tenté : pages AWS « Locations » et « capabilities ». Aucune coordonnée publiée ; non interrogé `ListGroundStations`/`ListAntennas` (nécessite un compte). Les latitudes de la section 1 sont des approximations d'après le nom de lieu. Localisation exacte d'Alaska 1 inconnue.
 2. **Feuille de route publique officielle.** Tenté : recherche « what's new », FAQ, page produit, historique de documentation. Pas de feuille de route datée publiée ; seul l'historique de documentation existe. Les jalons futurs ne sont donc pas documentés ici.

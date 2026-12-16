@@ -1,0 +1,63 @@
+{
+  "$comment": "Example storyboard: AWS Ground Station (short). Only layouts that exist in the real template. Figures not in the repo docs are [TBD].",
+  "template": "Slidedecks/template/Corporate_EN2_enriched.potx",
+  "deck": {
+    "title": "AWS Ground Station: from antenna contact to VIIRS products",
+    "author": "AWS Alliance team"
+  },
+  "slides": [
+    {
+      "type": "title",
+      "layout": "Cover_3",
+      "title": "AWS Ground Station for NOAA-20 VIIRS",
+      "subtitle": "Example deck - draft",
+      "notes": "Opening slide. Introduce the goal: show how a rented antenna contact becomes geolocated VIIRS imagery on AWS. Draft: open figures are marked on the table slide."
+    },
+    {
+      "layout": "Text_1Column_1",
+      "title": "A rented antenna feeds a managed pipeline",
+      "body": [
+        "**Capture:** AWS Ground Station receives the NOAA-20 X-band downlink as Digital Intermediate Frequency (DigIF) samples.",
+        "**Land:** the samples arrive as packet capture (pcap) files in an Amazon S3 reception bucket.",
+        "**Process:** AWS Step Functions fans the work out to AWS Batch jobs running SatDump, RT-STPS and CSPP.",
+        "**Deliver:** a render job writes PNG and GeoTIFF products back to Amazon S3.",
+        {"text": "Raw data to Level 1: RT-STPS (Real-time Software Telemetry Processing System) then CSPP (Community Satellite Processing Package).", "level": 1}
+      ],
+      "source": "docs/diagrams/architecture.yaml (protogroundstation architecture)",
+      "notes": "Walk the four verbs: capture, land, process, deliver. Acronyms: DigIF = digital intermediate frequency, pcap = packet capture, S3 = Simple Storage Service. Next slide shows the same flow as a diagram."
+    },
+    {
+      "layout": "Diagram_Full",
+      "title": "One contact flows through four AWS stages",
+      "diagram": {
+        "source": "docs/diagrams/architecture.yaml",
+        "alt": "Architecture diagram: NOAA-20 downlink received by AWS Ground Station, stored in Amazon S3, orchestrated by Step Functions, processed by AWS Batch jobs and rendered into products."
+      },
+      "source": "docs/diagrams/architecture.yaml, deployed 2026-10-22",
+      "notes": "Read the diagram left to right: satellite and pass planning, reception in eu-central-1, Step Functions fan-out to Spot Batch jobs, on-demand aggregation, then the render job. The diagram title gives one contact as about 43 GB and about 90 minutes."
+    },
+    {
+      "layout": "Table_1Column",
+      "title_lines": 2,
+      "title": "Two run figures are documented, cost and Spot interruption are not yet measured",
+      "table": {
+        "columns": ["Measure", "Value", "Status"],
+        "rows": [
+          ["Data volume per contact", "~43 GB", "From architecture diagram title"],
+          ["End-to-end duration per contact", "~90 min", "From architecture diagram title"],
+          ["Cost per contact", null, "To be measured"],
+          ["Spot interruption rate", null, "To be measured"]
+        ],
+        "alt": "Table of run figures per contact; cost and Spot interruption rate are still to be determined."
+      },
+      "source": "docs/diagrams/architecture.yaml; open cells marked [TBD]",
+      "notes": "Only the first two figures are documented in the repo. Cost and interruption rate are deliberately [TBD] until measured on a real contact."
+    },
+    {
+      "type": "closing",
+      "layout": "Back_Cover_1",
+      "body": "Q&A",
+      "notes": "Closing slide (the layout is a 200 pt display style, so keep the text to 'Q&A'). Invite questions; offer the architecture diagram source for follow-up."
+    }
+  ]
+}

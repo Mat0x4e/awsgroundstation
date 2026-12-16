@@ -64,7 +64,7 @@
       <li><a href="#hybridation">Hybridation et cloud au pied des antennes</a></li>
       <li><a href="#usages-scientifique">Cas d'usage : scientifique</a></li>
       <li><a href="#usages-meteo">Cas d'usage : satellite météo européen</a></li>
-      <li><a href="#usages-operateur">Cas d'usage : opérateur full / half</a></li>
+      <li><a href="#usages-operateur">Cas d'usage : opérateur 100 % Ground Station ou hybride</a></li>
       <li><a href="#architecture-fonctionnelle">Architecture fonctionnelle</a></li>
       <li><a href="#architecture-technique">Architecture technique</a></li>
       <li><a href="#offre-tarif-sla">Offre, tarif, SLA</a></li>
@@ -190,12 +190,12 @@
     <li><strong>Synchrone</strong> : le signal est démodulé et décodé par le service, puis transmis en temps réel à une machine virtuelle du client. <span class="tag t-pub">[AWS]</span></li>
   </ul>
   <div class="case">
-    <strong>Ce qui s'est passé lors d'un contact synchrone réussi.</strong> <span class="tag t-prat">[retour d'expérience]</span>
-    Satellite polaire d'observation (NOAA-20), mode synchrone démodulé et décodé, récepteur sur une machine virtuelle EC2 avec l'application dataflow endpoint (DDX).
+    <strong>À titre d'exemple : un contact synchrone réussi avec un satellite polaire.</strong> <span class="tag t-prat">[retour d'expérience]</span>
+    Satellite polaire d'observation (NOAA-20), mode synchrone démodulé et décodé, récepteur sur EC2 avec l'application dataflow endpoint (DDX).
     <ul>
-      <li>Session DTLS établie ; 946 101 paquets reçus côté réseau étendu, aucun paquet perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
-      <li>Passe complète récupérée : 1 219 512 trames de 1 024 octets (1,25 Go), aucune perte à l'écoute.</li>
-      <li>Exemple de facturation : 11 min 01 s arrondies à 12 minutes à 10 USD la minute = 120 USD.</li>
+      <li>Session DTLS établie ; environ 946 000 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
+      <li>Passe complète récupérée : environ 1,2 million de trames de 1 024 octets (1,25 Go), aucune perte à l'écoute.</li>
+      <li>Exemple de facturation : un passage d'environ 11 min facturé 12 min, soit 120 USD au tarif bande étroite de Stockholm.</li>
       <li>Un contact en échec sur un récepteur UDP brut (sans DDX) n'est pas facturé <span class="tag t-prat">[retour d'expérience]</span> ; AWS ne documente pas cette règle, il ne faut pas la tenir pour acquise.</li>
     </ul>
   </div>
@@ -219,21 +219,36 @@
 </section>
 
 <section class="block" id="usages-operateur" aria-labelledby="h-op">
-  <h2 id="h-op">Cas d'usage : opérateur full Ground Station / half Ground Station</h2>
-  <p class="key">« Full » : AWS remplace le segment sol. « Half » : AWS complète un segment sol existant. Définition de travail, à confirmer.</p>
+  <h2 id="h-op">Cas d'usage : opérateur 100 % Ground Station ou opérateur hybride</h2>
+  <p class="key">Un opérateur peut confier l'intégralité de ses contacts à AWS Ground Station et à ses partenaires, ou combiner AWS avec ses propres antennes et celles d'un tiers pour étendre sa couverture géographique.</p>
+
+  <h3>Profil A — Opérateur 100 % Ground Station</h3>
+  <p>L'opérateur n'exploite aucune antenne propre. Tous ses contacts sont réservés via API chez AWS Ground Station et ses partenaires GSaaS. <span class="tag t-pub">[AWS]</span></p>
+  <ul>
+    <li><strong>Couverture :</strong> limitée aux sites disponibles (Alaska à Punta Arenas, ~59° N à ~53° S <span class="tag t-ded">[déduction]</span>) ; pour les orbites polaires héliosynchrones, indispensable d'inclure un partenaire à haute latitude comme KSAT (sites de Svalbard, Troll). <span class="tag t-pub">[tiers]</span></li>
+    <li><strong>Montée :</strong> possible en bande S via AWS ; le client module lui-même les commandes sur EC2 avec un modem logiciel. <span class="tag t-pub">[AWS]</span> Voir le document 2 pour le détail de la commande et de la sécurité.</li>
+    <li><strong>Licences :</strong> AWS dépose les demandes site par site ; le client fait ses déclarations UIT et FCC. Délais variables de 45 jours (Irlande) à 9 mois et plus (Australie). <span class="tag t-pub">[AWS]</span></li>
+    <li><strong>Facturation :</strong> entièrement à la minute, sans investissement fixe. L'option réservée (engagement mensuel) réduit le tarif pour un trafic régulier. <span class="tag t-pub">[AWS]</span></li>
+  </ul>
+
+  <h3>Profil B — Opérateur hybride</h3>
+  <p>L'opérateur combine ses propres antennes et/ou le réseau d'un tiers (KSAT, Skynopy, autre GSaaS) avec AWS Ground Station. Voir aussi <a href="#hybridation">stratégies d'hybridation</a> et <a href="#clients-integrations">partenariats</a>. <span class="tag t-pub">[AWS]</span></p>
   <table>
-    <caption>Deux façons d'utiliser AWS pour un opérateur de satellite propre</caption>
-    <thead><tr><th scope="col"></th><th scope="col">Full Ground Station</th><th scope="col">Half Ground Station</th></tr></thead>
+    <caption>Enjeux de l'hybridation pour un opérateur de satellite</caption>
+    <thead><tr><th scope="col">Aspect</th><th scope="col">Contrainte / recommandation</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Antennes</th><td>Uniquement AWS (et partenaires)</td><td>Antennes de l'opérateur, complétées par AWS</td></tr>
-      <tr><th scope="row">Montée (télécommande)</th><td>Bande S via AWS, modulation faite par le client dans le cloud</td><td>Souvent conservée sur la station propre</td></tr>
-      <tr><th scope="row">Descente</th><td>AWS, vers le cloud du client</td><td>Mixte : stations propres et sites AWS</td></tr>
-      <tr><th scope="row">Planification</th><td>Par API, dans le cloud</td><td>À fédérer avec l'outil de planification existant</td></tr>
-      <tr><th scope="row">Licences radio</th><td>Obtenues par AWS pour les sites choisis, après accord du client</td><td>Inchangées pour les stations propres</td></tr>
+      <tr><th scope="row">Planification partagée</th><td>Fédérer l'outil de planification propre avec l'API AWS (<code>ListContacts</code>, <code>ReserveContact</code>) et les APIs ou portails des partenaires. Les réservations AWS sont possibles de 15 minutes à 7 jours à l'avance. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Interfaces et formats</th><td>Pour que le traitement aval soit commun, les trames doivent être dans le même format quelle que soit l'antenne qui les a reçues. En mode synchrone via AWS, le chemin est VITA 49 / DTLS ; chez un partenaire offrant SLE, le protocole est CCSDS SLE (non fourni par AWS). <span class="tag t-pub">[AWS]</span> <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">Couverture complémentaire</th><td>AWS couvre de ~53° S à ~59° N (approximatif) ; KSAT ajoute des sites polaires (Svalbard, Troll) indispensables aux orbites héliosynchrones basse. La combinaison offre une couverture globale. <span class="tag t-pub">[tiers]</span> <span class="tag t-ded">[déduction]</span></td></tr>
+      <tr><th scope="row">Coût et SLA</th><td>Stations propres : CAPEX initial, coût marginal bas. AWS on-demand : zéro CAPEX, paiement à la minute. En hybride, on optimise en confiant les débordements ou les hautes latitudes à AWS ou KSAT. Le SLA AWS porte sur la disponibilité de l'API, pas sur le succès d'un contact. <span class="tag t-pub">[AWS]</span> <span class="tag t-ded">[déduction]</span></td></tr>
     </tbody>
   </table>
-  <p>La définition de « half » est une <span class="tag t-ded">[déduction]</span> de l'auteur ; la question est posée au propriétaire du document. Détail de l'uplink : voir le document 2.</p>
-  <p class="src">Sources : <a href="https://aws.amazon.com/blogs/publicsector/virtualizing-satellite-ground-segment-aws/">billet AWS sur la virtualisation du segment sol</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a>.</p>
+  <div class="case">
+    <strong>Exemple : EnduroSat (satellite Balkan-1) via Skynopy.</strong> <span class="tag t-pub">[AWS]</span>
+    Passage du bac à sable (digital twin) à l'exploitation opérationnelle en moins de 45 jours, en combinant le réseau Skynopy et les sites AWS Ground Station. Illustration de la complémentarité réseau dans un modèle hybride GSaaS.
+  </div>
+  <p>Détail de l'uplink (bande S, modulation par le client) : voir le document 2.</p>
+  <p class="src">Sources : <a href="https://aws.amazon.com/blogs/publicsector/virtualizing-satellite-ground-segment-aws/">billet AWS sur la virtualisation du segment sol</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://aws.amazon.com/blogs/publicsector/extending-operational-ground-networks-for-in-orbit-satellites/">EnduroSat et Skynopy</a> ; <a href="https://aws.amazon.com/blogs/publicsector/aws-expands-ground-station-as-a-service-partner-program-with-ksat/">programme GSaaS et KSAT</a>.</p>
 </section>
 
 <section class="block" id="architecture-fonctionnelle" aria-labelledby="h-af">
@@ -260,8 +275,12 @@
   <h2 id="h-at">Architecture technique</h2>
   <p class="key">La même antenne alimente deux chemins ; le choix est un paramètre du mission profile, et les deux chemins se rejoignent dès que les trames sont dans S3.</p>
   <figure>
+    <img src="assets/sync-contact-dataflow-fr.png" alt="Schéma de l'architecture synchrone : le satellite émet vers l'antenne du site AWS ; le flux DTLS traverse le réseau AWS jusqu'à l'ENI privée du dataflow endpoint dans le VPC du client ; l'instance EC2 exécute l'application DDX (réception DTLS) et le récepteur (écoute UDP locale) ; une Elastic IP distincte sert uniquement à l'administration et à la sortie ; après réception, les trames sont déposées dans S3 pour le traitement partagé.">
+    <figcaption>Architecture synchrone avec dataflow endpoint : flux DTLS jusqu'à l'ENI privée du VPC, DDX sur EC2 avec Elastic IP dédiée à l'administration/sortie, stockage S3. Rendu awsdac v0.23. <span class="tag t-prat">[retour d'expérience]</span></figcaption>
+  </figure>
+  <figure>
     <img src="assets/ground-station-sync-dataflow-fr.png" alt="Schéma d'un contact synchrone AWS Ground Station : le satellite émet en liaison descendante RF vers un site d'antenne, les données transitent par le réseau AWS en flux chiffré DTLS jusqu'à l'ENI du dataflow endpoint dans le VPC du client, puis vers une instance EC2 exécutant l'application DDX, qui transmet le flux en temps réel à l'application du client pour stockage.">
-    <figcaption>Contact synchrone AWS Ground Station avec un dataflow endpoint : de l'antenne au stockage client, flux DTLS jusqu'à l'ENI du VPC.</figcaption>
+    <figcaption>Contact synchrone AWS Ground Station : vue de référence, de l'antenne au stockage client.</figcaption>
   </figure>
   <h3>Les deux chemins</h3>
   <table>
@@ -318,7 +337,7 @@
       <tr><th scope="row">Alaska, Dubbo, Hawaï, Punta Arenas</th><td>15 USD</td><td>25 USD</td></tr>
     </tbody>
   </table>
-  <p>La page de prix web n'affiche pas ces chiffres ; ils viennent de l'API Price List. Exemple : un contact de 11 minutes arrondi à 12 minutes au tarif de bande étroite (10 USD/min sur la plupart des sites) représente 120 USD. <span class="tag t-prat">[retour d'expérience]</span></p>
+  <p>La page de prix web n'affiche pas ces chiffres ; ils viennent de l'API Price List. À titre d'exemple, un passage d'environ 11 min facturé 12 min, soit 120 USD au tarif bande étroite de Stockholm. <span class="tag t-prat">[retour d'expérience]</span></p>
   <p>Annulation : possible plus de 15 minutes avant le début ; l'arrêt d'un contact en cours est facturé selon des scénarios précisés par AWS. <span class="tag t-pub">[AWS]</span></p>
   <h3>SLA</h3>
   <p>Un SLA publié existe (dernière mise à jour le 2 mai 2022) : 99,9 % de disponibilité mensuelle par région. Crédits de service de 10 % si le taux est entre 99,0 % et 99,9 %, 25 % entre 95,0 % et 99,0 %, 100 % en dessous de 95,0 %. <span class="tag t-pub">[AWS]</span> La disponibilité est calculée par tranches de 5 minutes à partir de la part de requêtes d'API (réserver, lister, annuler) sans erreur 500 ou 503. Elle ne mesure donc ni la réussite d'un contact ni la qualité de la liaison. <span class="tag t-ded">[déduction]</span> (lecture de l'auteur) Le crédit se demande auprès du support.</p>
@@ -484,7 +503,7 @@
   <h3>Limites connues de ce document</h3>
   <ul>
     <li>Latitudes des sites : approximations, aucune coordonnée publiée.</li>
-    <li>Définition de « half Ground Station », sens de « Leo », « cloud au pied des antennes » comme offre produit : à confirmer.</li>
+    <li>Sens de « Leo », « cloud au pied des antennes » comme offre produit : à confirmer.</li>
     <li>Statut de Terra, autres concurrents, liste des partenaires GSaaS : non vérifiés.</li>
   </ul>
 </section>

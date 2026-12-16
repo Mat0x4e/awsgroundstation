@@ -260,8 +260,8 @@
   <h2 id="h-at">Architecture technique</h2>
   <p class="key">La même antenne alimente deux chemins ; le choix est un paramètre du mission profile, et les deux chemins se rejoignent dès que les trames sont dans S3.</p>
   <figure>
-    <img src="assets/sync-contact-dataflow.png" alt="Schéma du chemin synchrone d'un contact : le satellite émet vers l'antenne de Stockholm ; un événement de début de passe déclenche une fonction qui démarre et arme la machine réceptrice dans le réseau virtuel ; les trames UDP arrivent sur cette machine, sont déposées dans un stockage, puis traitées par la chaîne commune (étapes 1 à 8).">
-    <figcaption>Chemin synchrone d'un contact, étapes 1 à 8 dans l'ordre (diagramme du projet). La fin de la chaîne (traitement d'image) est hors périmètre de ce document.</figcaption>
+    <img src="assets/ground-station-sync-dataflow-fr.png" alt="Schéma d'un contact synchrone AWS Ground Station : le satellite émet en liaison descendante RF vers un site d'antenne, les données transitent par le réseau AWS en flux chiffré DTLS jusqu'à l'ENI du dataflow endpoint dans le VPC du client, puis vers une instance EC2 exécutant l'application DDX, qui transmet le flux en temps réel à l'application du client pour stockage.">
+    <figcaption>Contact synchrone AWS Ground Station avec un dataflow endpoint : de l'antenne au stockage client, flux DTLS jusqu'à l'ENI du VPC.</figcaption>
   </figure>
   <h3>Les deux chemins</h3>
   <table>

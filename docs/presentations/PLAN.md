@@ -1,8 +1,8 @@
-﻿# Plan des deux documents HTML AWS Ground Station
+# Plan des deux documents HTML AWS Ground Station
 
 Langue : français (comme `documentation requirements.md`). Les termes techniques restent en anglais quand c'est l'usage (contact, mission profile, dataflow endpoint).
 
-Statut : plan, étape 1. Aucun contenu HTML n'est encore écrit. Le tableau de couverture (section 5) est à compléter au fil de la rédaction.
+Statut : les deux documents HTML sont rédigés ; le tableau de couverture (section 5) est complété avec les identifiants de section réels (D1 = document-1.html, D2 = document-2.html).
 
 Fichiers de sortie (fixes) : `docs/presentations/document-1.html`, `docs/presentations/document-2.html`. Images réutilisables : `docs/presentations/assets/` (13 images extraites du deck v16, noms `v16_slideNN_k.ext`).
 
@@ -126,7 +126,7 @@ Titre de travail : « AWS Ground Station : souveraineté, interfaces, sécurité
 
 ### 2.1 `souverainete` Cas d'usage : souveraineté
 - Message clé : où sont stockées et traitées les données, qui peut les lire, qui peut les contraindre.
-- (a) Souveraineté ; capacité de chiffrer la charge métier sans déléguer au cloud (non prioritaire ETU01). (b) 9 (partiel). (c) `ARCHITECTURE_REFINEMENT.md` (Security), `SKILL.md`. (d) Recherche : région de livraison (une antenne livre vers une région choisie), clés KMS gérées par le client (CMK), chiffrement côté client, loi extraterritoriale (CLOUD Act) : à présenter comme cadre sans avis juridique (R13). Hypothèse : ETU01 désigne un projet/étude interne : question Q2.
+- (a) Souveraineté ; capacité de chiffrer la charge métier sans déléguer au cloud (non prioritaire). (b) 9 (partiel). (c) `ARCHITECTURE_REFINEMENT.md` (Security), `SKILL.md`. (d) Recherche : région de livraison (une antenne livre vers une région choisie), clés KMS gérées par le client (CMK), chiffrement côté client, loi extraterritoriale (CLOUD Act) : à présenter comme cadre sans avis juridique (R13). 
 
 ### 2.2 `interfaces-protocoles` Interfaces et interconnexion : protocoles
 - Message clé : trois couches : RF numérisée (VITA 49), flux démodulé (UDP sur DTLS), fichiers (S3).
@@ -152,9 +152,9 @@ Titre de travail : « AWS Ground Station : souveraineté, interfaces, sécurité
 - Message clé : le digital twin est un banc de test du plan de contrôle, pas une simulation de signal.
 - (a) Éléments attendus (digital twin plus en détail). (b) 29, 49. (c) `DIGITAL_TWIN_ONBOARDING_REQUEST.md`, `uplink-and-digital-twin.html`, `SYNC_DRY_RUN.md`, `SKILL.md` (dry run DR-1). (d) Ce qui est testé, ce qui ne l'est pas (DTLS réel, débit réel), demande d'accès, résultats DR-1 : démarrage à froid ~88,6 s, réponse HelloVerifyRequest en ~5 ms `[pratique]`. Lien avec le contact #10.
 
-### 2.8 `uplink` Uplink, CiBi et satellites européens
+### 2.8 `uplink` Uplink, Citizen-Band et satellites publics
 - Message clé : l'uplink n'a presque pas de sens sur un satellite public ; il demande un satellite à soi.
-- (a) « L'uplink a peu de sens pour un satellite public sauf par exemple CiBi (à creuser) » ; échanges synchrones downlink et uplink. (b) none. (c) `SATELLITES_PBS_AND_UPLINK.md` partie 2 (« CB (CiBi) does not work with satellites », voix FM/SSB, AX.25), `UPLINK_AWS_VS_KSAT.md`. (d) Le dépôt dit que la CB radio terrestre ne passe pas par satellite ; « CiBi » est probablement la CB. Reformuler et trancher avec le propriétaire (Q3).
+- (a) « L'uplink a peu de sens pour un satellite public sauf par exemple Citizen-Band (à creuser) » ; échanges synchrones downlink et uplink. (b) none. (c) `SATELLITES_PBS_AND_UPLINK.md` partie 2 (« CB does not work with satellites », voix FM/SSB, AX.25), `UPLINK_AWS_VS_KSAT.md`. (d) Citizen-Band = radio CB (précisé par le propriétaire) : analogue réaliste = satellites radioamateurs ; AWS n'émet qu'en bande S.
 
 ## 4. Questions de recherche et questions au propriétaire
 
@@ -177,52 +177,52 @@ Recherche (R) :
 
 Au propriétaire (Q) :
 - Q1 Qui ou qu'est-ce que « Leo » (interaction avec Leo) ?
-- Q2 Que désigne « ETU01 » ?
-- Q3 « CiBi » : CB radio, ou un satellite/mission précis ?
+- Q3 (réglée) Citizen-Band = radio CB ; recherche en 2.8 et RESEARCH.md section 12.
 - Q4 « Half Ground Station » : définition retenue.
 - Q5 Quelle part du contenu « usage interne / externe » peut être publiée dans un document partagé ?
 - Q6 Les captures de doc AWS du deck v16 (diapos 22, 26, 51) peuvent-elles être diffusées ?
 
-## 5. Tableau de couverture des exigences (à compléter)
+## 5. Tableau de couverture des exigences
+
+D1 = `document-1.html`, D2 = `document-2.html`. Les identifiants sont ceux des attributs `id` des sections.
 
 | Exigence (documentation requirements.md) | Sous-bloc(s) | Statut |
 |---|---|---|
-| Présentation générale | 1.0, 1.1 | à rédiger |
-| Fonctionnalités, niveaux de service | 1.2 | à rédiger |
-| Cas d'usage scientifique | 1.4, 1.4b | à rédiger |
-| Opérateur full / half Ground Station | 1.5 | à rédiger |
-| Architecture fonctionnelle | 1.6 | à rédiger |
-| Architecture technique | 1.7 | à rédiger |
-| Offre, tarif, SLA | 1.8 | à rédiger |
-| Clients connus, intégrations | 1.9, 1.9b | à rédiger |
-| Concurrents | 1.10 | à rédiger |
-| Roadmap | 1.11 | à rédiger |
-| Éléments attendus (satellites publics, principes du digital twin) | 1.12 | à rédiger |
-| Doc 2 : cas d'usage souveraineté | 2.1 | à rédiger |
-| Interfaces et interconnexion : protocoles | 2.2 | à rédiger |
-| Types de flux, résa/acquisition des contacts | 2.3 | à rédiger |
-| Monitoring/control | 2.4 | à rédiger |
-| Éphémérides, temps | 2.5 | à rédiger |
-| Sécurité : chiffrement dans les 2 sens | 2.6 | à rédiger |
-| Éléments attendus (digital twin en profondeur) | 2.7 | à rédiger |
-| Audience : débutant AWS, vulgariser | tous (encadrés « AWS en clair ») | transverse |
-| Niveau de couverture par latitude | 1.2 | à rédiger |
-| Liste des satellites publics et procédure d'ajout | 1.12 | à rédiger |
-| Logiciels métier AWS, préconisés, standards | 1.9b, 2.2 | à rédiger |
-| Chiffrer la charge métier sans déléguer (non prioritaire ETU01) | 2.1, 2.6 | à rédiger |
-| Roadmap publique et vision du service (interne/externe, Leo) | 1.11 | à rédiger, Q1, Q5 |
-| Stratégies d'hybridation des opérateurs | 1.3 | à rédiger |
-| Cloud au pied des antennes (opérateurs non-fournisseurs de cloud) | 1.3 | à rédiger, R4 |
-| Partenariats (ex : KSAT) | 1.9 | à rédiger |
-| Vision SI (flux, échanges avec un tiers) | 1.7, 2.3 | à rédiger |
-| Services AWS connexes | 1.7 | à rédiger |
-| Peu d'intérêt : chaîne de traitement image | aucun (une phrase de cadrage en 1.1) | hors périmètre |
-| Peu d'intérêt : imagerie ; intérêt pour échanges synchrones downlink/uplink | 2.3, 2.8 | à rédiger |
-| Uplink peu pertinent sur satellite public sauf CiBi | 2.8 | à rédiger, Q3 |
-| Downlink seul : satellite météo européen (Météosat) | 1.4b | à rédiger, R5 |
-| Actualités CVE/attaques | 1.13, 2.6 | à rédiger, R12 |
+| Présentation générale | D1 `resume`, `presentation` | couvert |
+| Fonctionnalités, niveaux de service | D1 `fonctionnalites` | couvert |
+| Cas d'usage scientifique | D1 `usages-scientifique`, `usages-meteo` | couvert |
+| Opérateur full / half Ground Station | D1 `usages-operateur` | couvert (définition de « half » à confirmer) |
+| Architecture fonctionnelle | D1 `architecture-fonctionnelle` | couvert |
+| Architecture technique | D1 `architecture-technique` | couvert |
+| Offre, tarif, SLA | D1 `offre-tarif-sla` | couvert |
+| Clients connus, intégrations | D1 `clients-integrations`, `logiciels-standards` | couvert |
+| Concurrents | D1 `concurrents` | couvert |
+| Roadmap | D1 `roadmap` | couvert |
+| Éléments attendus (satellites publics, principes du digital twin) | D1 `prerequis` | couvert |
+| Doc 2 : cas d'usage souveraineté | D2 `souverainete` | couvert (cadre juridique non étudié) |
+| Interfaces et interconnexion : protocoles | D2 `interfaces-protocoles` | couvert |
+| Types de flux, résa/acquisition des contacts | D2 `flux-reservation` | couvert |
+| Monitoring/control | D2 `monitoring-control` | couvert |
+| Éphémérides, temps | D2 `ephemerides-temps` | couvert |
+| Sécurité : chiffrement dans les 2 sens | D2 `securite-chiffrement` | couvert |
+| Éléments attendus (digital twin en profondeur) | D2 `digital-twin` | couvert |
+| Audience : débutant AWS, vulgariser | D1 `presentation` et encadrés « AWS en clair » dans les deux documents | couvert |
+| Niveau de couverture par latitude | D1 `fonctionnalites` | couvert |
+| Liste des satellites publics et procédure d'ajout | D1 `prerequis` | couvert |
+| Logiciels métier AWS, préconisés, standards | D1 `logiciels-standards` ; D2 `interfaces-protocoles` | couvert |
+| Chiffrer la charge métier sans déléguer (pas la priorité) | D2 `souverainete`, `securite-chiffrement` | couvert |
+| Roadmap publique et vision du service (interne/externe, Leo) | D1 `roadmap` | couvert (Leo = hypothèse Amazon Leo, Q1) |
+| Stratégies d'hybridation des opérateurs | D1 `hybridation` | couvert |
+| Cloud au pied des antennes (opérateurs non-fournisseurs de cloud) | D1 `hybridation` | couvert |
+| Partenariats (ex : KSAT) | D1 `clients-integrations` | couvert |
+| Vision SI (flux, échanges avec un tiers) | D1 `architecture-technique` ; D2 `flux-reservation` | couvert |
+| Services AWS connexes | D1 `architecture-technique` | couvert |
+| Peu d'intérêt : chaîne de traitement image | aucun sous-bloc ; une phrase de cadrage en D1 `resume` et D2 `resume` | hors périmètre, minimal |
+| Peu d'intérêt : imagerie ; intérêt pour échanges synchrones downlink/uplink | D2 `flux-reservation`, `uplink` | couvert |
+| Uplink peu pertinent sur satellite public sauf Citizen-Band | D2 `uplink` | couvert (CB, radioamateurs, bande S d'AWS) |
+| Downlink seul : satellite météo européen (Météosat) | D1 `usages-meteo` | couvert |
+| Actualités CVE/attaques | D1 `securite-actualite` ; D2 `securite-cve` | couvert |
 | Livrable : 2 présentations PowerPoint | non maintenant | différé |
-
 ## 6. Ordre de rédaction suggéré
 
 1. Recherches R3, R6, R8, R9, R10 (alimentent le plus de blocs).

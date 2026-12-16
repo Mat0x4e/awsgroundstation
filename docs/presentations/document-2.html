@@ -67,7 +67,7 @@
       <li><a href="#securite-chiffrement">Sécurité : chiffrement dans les deux sens</a></li>
       <li><a href="#securite-cve">Sécurité : vulnérabilités et attaques récentes</a></li>
       <li><a href="#digital-twin">Digital twin en profondeur</a></li>
-      <li><a href="#uplink">Uplink, CiBi et satellites publics</a></li>
+      <li><a href="#uplink">Uplink, Citizen-Band et satellites publics</a></li>
       <li><a href="#sources">Sources et limites</a></li>
     </ol>
   </nav>
@@ -114,7 +114,7 @@
   </table>
   <p>Sources de ce tableau : <span class="tag t-pub">[AWS]</span> pages « chiffrement en transit » et « chiffrement au repos ».</p>
   <h3>Chiffrer la charge utile sans déléguer : ce qui est possible</h3>
-  <p>Cette exigence n'est pas prioritaire pour l'étude ETU01 ; l'analyse est donnée pour mémoire.</p>
+  <p>Cette exigence n'est pas prioritaire ; l'analyse est donnée pour mémoire.</p>
   <ul>
     <li>Le transport vers le client n'est pas hors de portée du service : l'Agent utilise une clé que le service doit pouvoir employer, et DDX termine lui-même la session DTLS. <span class="tag t-ded">[déduction]</span></li>
     <li>Une protection appliquée par le satellite ou l'application (par exemple SDLS, voir <a href="#securite-chiffrement">sécurité</a>) traverse le service sans qu'il la connaisse : en signal numérisé (DigIF), il ne voit que des échantillons. <span class="tag t-ded">[déduction]</span></li>
@@ -421,24 +421,19 @@
 </section>
 
 <section class="block" id="uplink" aria-labelledby="h-up">
-  <h2 id="h-up">Uplink, CiBi et satellites publics</h2>
-  <p class="key">L'uplink n'a presque pas de sens sur un satellite public : AWS n'émet qu'en bande S et seulement vers un satellite onboardé par son opérateur. La « CiBi » (radio CB) n'est écoutée par aucun satellite.</p>
+  <h2 id="h-up">Uplink, Citizen-Band et satellites publics</h2>
+  <p class="key">L'uplink n'a presque pas de sens sur un satellite public : AWS n'émet qu'en bande S et seulement vers un satellite onboardé par son opérateur. La Citizen-Band (radio CB, 27 MHz) n'a pas de satellite dédié ; l'analogue réaliste est le service d'amateur par satellite, hors des bandes d'AWS.</p>
   <ul>
     <li>Aucun uplink vers les satellites à diffusion publique (Aqua, SNPP, NOAA-20, Terra) : ils sont en descente seule. <span class="tag t-pub">[AWS]</span></li>
     <li>AWS émet uniquement en bande S, de 2025 à 2110 MHz (jusqu'à 40 MHz de largeur, PIRE de 20 à 50 dBW) ; elle reçoit en bande S et en bande X. <span class="tag t-pub">[AWS]</span></li>
     <li>Une montée réelle exige un satellite à soi (ou d'un partenaire) en bande S, onboardé et licencié par site. <span class="tag t-pub">[AWS]</span> (voir aussi le tableau des <a href="#flux-reservation">flux</a> et la <a href="#securite-chiffrement">sécurité de la commande</a>)</li>
   </ul>
-  <h3>CiBi</h3>
-  <p>« CiBi » est le nom français de la radio CB (Citizen Band), radio sans licence autour de 27 MHz, très répandue chez les routiers. <span class="tag t-pub">[tiers]</span> D'après le dossier du projet, aucun satellite n'écoute cette fréquence. <span class="tag t-nv">[non vérifié]</span> Nous n'avons trouvé aucune mission, constellation ou satellite nommé « CiBi ». Si l'attente vise autre chose (une mission précise, un acronyme), elle reste à préciser : le document ne devine pas.</p>
-  <h3>Ce qui est réellement accessible au public (hors AWS)</h3>
-  <ul>
-    <li>Les satellites radioamateurs acceptent des émissions de licenciés, en VHF et UHF (autour de 145 et 435 MHz), avec transpondeurs FM ou linéaires et relais de paquets de type APRS. La réussite se vérifie avec des récepteurs extérieurs (SatNOGS, aprs.fi), pas avec AWS. <span class="tag t-nv">[non vérifié]</span> (synthèse du dossier projet, sources à reprendre avant diffusion)</li>
-    <li>Ces bandes sont hors des plages d'émission et de réception d'AWS Ground Station : AWS ne peut ni les atteindre ni vérifier l'émission. <span class="tag t-ded">[déduction]</span> à partir des capacités publiées.</li>
-    <li>Argos / Kineis et Iridium sont des services fermés : seuls des terminaux certifiés émettent, via les passerelles de l'opérateur. <span class="tag t-nv">[non vérifié]</span></li>
-  </ul>
-  <h3>Pour un opérateur qui a son satellite</h3>
+  <h3>Citizen-Band : que faut-il en penser ?</h3>
+  <p>La Citizen-Band (CB, « CiBi » en français courant) est une radio terrestre en modulation d'amplitude, de fréquence ou BLU, sur 40 canaux autour de 27 MHz. En France, l'usage est libre (sans licence individuelle) mais la puissance est limitée à 4 W. <span class="tag t-pub">[tiers]</span> Ces fréquences se propagent par réflexion ionosphérique, pas vers l'espace de façon exploitable, et nous n'avons trouvé aucun satellite qui les écoute. <span class="tag t-ded">[déduction]</span></p>
+  <p>L'analogue réaliste est le service d'amateur par satellite : des radioamateurs émettent vers des satellites dédiés (transpondeurs FM ou linéaires, relais de paquets). Il exige un opérateur titulaire d'une licence ; l'IARU ne coordonne un satellite que si la personne responsable des communications est un radioamateur licencié (sauf autorisation écrite d'une administration). <span class="tag t-pub">[tiers]</span> En Europe, ces liaisons montantes se font surtout en VHF et UHF (autour de 145 et 435 MHz) ; la liste exacte des bandes et des conditions nationales est à reprendre sur le site de l'IARU et auprès de l'ANFR. <span class="tag t-nv">[non vérifié]</span></p>
+  <p>Avec AWS Ground Station : l'émission n'existe qu'en bande S de 2025 à 2110 MHz, donc ni en 27 MHz (CB) ni en VHF/UHF amateur. AWS ne peut pas servir d'émetteur CB ou radioamateur. <span class="tag t-ded">[déduction]</span> à partir des capacités publiées. Un uplink « ouvert au public » sur AWS supposerait un satellite en bande S, onboardé par son opérateur et licencié site par site, avec des commandes authentifiées : ce n'est pas un usage grand public.</p>  <h3>Pour un opérateur qui a son satellite</h3>
   <p>Le chemin de la commande est : système de contrôle, paquet, trame (avec SDLS), CLTU, modem logiciel sur EC2, échantillons VITA 49, Agent, antenne. Le modem est à la charge du client ; AWS ne compense pas le Doppler de façon documentée et n'émet aucune métrique côté montée. Un partenaire de service (par exemple un réseau GSaaS) peut fournir le modem. <span class="tag t-ded">[déduction]</span> (analyse du dossier projet, chaîne détaillée dans l'étude de l'uplink)</p>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding, satellites à diffusion publique</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités des sites</a> ; <a href="https://www.techblog.fr/actualites/lepopee-de-la-cibi-du-premier-reseau-social-des-routes-aux-derniers-resistants-des-ondes/">Techblog, histoire de la CiBi</a> ; dossiers internes du projet sur l'uplink.</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding, satellites à diffusion publique</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités des sites</a> ; <a href="https://www.assemblee-nationale.fr/dyn/11/questions/QANR5L11QE13788">Assemblée nationale, régime de la CB</a> ; <a href="https://www.iaru.org/wp-content/uploads/2019/12/short_info_paper.pdf">IARU, coordination des satellites amateurs</a> ; dossiers internes du projet sur l'uplink.</p>
 </section>
 
 <section class="block" id="sources" aria-labelledby="h-src">
@@ -456,7 +451,7 @@
     <li><a href="https://thehackernews.com/2026/08/nasa-ait-gui-flaws-could-let.html">The Hacker News, AIT-GUI</a> ; <a href="https://thehackernews.com/2022/05/eu-blames-russia-for-cyberattack-on-ka.html">The Hacker News, KA-SAT</a></li>
     <li><a href="https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-59534">NVD, CVE-2025-59534</a> ; <a href="https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-29911">NVD, CVE-2025-29911</a> ; <a href="https://euvd.enisa.europa.eu/vulnerability/EUVD-2025-6608">ENISA, EUVD-2025-6608</a></li>
     <li><a href="https://www.darkreading.com/cyber-risk/satellites-ground-level-cybersecurity-problem">Dark Reading</a> ; <a href="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4443075/nsa-and-asds-acsc-release-joint-guidance-on-leo-satcom-system-risks-and-mitigat/">NSA, sécurité LEO SATCOM</a></li>
-    <li><a href="https://www.techblog.fr/actualites/lepopee-de-la-cibi-du-premier-reseau-social-des-routes-aux-derniers-resistants-des-ondes/">Techblog, CiBi</a></li>
+    <li><a href="https://www.assemblee-nationale.fr/dyn/11/questions/QANR5L11QE13788">Assemblée nationale, régime de la CB (question écrite)</a> ; <a href="https://www.iaru.org/wp-content/uploads/2019/12/short_info_paper.pdf">IARU, coordination des satellites amateurs</a></li>
   </ul>
   <h3>Limites connues de ce document</h3>
   <ul>
@@ -465,7 +460,7 @@
     <li>Règles de fraîcheur des éphémérides, Doppler en montée, sens du compteur de paquets de DDX : non vérifiés.</li>
     <li>Digital twin : compte non inscrit, périodicité des contacts gratuits, quotas et délai d'inscription non vérifiés.</li>
     <li>Radioamateurs, Argos/Kineis, Iridium : synthèse du dossier projet, sources publiques à reprendre.</li>
-    <li>Sens de « CiBi » au-delà de la radio CB : à confirmer par le propriétaire.</li>
+    <li>Citizen-Band et radioamateurs : bandes exactes, puissances et licences nationales à confirmer auprès de l'IARU et de l'ANFR.</li>
   </ul>
 </section>
 

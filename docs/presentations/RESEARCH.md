@@ -102,7 +102,7 @@ Point d'attention pour le texte : « conforme aux standards » doit se dire par 
 | 4.4 | Au repos : chiffrement par défaut avec clés détenues par AWS ; une clé client symétrique est possible pour les éphémérides TLE/OEM et azimut-élévation (la politique de clé doit autoriser le service). Aucune clé client documentée pour les données de charge utile elles-mêmes dans cette page. [AWS] | https://docs.aws.amazon.com/ground-station/latest/ug/security.encryption-at-rest.html | 2026-12-16 |
 | 4.5 | Conséquence pour l'exigence « chiffrer sans déléguer au cloud » : (a) chiffrement de transport : le service doit pouvoir utiliser la clé KMS (Agent) ou termine DTLS (endpoint), donc la clé de transport n'est pas hors de portée du service ; (b) chiffrement de la charge utile au niveau liaison ou application (par exemple SDLS ou chiffrement applicatif appliqué par le satellite) : le service ne le connaît pas ; en DigIF il reçoit des échantillons, donc le contenu chiffré passe tel quel. Pour le mode demod/decode, la documentation ne dit pas si des trames protégées sont transmises intactes. [déduction ; (b) en demod/decode non vérifié] | croisement 4.1-4.4 et section 3 | 2026-12-16 |
 | 4.6 | Dépôt : l'uplink passe par IQ ; le client module lui-même ; AWS n'émet aucune métrique côté uplink ; l'analyse SDLS est en annexe A de `docs/UPLINK_AWS_VS_KSAT.md`. [pratique/dépôt] | `docs/UPLINK_AWS_VS_KSAT.md` | 2026-12-16 |
-| 4.7 | Statut de la priorité : « ETU01 » est un code d'étude propre au propriétaire ; son sens n'est pas cherché ni déduit ici. | — | — |
+| 4.7 | Le chiffrement de la charge métier sans déléguer au fournisseur est d'intérêt, mais n'est pas la priorité (exigence). | exigences | — |
 
 ## 5. Feuille de route publique, « Leo », vision
 
@@ -211,12 +211,13 @@ La date d'une fonction n'est pas la date d'annonce : la colonne est celle de la 
 | 11.4 | Gestion du temps : sur le récepteur, Amazon Time Sync + chrony ; le moniteur DDX peut afficher `chronySynchronized = false` à tort, il faut se fier à `chronyc`. [pratique] | `SKILL.md` | 2026-12-16 |
 | 11.5 | Doppler : AWS ne documente pas de précompensation Doppler en uplink (config uplink = fréquence centrale fixe, polarisation, EIRP). [pratique/dépôt, marqué `[ask AWS]` dans la source] | `docs/UPLINK_AWS_VS_KSAT.md` | 2026-12-16 |
 
-## 12. Uplink, « CiBi » et satellites publics
+## 12. Uplink, Citizen-Band et satellites publics
 
 - Uplink AWS : S-band 2025-2110 MHz seulement, jusqu'à 40 MHz, EIRP 20-50 dBW, avec uplink echo. [AWS] https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html
 - Pas d'uplink vers les satellites à diffusion publique : confirmé par la page d'onboarding (2.1).
-- **« CiBi »** : en français courant, c'est la radio CB (Citizen Band), le « poste CB » des routiers. Source tierce : https://www.techblog.fr/actualites/lepopee-de-la-cibi-du-premier-reseau-social-des-routes-aux-derniers-resistants-des-ondes/ (accès 2026-12-16) ; une autre source (Guichet du Savoir) confirme l'usage routier. Le dépôt dit déjà que la CB (27 MHz, sans licence) n'est écoutée par aucun satellite (`docs/SATELLITES_PBS_AND_UPLINK.md`, partie 2) [pratique/dépôt]. Je n'ai trouvé **aucune mission, constellation ou satellite nommé « CiBi »** (recherche web : résultats sans rapport : acteurs, bureau de crédit philippin, etc.). Si le propriétaire pense à autre chose (une mission précise, un acronyme), c'est à préciser ; je ne devine pas.
-- Uplink réellement accessible au public (hors AWS) : satellites radioamateurs, balises 406 MHz Galileo SAR, Argos/Kineis sous contrat : détail dans `docs/SATELLITES_PBS_AND_UPLINK.md` et `docs/UPLINK_AWS_VS_KSAT.md`. L'AWS ne peut pas émettre en dehors du S-band 2025-2110 MHz [AWS, capacités].
+- **Citizen-Band (CB)** (précisé par le propriétaire : radio CB). Régime français : 40 canaux autour de 27 MHz, 4 W maximum en AM, FM et BLU, usage libre. Sources : https://www.assemblee-nationale.fr/dyn/11/questions/QANR5L11QE13788 (accès 2026-12-16) ; https://www.assemblee-nationale.fr/dyn/12/questions/QANR5L12QE116223. Aucun satellite n'écoute ces fréquences (déduction + `docs/SATELLITES_PBS_AND_UPLINK.md`, partie 2) ; un texte plus récent peut avoir modifié les limites (à revérifier auprès de l'ANFR, https://www.anfr.fr/).
+- **Analogue réaliste : le service d'amateur par satellite.** L'IARU coordonne les fréquences ; la personne responsable des communications doit être un radioamateur licencié (sauf autorisation écrite d'une administration) : https://www.iaru.org/wp-content/uploads/2019/12/short_info_paper.pdf (accès 2026-12-16). Bandes d'émission montantes en Europe : surtout VHF 144-146 MHz et UHF 435-438 MHz ; liste exacte non relevée ici [non vérifié] (voir https://www.iaru.org/reference/satellites/). Licence en France : certificat d'opérateur et indicatif via l'ANFR [non vérifié].
+- **Compatibilité AWS** : l'émission AWS se limite à la bande S 2025-2110 MHz [AWS, capacités] ; 27 MHz (CB) et VHF/UHF amateur sont hors de ces bandes, donc AWS ne peut pas servir de relais d'uplink CB ou radioamateur [déduction].- Uplink réellement accessible au public (hors AWS) : satellites radioamateurs, balises 406 MHz Galileo SAR, Argos/Kineis sous contrat : détail dans `docs/SATELLITES_PBS_AND_UPLINK.md` et `docs/UPLINK_AWS_VS_KSAT.md`. L'AWS ne peut pas émettre en dehors du S-band 2025-2110 MHz [AWS, capacités].
 
 ## 13. Satellite météo européen (downlink seul) : Meteosat / MTG / Metop
 
@@ -277,7 +278,7 @@ Mise en garde : certaines pages presse reprennent des résumés de sites d'agré
 11. **Règles de fraîcheur et de validation des éphémérides** (pages « Provide TLE ephemeris data » etc.) : non lues.
 12. **Bulletins de sécurité AWS pour Ground Station et CVE visant le dataflow endpoint / l'Agent** : aucun trouvé ; absence de résultat n'est pas une preuve d'absence.
 13. **CVE CryptoLib** : les pages NVD/ENISA/Sentinel n'ont été lues que via leurs extraits de recherche (la lecture directe d'une page a échoué avec une erreur 429) ; les numéros et la nature des failles sont cohérents entre plusieurs extraits, mais les versions corrigées ne sont données que pour deux CVE.
-14. **« ETU01 »** : non cherché volontairement ; c'est le code d'étude du propriétaire.
+14. **Citizen-Band** : traité en section 12 ; bandes et licences amateur à confirmer (IARU, ANFR).
 15. **Doppler en uplink** et **règles de précompensation** : non documentés par AWS d'après les pages lues et le dépôt ; à demander à AWS.
 
 ## Sources principales (index)

@@ -1,6 +1,6 @@
-"""True-colour grid must not cut the swath: drawn edge == geolocated edge.
+"""False-colour grid must not cut the swath: drawn edge == geolocated edge.
 
-Contact #10 review: the eastern edge of the full-pass true colour is a near
+Contact #10 review: the eastern edge of the full-pass false colour is a near
 vertical straight line while the western one is curved. Measured on the 8
 recovered GITCO granules this is real geometry (east edge column stays within
 46.0-47.0E over 41.9-61.5N; the drawn grid matches the GEO extent to within one

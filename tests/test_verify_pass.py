@@ -995,3 +995,53 @@ class TestS3TruthOverMetricReconciliation:
         assert recon[0]["raw_metric_status"] == PASS
         assert recon[0]["reconciled_status"] == WARN
         assert "anomaly" in recon[0]["principle"].lower()
+
+
+# ---------------------------------------------------------------------------
+# NASA render branch: viirs_nasa_{false_color,true_color,thermal}_<contact>.*
+# `true_color` is now ALSO a NASA product id (real M5/M4/M3); it must never be
+# counted as a SatDump composite.
+# ---------------------------------------------------------------------------
+
+def _nasa_keys(products, exts=(".png", ".json", ".tif")):
+    return [
+        f"{_PRODUCTS_PREFIX}viirs_nasa_{p}_{_CONTACT_ID}{e}" for p in products for e in exts
+    ]
+
+
+class TestNasaProducts:
+    def test_nasa_true_color_is_not_counted_as_a_satdump_composite(self):
+        found = _classify_products(_nasa_keys(["false_color", "true_color", "thermal"]))
+        assert sum(len(v) for v in found.values()) == 0
+
+    def test_nasa_only_pass_with_all_three_products_is_pass(self):
+        keys = _nasa_keys(["false_color", "true_color", "thermal"])
+        s3 = _s3_mock_with_keys(keys)
+        with patch("scripts.verify_pass._client", return_value=s3):
+            status, detail = check_products_s3(_CONTACT_ID, _DATE_PATH)
+        assert status == PASS, detail
+        assert "true_color: ['.json', '.png', '.tif']" in detail
+
+    def test_nasa_pass_without_true_color_warns_and_names_it(self):
+        keys = _nasa_keys(["false_color", "thermal"])
+        s3 = _s3_mock_with_keys(keys)
+        with patch("scripts.verify_pass._client", return_value=s3):
+            status, detail = check_products_s3(_CONTACT_ID, _DATE_PATH)
+        assert status == WARN
+        assert "nasa_true_color.png" in detail and "true_color: MISSING" in detail
+
+    def test_superseded_stale_true_color_is_not_current(self):
+        keys = _nasa_keys(["false_color", "thermal"]) + [
+            f"{_PRODUCTS_PREFIX}superseded/20261213T150000Z/viirs_nasa_true_color_{_CONTACT_ID}.png"
+        ]
+        s3 = _s3_mock_with_keys(keys)
+        with patch("scripts.verify_pass._client", return_value=s3):
+            status, detail = check_products_s3(_CONTACT_ID, _DATE_PATH)
+        assert status == WARN and "true_color: MISSING" in detail
+
+    def test_satdump_counts_are_unchanged_by_nasa_files(self):
+        keys = _product_keys() + _nasa_keys(["false_color", "true_color", "thermal"])
+        s3 = _s3_mock_with_keys(keys)
+        with patch("scripts.verify_pass._client", return_value=s3):
+            status, detail = check_products_s3(_CONTACT_ID, _DATE_PATH)
+        assert status == PASS and "9/9" in detail

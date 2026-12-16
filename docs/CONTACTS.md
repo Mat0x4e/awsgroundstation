@@ -785,8 +785,8 @@ second channel if added). After the pass: evidence `ddx-streamStatuses.json` (`w
 | Real rate (row 7) | full ~11-min pass with 0 receive-buffer errors and 0 drops | PASS |
 | Upload order | evidence 11:27:49, raw 11:27:49, cadu 11:27:52 (all 1.2 GiB) | PASS |
 | Aggregation (shared chain) | RT-STPS: 5 RDR (RVIRS 501 MiB, RCRIS, RATMS, RONPS, ROTCS); CSPP: 75 SDR/GEO files, 3 VIIRS granules (t1116106, t1119003, t1120261); logs now also in CloudWatch (F6 fix) | PASS |
-| Visualization (1st) | render Batch job `7c62976d-...` killed, exit 137 (OOM at 16 GiB) during the true-colour GeoTIFF export after the PNG was written; nothing uploaded. Execution still shows SUCCEEDED (`StartVisualization` only dispatches) | FAIL - finding F9 |
-| Visualization (re-run 2026-12-14, `ENABLE_GEOTIFF=false`) | job `7d5109aa-...` exit 0, "2 succeeded, 0 failed"; `products/2026/12/13/16b87802-.../` true colour + thermal PNG and JSON (4 files, 13:20:53 UTC); log "ProductsWritten metric published: count=4" | PASS (PNG only) |
+| Visualization (1st) | render Batch job `7c62976d-...` killed, exit 137 (OOM at 16 GiB) during the GeoTIFF export of the "true colour" (really the I1/I2/I3 false colour, now `false_color`) after the PNG was written; nothing uploaded. Execution still shows SUCCEEDED (`StartVisualization` only dispatches) | FAIL - finding F9 |
+| Visualization (re-run 2026-12-14, `ENABLE_GEOTIFF=false`) | job `7d5109aa-...` exit 0, "2 succeeded, 0 failed"; `products/2026/12/13/16b87802-.../` "true colour" (I1/I2/I3 = false colour; real M5/M4/M3 true colour rendered locally 2026-12-15, see viirs-true-colour render-report) + thermal PNG and JSON (4 files, 13:20:53 UTC); log "ProductsWritten metric published: count=4" | PASS (PNG only) |
 
 **Observations and findings.**
 - **F9 (render OOM).** GeoTIFF export of a wide high-latitude swath (lat 53.8-81.6, lon -36.6 to 65.0)

@@ -16,6 +16,14 @@ BUCKET=groundstation-noaa20-sdr-output-471112743408
 aws s3 ls "s3://$BUCKET/products/<YYYY/MM/DD>/<contact_id>/" --recursive
 ```
 Expect composites (True Color, Thermal IR, Day Microphysics) each as PNG + GeoTIFF + JSON.
+The NASA branch (NASA-SDR/, render_entrypoint.sh nasa) writes, as PNG + JSON (+ GeoTIFF when enabled):
+`viirs_nasa_false_color_<contact>` (I1/I2/I3 false colour), `viirs_nasa_true_color_<contact>` (the REAL true colour,
+M5/M4/M3 750 m, solar-zenith normalised, fixed stretch) and `viirs_nasa_thermal_<contact>`. A pass that is all night
+has no false_color / true_color on purpose (skipped, not failed: the render log says "skipped"; verify_pass.py
+reports it as WARN, never FAIL). A daylight pass that lacks one is a failed product: the job exits 1 and the stale
+file moves to `superseded/`. Older runs may hold a `viirs_nasa_true_color_*` that is really the I1/I2/I3 false
+colour: judge it by the sidecar `mode` ("True colour (M5/M4/M3)" = real; "True Color" = old false colour).
+The true colour is cut where the sun is below ~5 deg (SZA > 85); high-SZA areas stay hazier (no Rayleigh).
 An empty prefix = visualization failed, even if the execution says SUCCEEDED.
 
 Completion evidence to confirm (not exit code):

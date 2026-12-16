@@ -11,17 +11,22 @@ Invoked by the NASA buildspec as:
         --enable-destripe true|false
 
 Orchestration:
-  True Color  — SDRReader (I1/I2/I3 reflectance) → GEOReader (I-band) →
-                optional destripe → ImageRenderer.assemble_true_color →
+  False colour  — SDRReader (I1/I2/I3 reflectance) → GEOReader (I-band) →
+                optional destripe → ImageRenderer.assemble_false_color →
                 CartopyRenderer.render_nasa → MetadataGenerator.generate_nasa →
                 optional GeoTIFFExporter.export_nasa
+  True colour — SDRReader (M5/M4/M3 reflectance) → optional destripe (16 det) +
+                GEOReader (M-band lat/lon and
+                solar zenith) → ImageRenderer.assemble_true_color →
+                CartopyRenderer.render_nasa → MetadataGenerator.generate_nasa →
+                optional GeoTIFFExporter.export_nasa (3-band RGB)
   Thermal     — SDRReader (M15 radiance) → GEOReader (M-band) →
                 BTConverter.convert → CartopyRenderer.render_nasa →
                 MetadataGenerator.generate_nasa → optional GeoTIFFExporter.export_nasa
 
 Exit codes:
   0 — success (at least one product rendered)
-  1 — total failure (both True Color and Thermal failed)
+  1 — at least one requested product failed (False colour, True colour, Thermal)
 
 Requirements: 12.1, 13.2, 13.3, 13.4
 """
@@ -61,6 +66,19 @@ logging.basicConfig(
     stream=sys.stdout,
 )
 logger = logging.getLogger(__name__)
+
+# Product name / sidecar "mode" of the I1/I2/I3 composite. It is NOT a true colour
+# (R=I1 0.64 um, G=I2 0.86 um NIR, B=I3 1.61 um SWIR); do not call it one.
+FALSE_COLOUR_MODE = "False colour (I1/I2/I3)"
+
+# The real true colour: R=M5 0.672 um, G=M4 0.555 um, B=M3 0.488 um (750 m), GMTCO
+# geolocation, solar-zenith normalised, fixed stretch. Id `true_color`, files
+# viirs_nasa_true_color_<contact>.{png,tif,json}. Must not contain "thermal"/"ir".
+TRUE_COLOUR_MODE = "True colour (M5/M4/M3)"
+
+# Detectors per scan (lines repeat with this period): destripe period.
+I_BAND_DETECTORS = 32
+M_BAND_DETECTORS = 16
 
 
 # ---------------------------------------------------------------------------
@@ -276,7 +294,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=None,
         help="If set, write the id of every product that failed in this run "
-        "(true_color, thermal), one per line. render_entrypoint.sh uses it to "
+        "(false_color, true_color, thermal), one per line. render_entrypoint.sh uses it to "
         "supersede that product's stale files from an earlier run.",
     )
     return parser.parse_args(argv)
@@ -300,8 +318,12 @@ def _read_radiance_concat(
     return _concat_masked([sdr_reader.read_radiance(f) for f in h5_files])
 
 
-class _TrueColorSkipped(Exception):
-    """No daylight granule: True Color is skipped (not a failure)."""
+class _FalseColourSkipped(Exception):
+    """No daylight granule: False colour is skipped (not a failure)."""
+
+
+class _TrueColourSkipped(Exception):
+    """No daylight pixel: True colour is skipped (not a failure)."""
 
 
 def _drop_night_granules(
@@ -310,17 +332,19 @@ def _drop_night_granules(
     i2_files: list[Path],
     i3_files: list[Path],
     igeo_files: list[Path],
+    label: str = "False colour",
 ) -> tuple[list[Path], list[Path], list[Path], list[Path]]:
     """Drop granules whose reflective bands are night-only (aligned lists).
 
     The four lists are token-reconciled (same length, same order), so index i
-    is one granule. A granule is dropped if ANY of its I1/I2/I3 files is
-    night-only, together with its GEO file.
+    is one granule. A granule is dropped if ANY of its three band files
+    (I1/I2/I3, or M5/M4/M3 for true colour) is night-only, together with its
+    GEO file. *label* only names the product in the log line.
     """
     keep = []
     for idx, trio in enumerate(zip(i1_files, i2_files, i3_files)):
         if any(sdr_reader.is_night_only(f) for f in trio):
-            logger.info("True Color — skipping night-only granule %s", trio[0].name)
+            logger.info("%s — skipping night-only granule %s", label, trio[0].name)
         else:
             keep.append(idx)
     return (
@@ -345,6 +369,141 @@ def _read_geo_mband_concat(
     """Read and concatenate M-band GEO arrays from multiple HDF5 files."""
     lats, lons = zip(*[geo_reader.read_mband(f) for f in h5_files])
     return _concat_masked(list(lats)), _concat_masked(list(lons))
+
+
+def _read_solar_zenith_concat(
+    geo_reader: GEOReader, h5_files: list[Path]
+) -> np.ma.MaskedArray:
+    """Read and concatenate the M-band solar zenith angle from GMTCO files."""
+    return _concat_masked([geo_reader.read_solar_zenith_mband(f) for f in h5_files])
+
+
+def _render_true_colour(
+    *,
+    m3_files: list[Path],
+    m4_files: list[Path],
+    m5_files: list[Path],
+    mgeo_files: list[Path],
+    png: Path,
+    tif: Path,
+    sdr_reader: SDRReader,
+    geo_reader: GEOReader,
+    img_renderer: ImageRenderer,
+    cartopy_renderer: CartopyRenderer,
+    meta_gen: MetadataGenerator,
+    nasa_meta: NASAMetadata,
+    geotiff_exp: GeoTIFFExporter | None,
+    destripe: bool = False,
+) -> None:
+    """Render the true-colour product (M5/M4/M3 + GMTCO). Raises on failure.
+
+    With *destripe*, M5/M4/M3 go through ``ImageRenderer.destripe`` (per-
+    detector histogram matching, 16 M-band detectors) on raw reflectance.
+
+    Raises _TrueColourSkipped when there is no daylight (all granules
+    night-only, or no pixel left under the solar-zenith cut-off): a night pass
+    is not an error. Raises on any real failure (missing files, bad data).
+    """
+    if not m3_files or not m4_files or not m5_files:
+        raise FileNotFoundError(
+            f"Missing M-band files — M3:{len(m3_files)} M4:{len(m4_files)} M5:{len(m5_files)}"
+        )
+    if not mgeo_files:
+        raise FileNotFoundError("No M-band GEO files (GMTCO, or GMODO) found")
+
+    m5_files, m4_files, m3_files, mgeo_files = _reconcile_granule_sets(
+        m5_files, m4_files, m3_files, mgeo_files
+    )
+    if not m5_files:
+        raise FileNotFoundError("No M3/M4/M5 granule has a matching M-band GEO file")
+
+    m5_files, m4_files, m3_files, mgeo_files = _drop_night_granules(
+        sdr_reader, m5_files, m4_files, m3_files, mgeo_files, label="True colour"
+    )
+    if not m5_files:
+        raise _TrueColourSkipped("all granules are night-only")
+
+    logger.info("True colour — reading M5/M4/M3 reflectance (%d granules each)", len(m5_files))
+    m5 = _read_reflectance_concat(sdr_reader, m5_files)
+    m4 = _read_reflectance_concat(sdr_reader, m4_files)
+    m3 = _read_reflectance_concat(sdr_reader, m3_files)
+    if destripe:
+        logger.info("True colour — applying destripe to M5/M4/M3 (%d detectors)",
+                    M_BAND_DETECTORS)
+        m5 = img_renderer.destripe(m5, n_detectors=M_BAND_DETECTORS)
+        m4 = img_renderer.destripe(m4, n_detectors=M_BAND_DETECTORS)
+        m3 = img_renderer.destripe(m3, n_detectors=M_BAND_DETECTORS)
+
+    logger.info("True colour — reading M-band GEO + solar zenith (%d files)", len(mgeo_files))
+    lat_m, lon_m = _read_geo_mband_concat(geo_reader, mgeo_files)
+    sza = _read_solar_zenith_concat(geo_reader, mgeo_files)
+
+    rgb_data = img_renderer.assemble_true_color(m5, m4, m3, sza)
+    usable = np.isfinite(rgb_data).all(axis=-1)
+    if not usable.any():
+        raise _TrueColourSkipped(
+            f"no pixel under the solar-zenith cut-off ({img_renderer.TRUE_COLOR_SZA_MAX_DEG} deg)"
+        )
+    logger.info("True colour — %.1f %% of pixels usable", 100.0 * float(usable.mean()))
+
+    # Pixels that are not drawn get NaN coordinates, so the map extent, the
+    # bounding box and the gap detection only cover the daylight imagery.
+    lat_d = np.where(usable, lat_m.filled(np.nan), np.nan)
+    lon_d = np.where(usable, lon_m.filled(np.nan), np.nan)
+    bbox = BoundingBox(
+        lat_min=float(np.nanmin(lat_d)), lat_max=float(np.nanmax(lat_d)),
+        lon_min=float(np.nanmin(lon_d)), lon_max=float(np.nanmax(lon_d)),
+    )
+    logger.info(
+        "True colour BBox: lat=[%.3f, %.3f] lon=[%.3f, %.3f]",
+        bbox.lat_min, bbox.lat_max, bbox.lon_min, bbox.lon_max,
+    )
+
+    logger.info("True colour — rendering PNG → %s", png)
+    cartopy_renderer.render_nasa(
+        data=rgb_data, lat=lat_d, lon=lon_d,
+        mode=TRUE_COLOUR_MODE, metadata=nasa_meta, output_path=png,
+    )
+    logger.info("True colour PNG written: %s", png)
+
+    meta_dict = meta_gen.generate_nasa(
+        granule_id=nasa_meta.granule_id,
+        orbit_number=nasa_meta.orbit_number,
+        datetime_utc=nasa_meta.datetime_utc,
+        mode=TRUE_COLOUR_MODE,
+        bbox=bbox,
+        swath_width_km=_swath_width_km(lat_m, lon_m),
+        output_png=png,
+    )
+    meta_dict["processing"] = {
+        "bands": {"red": "M5 0.672um", "green": "M4 0.555um", "blue": "M3 0.488um"},
+        "resolution_m": 750,
+        "sharpening": "none",
+        "destripe": "per-detector histogram matching (16 detectors)" if destripe else "none",
+        "rayleigh_correction": "none",
+        "solar_zenith_normalisation": "none (SDR reflectance is already sun-normalised; "
+        "measured on contact 10, see decisions.md)",
+        "solar_zenith_cutoff_deg": img_renderer.TRUE_COLOR_SZA_MAX_DEG,
+        "stretch": "fixed piecewise-linear (satpy/Polar2Grid crefl_scaling): reflectance "
+        f"{[round(v, 4) for v in img_renderer.TRUE_COLOR_STRETCH_IN]} -> "
+        f"{[round(v, 4) for v in img_renderer.TRUE_COLOR_STRETCH_OUT]}",
+        "stretch_source": "satpy etc/enhancements/generic.yaml crefl_scaling "
+        "(0,25,55,100,255 -> 0,90,140,175,255 of 255)",
+    }
+    # PNG + JSON on disk before the memory-heavy GeoTIFF export (OOM safety).
+    meta_gen.save(meta_dict, png)
+
+    if geotiff_exp is not None:
+        try:
+            logger.info("True colour — exporting GeoTIFF → %s", tif)
+            geotiff_exp.export_nasa(data=rgb_data, lat=lat_d, lon=lon_d, output_path=tif)
+            logger.info("True colour TIF written: %s", tif)
+            meta_dict["geotiff_file"] = tif.name
+        except Exception as exc:  # noqa: BLE001 — GeoTIFF is best-effort
+            logger.error("True colour GeoTIFF export failed: %s", exc, exc_info=True)
+
+    meta_gen.save(meta_dict, png)
+    logger.info("True colour JSON written: %s", png.with_suffix(".json"))
 
 
 # ---------------------------------------------------------------------------
@@ -389,10 +548,15 @@ def main(argv: list[str] | None = None) -> int:
     m15_files = _find_hdf5_files(input_dir, "SVM15", "SVOM15")
     igeo_files = _find_hdf5_files(input_dir, "GITCO", "GIGTO")
     mgeo_files = _find_hdf5_files(input_dir, "GMTCO", "GMODO")
+    m3_files = _find_hdf5_files(input_dir, "SVM03")
+    m4_files = _find_hdf5_files(input_dir, "SVM04")
+    m5_files = _find_hdf5_files(input_dir, "SVM05")
+    mgeo_all = list(mgeo_files)  # true colour reconciles against M3/M4/M5, not M15
 
     logger.info(
-        "HDF5 files found — I1:%d I2:%d I3:%d M15:%d IGEO:%d MGEO:%d",
+        "HDF5 files found — I1:%d I2:%d I3:%d M3:%d M4:%d M5:%d M15:%d IGEO:%d MGEO:%d",
         len(i1_files), len(i2_files), len(i3_files),
+        len(m3_files), len(m4_files), len(m5_files),
         len(m15_files), len(igeo_files), len(mgeo_files),
     )
 
@@ -407,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
             i1_files, i2_files, i3_files, igeo_files
         )
         logger.info(
-            "After reconcile (True Color) — I1:%d I2:%d I3:%d IGEO:%d",
+            "After reconcile (False colour) — I1:%d I2:%d I3:%d IGEO:%d",
             len(i1_files), len(i2_files), len(i3_files), len(igeo_files),
         )
 
@@ -425,7 +589,7 @@ def main(argv: list[str] | None = None) -> int:
     nasa_meta: NASAMetadata = NASAMetadata()  # default fallback
 
     first_sdr = next(
-        (f for f in (i1_files or i2_files or i3_files or m15_files) if f),
+        (f for f in (i1_files or i2_files or i3_files or m5_files or m15_files) if f),
         None,
     )
     if first_sdr:
@@ -454,10 +618,10 @@ def main(argv: list[str] | None = None) -> int:
     failed_products: list[str] = []
 
     # -----------------------------------------------------------------------
-    # Step 3 — True Color rendering (I1 / I2 / I3 + I-band GEO)
+    # Step 3 — False colour rendering (I1 / I2 / I3 + I-band GEO)
     # -----------------------------------------------------------------------
-    tc_png = output_dir / f"viirs_nasa_true_color_{contact_id}.png"
-    tc_tif = output_dir / f"viirs_nasa_true_color_{contact_id}.tif"
+    tc_png = output_dir / f"viirs_nasa_false_color_{contact_id}.png"
+    tc_tif = output_dir / f"viirs_nasa_false_color_{contact_id}.tif"
 
     try:
         if not i1_files or not i2_files or not i3_files:
@@ -472,53 +636,53 @@ def main(argv: list[str] | None = None) -> int:
                 sdr_reader, i1_files, i2_files, i3_files, igeo_files
             )
             if not i1_files:
-                raise _TrueColorSkipped("all granules are night-only")
+                raise _FalseColourSkipped("all granules are night-only")
 
-        logger.info("True Color — reading I1/I2/I3 reflectance (%d granules each)", len(i1_files))
+        logger.info("False colour — reading I1/I2/I3 reflectance (%d granules each)", len(i1_files))
         i1 = _read_reflectance_concat(sdr_reader, i1_files)
         i2 = _read_reflectance_concat(sdr_reader, i2_files)
         i3 = _read_reflectance_concat(sdr_reader, i3_files)
 
-        logger.info("True Color — reading I-band GEO (%d files)", len(igeo_files))
+        logger.info("False colour — reading I-band GEO (%d files)", len(igeo_files))
         lat_i, lon_i = _read_geo_iband_concat(geo_reader, igeo_files)
 
         if destripe_enabled:
-            logger.info("True Color — applying destripe to I1/I2/I3")
+            logger.info("False colour — applying destripe to I1/I2/I3")
             # Destripe on RAW reflectance (Bug #3 fix): do NOT contrast-stretch
             # first.  The pre-stretch was zeroing masked pixels, corrupting the
             # per-detector column medians.  destripe() now handles masked arrays
             # (uses np.ma.median) and preserves the mask.  The single
-            # contrast_stretch happens inside assemble_true_color.
-            i1 = img_renderer.destripe(i1)
-            i2 = img_renderer.destripe(i2)
-            i3 = img_renderer.destripe(i3)
+            # contrast_stretch happens inside assemble_false_color.
+            i1 = img_renderer.destripe(i1, n_detectors=I_BAND_DETECTORS)
+            i2 = img_renderer.destripe(i2, n_detectors=I_BAND_DETECTORS)
+            i3 = img_renderer.destripe(i3, n_detectors=I_BAND_DETECTORS)
 
-        logger.info("True Color — assembling RGB")
-        rgb_data = img_renderer.assemble_true_color(i1, i2, i3)
+        logger.info("False colour — assembling RGB")
+        rgb_data = img_renderer.assemble_false_color(i1, i2, i3)
 
         bbox_tc = _bbox_from_geo(lat_i, lon_i)
         logger.info(
-            "True Color BBox: lat=[%.3f, %.3f] lon=[%.3f, %.3f]",
+            "False colour BBox: lat=[%.3f, %.3f] lon=[%.3f, %.3f]",
             bbox_tc.lat_min, bbox_tc.lat_max, bbox_tc.lon_min, bbox_tc.lon_max,
         )
 
-        logger.info("True Color — rendering PNG → %s", tc_png)
+        logger.info("False colour — rendering PNG → %s", tc_png)
         cartopy_renderer.render_nasa(
             data=rgb_data,
             lat=lat_i.filled(np.nan),
             lon=lon_i.filled(np.nan),
-            mode="True Color",
+            mode=FALSE_COLOUR_MODE,
             metadata=nasa_meta,
             output_path=tc_png,
         )
-        logger.info("True Color PNG written: %s", tc_png)
+        logger.info("False colour PNG written: %s", tc_png)
 
         swath_km = _swath_width_km(lat_i, lon_i)
         tc_meta_dict = meta_gen.generate_nasa(
             granule_id=nasa_meta.granule_id,
             orbit_number=nasa_meta.orbit_number,
             datetime_utc=nasa_meta.datetime_utc,
-            mode="True Color",
+            mode=FALSE_COLOUR_MODE,
             bbox=bbox_tc,
             swath_width_km=swath_km,
             output_png=tc_png,
@@ -536,32 +700,55 @@ def main(argv: list[str] | None = None) -> int:
         # must not fail the render: PNG + JSON remain the primary product.
         if geotiff_enabled and geotiff_exp is not None:
             try:
-                logger.info("True Color — exporting GeoTIFF → %s", tc_tif)
+                logger.info("False colour — exporting GeoTIFF → %s", tc_tif)
                 geotiff_exp.export_nasa(
                     data=rgb_data,
                     lat=lat_i.filled(np.nan),
                     lon=lon_i.filled(np.nan),
                     output_path=tc_tif,
                 )
-                logger.info("True Color TIF written: %s", tc_tif)
+                logger.info("False colour TIF written: %s", tc_tif)
                 tc_meta_dict["geotiff_file"] = tc_tif.name
             except Exception as exc:  # noqa: BLE001 — GeoTIFF is best-effort
-                logger.error("True Color GeoTIFF export failed: %s", exc, exc_info=True)
+                logger.error("False colour GeoTIFF export failed: %s", exc, exc_info=True)
                 # Leave "geotiff_file" unset so the sidecar does not advertise
                 # a file that was never written.
 
         meta_gen.save(tc_meta_dict, tc_png)
-        logger.info("True Color JSON written: %s", tc_png.with_suffix(".json"))
+        logger.info("False colour JSON written: %s", tc_png.with_suffix(".json"))
 
         # PNG + JSON are the primary product — count success now so a later
         # (optional) GeoTIFF failure cannot discard a good render.
         success_count += 1
 
-    except _TrueColorSkipped as skip:
-        logger.info("True Color skipped: %s", skip)
+    except _FalseColourSkipped as skip:
+        logger.info("False colour skipped: %s", skip)
 
     except Exception as exc:  # noqa: BLE001
-        logger.error("True Color rendering failed: %s", exc, exc_info=True)
+        logger.error("False colour rendering failed: %s", exc, exc_info=True)
+        failure_count += 1
+        failed_products.append("false_color")
+
+    # -----------------------------------------------------------------------
+    # Step 3b — True colour rendering (M5 / M4 / M3 + M-band GEO + solar zenith)
+    # -----------------------------------------------------------------------
+    trc_png = output_dir / f"viirs_nasa_true_color_{contact_id}.png"
+    trc_tif = output_dir / f"viirs_nasa_true_color_{contact_id}.tif"
+
+    try:
+        _render_true_colour(
+            m3_files=m3_files, m4_files=m4_files, m5_files=m5_files,
+            mgeo_files=mgeo_all, png=trc_png, tif=trc_tif,
+            sdr_reader=sdr_reader, geo_reader=geo_reader,
+            img_renderer=img_renderer, cartopy_renderer=cartopy_renderer,
+            meta_gen=meta_gen, nasa_meta=nasa_meta,
+            geotiff_exp=geotiff_exp, destripe=destripe_enabled,
+        )
+        success_count += 1
+    except _TrueColourSkipped as skip:
+        logger.info("True colour skipped: %s", skip)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("True colour rendering failed: %s", exc, exc_info=True)
         failure_count += 1
         failed_products.append("true_color")
 
@@ -614,7 +801,7 @@ def main(argv: list[str] | None = None) -> int:
             output_png=th_png,
         )
 
-        # Save the sidecar now (see True Color): PNG + JSON survive a SIGKILL
+        # Save the sidecar now (see False colour): PNG + JSON survive a SIGKILL
         # during the GeoTIFF export; re-saved below if the .tif is written.
         meta_gen.save(th_meta_dict, th_png)
 

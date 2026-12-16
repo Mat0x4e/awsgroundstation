@@ -142,6 +142,23 @@ class GEOReader:
         """
         return self._read_latlon(h5_path, self.MBAND_GROUPS)
 
+    def read_solar_zenith_mband(self, h5_path: Path) -> np.ma.MaskedArray:
+        """Return the per-pixel solar zenith angle (degrees) from a GMTCO/GMODO file.
+
+        ``SolarZenithAngle`` lives in the M-band GEO group, same shape as the
+        M-band lat/lon. Fill values (< ``INVALID_THRESHOLD``) are masked. Night
+        pixels are valid (angles above 90 degrees); the caller applies the cut-off.
+        """
+        with h5py.File(h5_path, "r") as h5file:
+            group = self._find_geo_group(h5file, self.MBAND_GROUPS)
+            sza = group["SolarZenithAngle"][()].astype(np.float32)
+        return np.ma.masked_array(
+            data=sza,
+            mask=sza < self.INVALID_THRESHOLD,
+            fill_value=np.nan,
+            dtype=np.float32,
+        )
+
     # ------------------------------------------------------------------ #
     # Private helpers                                                       #
     # ------------------------------------------------------------------ #

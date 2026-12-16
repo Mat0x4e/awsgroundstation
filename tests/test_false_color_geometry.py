@@ -1,6 +1,6 @@
-"""True Color must be geolocated per pixel, built from jointly valid bands.
+"""False colour must be geolocated per pixel, built from jointly valid bands.
 
-Contact #10 (2026-12-13): the True Color PNG drew the curved swath as an
+Contact #10 (2026-12-13): the False colour PNG drew the curved swath as an
 axis-aligned rectangle (granule 1: ~54-61N, 3-48E) because ``imshow(extent=)``
 maps the array linearly into a box and ignores per-pixel lat/lon. Colour seams
 came from per-band masks that were never combined (one band's fill showed as a
@@ -54,7 +54,7 @@ def _curved_swath():
 def _drawn_image():
     lat, lon, rgb = _curved_swath()
     with patch("pathlib.Path.mkdir"):
-        ax, _ = _render("True Color", rgb, lat, lon)
+        ax, _ = _render("False colour (I1/I2/I3)", rgb, lat, lon)
     assert ax.imshow.call_count == 1
     call = ax.imshow.call_args
     return lat, lon, call.args[0], call.kwargs
@@ -95,7 +95,7 @@ def test_pixel_masked_in_one_band_is_transparent():
     lat, lon, rgb = _curved_swath()
     rgb[150:230, 150:230, 1] = np.nan  # green missing only (one band's fill)
     with patch("pathlib.Path.mkdir"):
-        ax, _ = _render("True Color", rgb, lat, lon)
+        ax, _ = _render("False colour (I1/I2/I3)", rgb, lat, lon)
     call = ax.imshow.call_args
     got = _sample(call.args[0], call.kwargs, lat[170:210, 170:210], lon[170:210, 170:210])
     assert (got[..., 3] == 0).all()
@@ -105,7 +105,7 @@ def test_gap_between_runs_stays_transparent():
     lat, lon, rgb = _curved_swath()
     lat[200:] += 5.0  # 5 deg (~555 km) hole between row 199 and row 200
     with patch("pathlib.Path.mkdir"):
-        ax, _ = _render("True Color", rgb, lat, lon)
+        ax, _ = _render("False colour (I1/I2/I3)", rgb, lat, lon)
     call = ax.imshow.call_args
     img, (x0, x1, y0, y1) = call.args[0], call.kwargs["extent"]
     ny = img.shape[0]
@@ -120,7 +120,7 @@ def test_gap_between_runs_stays_transparent():
 # Mask combination (image_renderer)
 # ---------------------------------------------------------------------------
 
-def test_assemble_true_color_uses_union_of_band_masks():
+def test_assemble_false_color_uses_union_of_band_masks():
     ir = _load_image_renderer().ImageRenderer()
     rng = np.random.default_rng(0)
     bands = [ma.masked_array(rng.random((40, 50)).astype(np.float32),
@@ -128,7 +128,7 @@ def test_assemble_true_color_uses_union_of_band_masks():
     bands[0][3, 4] = ma.masked   # only R missing
     bands[1][10, 11] = ma.masked  # only G missing
     bands[2][20, 21] = ma.masked  # only B missing
-    rgb = ir.assemble_true_color(*bands)
+    rgb = ir.assemble_false_color(*bands)
     for pos in [(3, 4), (10, 11), (20, 21)]:
         assert np.isnan(rgb[pos]).all(), f"{pos}: pixel must be unusable in all channels"
     assert np.isfinite(np.delete(rgb.reshape(-1, 3), [3 * 50 + 4, 10 * 50 + 11, 20 * 50 + 21], 0)).all()
@@ -202,7 +202,7 @@ def test_drop_night_granules_keeps_aligned_day_granules():
     assert [f.name for f in out[3]] == ["g0", "g1"], "GEO of the night granule is dropped too"
 
 
-def test_true_color_skipped_without_failure_when_all_night(tmp_path):
+def test_false_color_skipped_without_failure_when_all_night(tmp_path):
     vn = _load_visualize_nasa()
     ir_mod = _load_image_renderer()
     for prefix in ("SVI01", "SVI02", "SVI03", "GITCO"):
@@ -224,4 +224,4 @@ def test_true_color_skipped_without_failure_when_all_night(tmp_path):
                  "--contact-id", "c", "--contact-date", "2026/10/17",
                  "--enable-geotiff", "false", "--enable-destripe", "true"])
     read.assert_not_called()
-    assert not any("True Color rendering failed" in str(c) for c in log.error.call_args_list)
+    assert not any("False colour rendering failed" in str(c) for c in log.error.call_args_list)

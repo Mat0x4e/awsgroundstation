@@ -3,11 +3,11 @@
 Contact #10 (2026-12-13): granule 1 and 2 are separated by an 85 s / ~557 km
 hole (CSPP lost the granules in between). The three granules are concatenated
 along axis 0, and one ``pcolormesh(shading="auto")`` stretched the two edge
-rows ~280 km each into the hole ("vertical smear"). The True Color path drew
+rows ~280 km each into the hole ("vertical smear"). The False colour path drew
 one imshow over the whole bbox, bridging it the same way.
 
 Fix: ``_split_along_track`` finds the gap and ``render_nasa`` draws each
-contiguous run on its own (thermal: one pcolormesh per run, True Color: one
+contiguous run on its own (thermal: one pcolormesh per run, False colour: one
 imshow per run with its own extent).
 
 The tests drive the real ``render_nasa`` with a recording Axes, so they fail if
@@ -102,11 +102,11 @@ def test_thermal_meshes_do_not_span_the_gap(tmp_path):
         assert _lat_span_km(call.args[1]) < MAX_CELL_KM
 
 
-def test_true_color_images_do_not_span_the_gap(tmp_path):
+def test_false_color_images_do_not_span_the_gap(tmp_path):
     lat, lon = _swath()
     rgb = np.full(lat.shape + (3,), 0.5, dtype=np.float32)
     with patch("pathlib.Path.mkdir"):
-        ax, _ = _render("True Color", rgb, lat, lon)
+        ax, _ = _render("False colour (I1/I2/I3)", rgb, lat, lon)
     # The swath is resampled to ONE lat/lon grid (per-pixel geometry); the hole
     # between the runs must be fully transparent, not interpolated across.
     img = ax.imshow.call_args.args[0]

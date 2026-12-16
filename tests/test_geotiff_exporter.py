@@ -1,8 +1,8 @@
 """Tests for GeoTIFFExporter.export_nasa -- single-band and 3-band RGB.
 
-Root-caused bug: NASA True Color GeoTIFF is never written.
+Root-caused bug: NASA False colour GeoTIFF is never written.
   GeoTIFFExporter.export_nasa only supported SINGLE-BAND swath data. For NASA
-  True Color, visualize_nasa.py calls export_nasa with rgb_data of shape
+  False colour, visualize_nasa.py calls export_nasa with rgb_data of shape
   (H, W, 3) and lat/lon of shape (H, W). The old code did
   ``np.asarray(data).ravel()`` which flattened the RGB cube to 3*H*W elements,
   so the finite-mask ``isfinite(data) & isfinite(lat) & ...`` raised a
@@ -134,7 +134,7 @@ def test_export_nasa_rgb_writes_three_bands(tmp_path):
     rgb = np.stack([r, g, b], axis=-1).astype(np.float32)
     assert rgb.shape == (h, w, 3)
 
-    out = tmp_path / "true_color.tif"
+    out = tmp_path / "false_color.tif"
     result = exporter.export_nasa(data=rgb, lat=lat, lon=lon, output_path=out)
 
     assert result == out
@@ -171,7 +171,7 @@ def test_export_nasa_rgb_handles_nonfinite_pixels(tmp_path):
     rgb[5, 5, :] = np.nan
     rgb[7, 8, 1] = np.nan  # a single channel non-finite -> whole pixel dropped
 
-    out = tmp_path / "true_color_nan.tif"
+    out = tmp_path / "false_color_nan.tif"
     # Must not raise.
     result = exporter.export_nasa(data=rgb, lat=lat, lon=lon, output_path=out)
 

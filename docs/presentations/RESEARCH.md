@@ -82,7 +82,7 @@ Retour d'expérience [retour d'expérience] : le masque effectif est ~10 deg (pa
 | DigIF narrowband (≤ 40 MHz) downlink | VITA 49 Signal Data/IP | Oui, standard VITA | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html |
 | DigIF wideband (> 40 MHz) downlink | « AWS Ground Station Class 2 packets » ; détails fournis à l'onboarding | Format propre à AWS, non public dans les pages lues | même page |
 | Uplink (antenna-uplink) et uplink echo | VITA 49 Signal Data/IP, obligatoire | Oui | même page |
-| Demod/decode | « Demodulated/Decoded Data/IP Format » ; la page EC2 parle de VITA 49 Extension Data/IP | Extension du cadre VITA 49 ; observé sur nos contacts : paquets VITA 49 d'extension, trames de 1 024 octets [retour d'expérience] | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html ; `docs/SYNC_PIPELINE.md` |
+| Demod/decode | « Demodulated/Decoded Data/IP Format » ; la page EC2 parle de VITA 49 Extension Data/IP | Extension du cadre VITA 49 ; observé en conditions réelles : paquets VITA 49 d'extension, trames de 1 024 octets [retour d'expérience] | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html ; `docs/SYNC_PIPELINE.md` |
 | Charge utile NOAA-20 | CADU conformes CCSDS | Oui, côté satellite ; AWS livre le contenu en VITA 49 / pcap | https://github.com/aws-samples/aws-groundstation-s3-data-delivery |
 | Éphémérides OEM | CCSDS OEM (format KVN) avec restrictions AWS | Oui, avec restrictions | https://docs.aws.amazon.com/sdk-for-sap-abap/v1/api/latest/gst/model/_AWS1_CL_GSTEPHEMERISDATA.html |
 | Éphémérides TLE | TLE, dont codage Alpha-5 depuis le 28 mai 2026 (numéros 100 000 à 339 999) | Oui | https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html |

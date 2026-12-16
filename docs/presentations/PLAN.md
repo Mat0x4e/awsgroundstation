@@ -114,7 +114,7 @@ Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a
 
 ### 1.12 `prerequis` Éléments attendus pour fonctionner (satellites publics, principes du digital twin)
 - Message clé : un compte, une région, un satellite onboardé, une configuration ; le digital twin permet de tout valider sans antenne.
-- (a) Éléments attendus ; intérêt pour la liste des satellites publics et la procédure d'ajout. (b) 18, 27, 29, 49-50. (c) `SATELLITES_PBS_AND_UPLINK.md` (liste, procédure), `DIGITAL_TWIN_ONBOARDING_REQUEST.md`, `uplink-and-digital-twin.html`. (d) Liste PBS (4 documentés + NOAA-21 dans notre compte) ; procédure : questionnaire d'onboarding, licences gérées par AWS, délais par pays (45 jours Irlande à 9 mois+ Australie `UPLINK_AWS_VS_KSAT.md`). Principes du twin seulement : contacts synthétiques, mêmes événements, aucune donnée (R11 : disponibilité et limites actuelles).
+- (a) Éléments attendus ; intérêt pour la liste des satellites publics et la procédure d'ajout. (b) 18, 27, 29, 49-50. (c) `SATELLITES_PBS_AND_UPLINK.md` (liste, procédure), `DIGITAL_TWIN_ONBOARDING_REQUEST.md`, `uplink-and-digital-twin.html`. (d) 4 PBS documentés par AWS ; NOAA-21 nécessite un onboarding spécifique ; procédure : questionnaire d'onboarding, licences gérées par AWS, délais par pays (45 jours Irlande à 9 mois+ Australie `UPLINK_AWS_VS_KSAT.md`). Principes du twin seulement : contacts synthétiques, mêmes événements, aucune donnée (R11 : disponibilité et limites actuelles).
 
 ### 1.13 `securite-actualite` Actualités CVE et attaques
 - Message clé : surface d'attaque propre à ce service et incidents publics.

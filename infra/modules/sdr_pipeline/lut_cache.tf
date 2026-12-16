@@ -182,7 +182,7 @@ resource "aws_iam_role_policy" "lut_cache_refresh" {
 
 resource "aws_codebuild_project" "lut_cache_refresh" {
   name          = "${var.project_name}-lut-cache-refresh"
-  description   = "Refreshes the CSPP LUT/ancillary DB in S3 weekly — removes internet fetch from aggregation hot path (PERF-1)"
+  description   = "Refreshes the CSPP LUT/ancillary DB in S3 weekly - removes internet fetch from aggregation hot path (PERF-1)"
   build_timeout = 60
   service_role  = aws_iam_role.lut_cache_refresh.arn
 

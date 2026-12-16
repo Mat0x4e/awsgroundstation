@@ -228,7 +228,7 @@ resource "aws_cloudwatch_dashboard" "groundstation" {
         properties = {
           title = "Estimated Cost (USD)"
           metrics = [
-            [{ "expression" = "m1 * 100", "label" = "Estimated Cost (USD) — ~$100/contact (10 min × $10/min)", "id" = "cost" }],
+            [{ "expression" = "m1 * 100", "label" = "Estimated Cost (USD) - ~$100/contact (10 min x $10/min)", "id" = "cost" }],
             ["AWS/GroundStation", "ContactStatus", "Status", "COMPLETED", { "id" = "m1", "visible" = false, "stat" = "Sum" }]
           ]
           period = 86400

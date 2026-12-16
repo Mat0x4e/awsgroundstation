@@ -170,8 +170,8 @@
   <div class="case">
     <strong>À titre d'exemple : ce qui traverse le réseau lors d'un contact synchrone réussi.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     <ul>
-      <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; aucun paquet perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
-      <li>DDX fournit au récepteur local un paquet par trame ; paquets de 1 024 octets, aucun abandon, aucune erreur de tampon de réception.</li>
+      <li>Session DTLS 1.2 de bout en bout ; protocole côté DDX relevé « IRP » ; environ 946 000 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
+      <li>DDX fournit au récepteur local un paquet par trame ; environ 1,2 million de paquets de 1 024 octets (1,25 Go), aucun abandon, aucune erreur de tampon de réception.</li>
       <li>Tous les paquets sont de type 3 VITA 49 (« données d'extension »), sans paquet de contexte : la disposition réelle des paquets, non documentée par AWS, est ainsi vérifiable en conditions réelles.</li>
       <li>Écart non expliqué : le compteur de paquets de données de DDX (observable via son API REST locale) peut différer du nombre de paquets reçus par le récepteur. Le sens de ce compteur n'est pas établi. <span class="tag t-nv">[non vérifié]</span></li>
     </ul>
@@ -412,16 +412,16 @@
     <li>Tarification relevée par l'API Price List AWS (au 16 décembre 2026) : facturation par contact (non à la minute) ; la première tranche de 0 à 50 contacts est à 0 USD, puis des tranches à partir de 0,50 USD par contact. La périodicité des 50 contacts gratuits et les quotas sont <span class="tag t-nv">[non vérifié]</span>.</li>
     <li>L'exigence d'un compte de non-production n'est pas vérifiée comme appliquée. <span class="tag t-nv">[non vérifié]</span></li>
   </ul>
-  <h3>Ce que le twin couvre et ce qui s'y ajoute</h3>
+  <h3>Ce que le twin couvre et ce qui ne l'est pas</h3>
   <div class="case">
-    <strong>À titre d'exemple : méthodologie de répétition générale.</strong> <span class="tag t-prat">[retour d'expérience]</span>
+    <strong>À titre d'exemple : méthodologie de répétition générale sans satellite (distincte du digital twin AWS).</strong> <span class="tag t-prat">[retour d'expérience]</span>
+    <p>Cette méthode ne nécessite pas d'être inscrit au programme digital twin d'AWS ; elle teste la chaîne d'automatisation complète avec un événement de déclenchement synthétique, sur la vraie machine réceptrice, dans les mêmes conditions que le live (mêmes droits IAM, machine arrêtée au départ).</p>
     <ul>
-      <li>Une répétition générale sans antenne peut déclencher la vraie fonction et la vraie machine d'états avec un événement de test, sur la vraie machine réceptrice, dans les mêmes conditions que le live (mêmes droits, machine arrêtée au départ).</li>
-      <li>Résultats constatés : démarrage à froid prêt en environ 89 s ; DDX répond en environ 5 ms à une poignée de main DTLS rejouée (HelloVerifyRequest), seule preuve DTLS possible sans le client réel d'AWS.</li>
-      <li>Le premier contact réel valide ce qu'aucun test hors antenne ne couvre : la poignée de main avec le vrai client AWS, l'encapsulation DDX, la disposition réelle des paquets VITA 49 et le débit réel sur une passe complète.</li>
+      <li>Démarrage à froid prêt en environ 89 s ; DDX répond en environ 5 ms à une poignée de main DTLS rejouée (HelloVerifyRequest), seule preuve DTLS possible sans le client réel d'AWS.</li>
+      <li>Le premier contact réel valide ce qu'aucun test hors antenne ne couvre : la poignée de main avec le vrai client AWS, l'encapsulation DDX, la disposition réelle des paquets VITA 49 et le débit réel.</li>
     </ul>
   </div>
-  <p>Conclusion : le twin sert à tester l'automatisation et les régressions de configuration ; le plan de données exige au moins un contact réel.</p>
+  <p>Conclusion : le twin sert à tester l'automatisation et les régressions de configuration ; la répétition générale sans satellite complète ce que le twin ne peut pas couvrir ; le plan de données exige au moins un contact réel.</p>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a> ; <a href="https://aws.amazon.com/about-aws/whats-new/2024/08/digital-twin-available-aws-ground-station/">annonce d'août 2024</a> ; <a href="https://aws.amazon.com/blogs/publicsector/test-and-integrate-ground-segment-with-aws-ground-station-digital-twin/">billet AWS sur le test et l'intégration</a> ; <a href="https://aws.amazon.com/fr/ground-station/pricing/">API Price List AWS</a> ; <span class="tag t-prat">[retour d'expérience]</span>.</p>
 </section>
 

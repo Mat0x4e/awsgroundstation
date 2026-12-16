@@ -195,8 +195,8 @@
     <strong>À titre d'exemple : un contact synchrone réussi avec un satellite polaire.</strong> <span class="tag t-prat">[retour d'expérience]</span>
     Satellite polaire d'observation (NOAA-20), mode synchrone démodulé et décodé, récepteur sur EC2 avec l'application dataflow endpoint (DDX).
     <ul>
-      <li>Session DTLS établie ; aucun paquet perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
-      <li>Trames de 1 024 octets reçues sans perte jusqu'à l'écoute.</li>
+      <li>Session DTLS établie ; environ 946 000 paquets reçus côté réseau étendu, aucun perdu, erroné, abandonné ni réordonné ; temps d'aller-retour de 5 ms.</li>
+      <li>Environ 1,2 million de trames de 1 024 octets (1,25 Go) reçues sans perte à l'écoute.</li>
       <li>Exemple de facturation : un passage d'environ 11 min facturé 12 min, soit 120 USD au tarif bande étroite de Stockholm.</li>
       <li>Un contact en échec sur un récepteur UDP brut (sans DDX) n'est pas facturé <span class="tag t-prat">[retour d'expérience]</span> ; AWS ne documente pas cette règle, il ne faut pas la tenir pour acquise.</li>
     </ul>
@@ -465,7 +465,7 @@
   <ul>
     <li>Il teste le plan de contrôle (réservation, événements, automatisation), pas le signal ni le débit. <span class="tag t-pub">[AWS]</span> Il ne livre aucune donnée ni télémétrie.</li>
     <li>Disponible dans toutes les régions où le service existe. <span class="tag t-pub">[AWS]</span></li>
-    <li>Le digital twin ne teste pas le plan de données (pas de DTLS, pas de débit réel) ; une répétition générale sur la vraie chaîne d'automatisation complète ce que le twin couvre : démarrage du récepteur à froid d'environ 89 s, réponse en 5 ms à une poignée de main DTLS. Le contact réel valide ensuite le débit effectif et la disposition des paquets. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Le digital twin ne teste pas le plan de données (pas de DTLS, pas de débit réel). Une méthode complémentaire, sans accès au digital twin AWS, consiste à déclencher la vraie chaîne d'automatisation avec un événement de test (sans satellite) : démarrage du récepteur à froid d'environ 89 s, réponse en ~5 ms à une poignée de main DTLS d'un client simulé. Le contact réel valide ce qu'aucune de ces méthodes ne peut couvrir : le débit effectif et la disposition des paquets. <span class="tag t-prat">[retour d'expérience]</span></li>
   </ul>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a> ; <a href="https://www.nesdis.noaa.gov/news/cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-onafter-november-2-2026">NOAA, arrêt de S-NPP</a> ; <a href="https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/">billet AWS sur l'observation de la Terre</a>.</p>
 </section>

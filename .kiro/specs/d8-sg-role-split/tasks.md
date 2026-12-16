@@ -45,7 +45,7 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 ## Stage 0 - Decisions and baseline (nothing changed)
 
 - [ ] 1. **Owner decisions and baseline**
-  - [ ] 1.1 **CHECKPOINT - owner decisions OQ-1 to OQ-7** (design section 11). Present each with the
+  - [x] 1.1 **CHECKPOINT - owner decisions OQ-1 to OQ-7** (design section 11). Present each with the
     default and its consequence; record the answers (the owner's words) at the end of this file under
     "Decisions on the open questions". Defaults if the owner has no preference: OQ-1 gated, OQ-2 keep
     the reverse pair, OQ-3 documented trust form with `aws:SourceArn`, OQ-4 separate change, OQ-5
@@ -60,8 +60,8 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 
 ## Stage 1 - Guard test and Step A code (nothing applied)
 
-- [ ] 2. **Guard test `tests/test_sync_sg_role_split.py`**
-  - [ ] 2.1 Step-A level assertions (source reads, anchored on `Path(__file__).resolve().parents[1]`,
+- [x] 2. **Guard test `tests/test_sync_sg_role_split.py`**
+  - [x] 2.1 Step-A level assertions (source reads, anchored on `Path(__file__).resolve().parents[1]`,
     non-empty scan assertion): the endpoint SG resource exists; the instance SG has an ingress and an
     egress UDP rule whose peer is the endpoint SG; the DFEG role exists with a trust block containing
     `aws:SourceAccount` and `aws:SourceArn`; its policy has no `s3:` or `kms:` action and no `"*"`
@@ -73,29 +73,29 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     each makes it fail.
     - _Requirements: R3.2, R3.3, R2.1, R9.1_
 
-- [ ] 3. **Step A Terraform (plan-only), delegate: `terraform`**
-  - [ ] 3.1 `ec2.tf`: `aws_security_group.dataflow_endpoint` (ASCII description, tags) and the two
+- [x] 3. **Step A Terraform (plan-only), delegate: `terraform`**
+  - [x] 3.1 `ec2.tf`: `aws_security_group.dataflow_endpoint` (ASCII description, tags) and the two
     standalone rules (design 5.1, 5.2); in `aws_security_group.receiver` add the inline ingress and
     egress UDP rules whose peer is the endpoint SG; **keep** the `self = true` rules and the 443
     egress (removed only in Step C); update the comments (the "same SG" explanation becomes the
     two-SG explanation, with the doc link). Verify: `terraform validate` (no cycle), `fmt -check`.
     - _Requirements: R1.1, R1.4, R1.5, R1.6, R1.7_
-  - [ ] 3.2 `iam.tf`: `aws_iam_role.dfeg` and `aws_iam_role_policy.dfeg` exactly per design 5.3 (trust
+  - [x] 3.2 `iam.tf`: `aws_iam_role.dfeg` and `aws_iam_role_policy.dfeg` exactly per design 5.3 (trust
     form per OQ-3; policy table; `var.account_id`, `data.aws_region.current`, subnet ARN from
     `data.aws_subnets.default.ids[0]`, endpoint SG ARN). Checkov skip comment for the `Describe`
     `Resource = "*"` with the `ec2:Region` condition. ASCII only. Verify: validate; the guard test
     (2.1) green.
     - _Requirements: R3.1 to R3.5, R10.1_
-  - [ ] 3.3 `network_canary.tf`: `security_group_ids = [aws_security_group.dataflow_endpoint.id]`;
+  - [x] 3.3 `network_canary.tf`: `security_group_ids = [aws_security_group.dataflow_endpoint.id]`;
     header comment says "endpoint SG". Optional outputs `dataflow_endpoint_sg_id`, `receiver_sg_id`,
     `dfeg_role_arn` in `outputs.tf`. Verify: validate.
     - _Requirements: R2.1, R2.3_
-  - [ ] 3.4 `lambdas/network_canary/handler.py` docstrings: "receiver SG" -> "endpoint SG" (no logic
+  - [x] 3.4 `lambdas/network_canary/handler.py` docstrings: "receiver SG" -> "endpoint SG" (no logic
     change). Delegate: `python-haiku`. Verify: `pytest tests/test_network_canary.py` green.
     - _Requirements: R2.3, R9.3_
 
 - [ ] 4. **Checkpoint 1 - Step A code validated (no apply)**
-  - [ ] 4.1 `terraform validate` + `fmt -check` + `terraform plan` (plan-only). The plan must match
+  - [x] 4.1 `terraform validate` + `fmt -check` + `terraform plan` (plan-only). The plan must match
     design section 7 Step A: **5 add, 2 change, 0 destroy**; add: endpoint SG, 2 rules, DFEG role,
     role policy; change: `aws_security_group.receiver` (rules added), canary Lambda (`vpc_config`);
     NO change to the DFEG, instance, ENIs, EIP, mission profile or configs. Confirm the endpoint SG has
@@ -105,14 +105,14 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
   - [ ] 4.2 Checkov via `security-scanner` on the changed files; HIGH and CRITICAL block; every skip
     justified in an ASCII comment. Delegate: `security-scanner`. Verify: clean report quoted.
     - _Requirements: R10.1, R10.2_
-  - [ ] 4.3 Full `pytest` green (whole repo suite), including `tests/test_terraform_ascii.py`.
+  - [x] 4.3 Full `pytest` green (whole repo suite), including `tests/test_terraform_ascii.py`.
     Delegate: `python-haiku` (runs the suite). Verify: result quoted.
     - _Requirements: R9.2, R9.4_
 
 ## Stage 2 - Step A apply and dry run part 1
 
 - [ ] 5. **Prepare DR-2**
-  - [ ] 5.1 **Deviation table BEFORE the run:** copy design 8.2 into a `docs/CONTACTS.md` entry "Dry run
+  - [x] 5.1 **Deviation table BEFORE the run:** copy design 8.2 into a `docs/CONTACTS.md` entry "Dry run
     DR-2 - SG and DFEG role split" with the validation and residual of each row; commit before any
     run action. Delegate: `docs`. Verify: the commit precedes the first run log line.
     - _Requirements: R6.1_
@@ -122,34 +122,34 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     orchestrator. Verify: checklist present.
     - _Requirements: R6.2_
 
-- [ ] 6. **Step A apply (orchestrator only)**
-  - [ ] 6.1 **CHECKPOINT - plan summary and OWNER AGREEMENT (blocking).** Show the Step A plan (5 add,
+- [x] 6. **Step A apply (orchestrator only)**
+  - [x] 6.1 **CHECKPOINT - plan summary and OWNER AGREEMENT (blocking).** Show the Step A plan (5 add,
     2 change, 0 destroy) with what each resource does and the rollback. No agreement, no apply.
     Record the agreement (the owner's words) in the CONTACTS entry. Re-check `list-contacts` (sync
     profile). Delegate: orchestrator. Verify: agreement recorded.
     - _Requirements: R4.5, D7_
-  - [ ] 6.2 **APPLY:** save `$env:TEMP\d8-a.approved.tfplan`, apply that file as one command, delete
+  - [x] 6.2 **APPLY:** save `$env:TEMP\d8-a.approved.tfplan`, apply that file as one command, delete
     the file. Verify: command output quoted.
     - _Requirements: R4.5_
-  - [ ] 6.3 **Post-apply re-plan = No changes**, read back the SG rules of both SGs and the role
+  - [x] 6.3 **Post-apply re-plan = No changes**, read back the SG rules of both SGs and the role
     (`get-role`, `get-role-policy`) against design 5.1 and 5.3. Delegate: `terraform` (plan),
     orchestrator (CLI). Verify: outputs quoted.
     - _Requirements: R5.5, R3.5_
 
-- [ ] 7. **DR-2 part 1 (orchestrator drives, real principals; design 8.3 step 2)**
-  - [ ] 7.1 Canary `dtls_replay` from the endpoint SG -> `pass` (HelloVerifyRequest, source
+- [x] 7. **DR-2 part 1 (orchestrator drives, real principals; design 8.3 step 2)**
+  - [x] 7.1 Canary `dtls_replay` from the endpoint SG -> `pass` (HelloVerifyRequest, source
     `172.31.23.74:55888`); closed-port control -> `no_reply`. Verify: responses quoted. If `no_reply`
     on the real port: STOP, do not proceed to Step B.
     - _Requirements: R2.2, R6.3_
-  - [ ] 7.2 Real `receiver_arm` cold start from `stopped` (`dryrun-D8-A1`): C1-C7 pass, time-to-ready
+  - [x] 7.2 Real `receiver_arm` cold start from `stopped` (`dryrun-D8-A1`): C1-C7 pass, time-to-ready
     compared with DR-1 (88.6 s; investigate above 120 s). Verify: Lambda log fields and health JSON
     quoted.
     - _Requirements: R6.3_
-  - [ ] 7.3 FAILED path (`dryrun-D8-A2`, state machine with `outcome = failed`): evidence, raw and
+  - [x] 7.3 FAILED path (`dryrun-D8-A2`, state machine with `outcome = failed`): evidence, raw and
     cadu in S3 with fresh timestamps, instance `stopped`, no Batch job, SNS received. Verify: S3
     listing, EC2 state, absence of a Batch job.
     - _Requirements: R6.3_
-  - [ ] 7.4 `simulate-principal-policy` for the new role: the seven actions `allowed` on in-scope
+  - [x] 7.4 `simulate-principal-policy` for the new role: the seven actions `allowed` on in-scope
     ARNs, `s3:PutObject` (reception bucket) and `kms:Decrypt` (pipeline key) `implicitDeny`. State in
     the log that the simulator evaluates permissions only, not the trust conditions. Verify: output
     quoted.
@@ -345,4 +345,17 @@ spec.)
 
 ## Decisions on the open questions
 
-(Empty until task 1.1. Record: question id, the owner's answer in their words, date.)
+2026-12-16, owner: "Defaults ok PR37" - all defaults accepted (also recorded in design section 11):
+OQ-1 Step C gated on the first successful contact after B; OQ-2 keep the reverse UDP pair; OQ-3
+AWS-documented trust form with `aws:SourceAccount` + `aws:SourceArn`; OQ-4 async role tightening is a
+separate change; OQ-5 Steps A and B in separate applies; OQ-6 Reachability Analyzer not used; OQ-7
+confirm provider behaviour in the real plans and stop on surprises.
+
+## Progress notes
+
+- 2026-12-16: Step A applied and verified (evidence in `docs/CONTACTS.md` "Dry run DR-2").
+- **5.1 done late:** the deviation table was committed after the Step A run, not before (recorded in
+  the CONTACTS entry). The Step A cold start used `dryrun-d8a-0001` instead of `dryrun-D8-A1`.
+- **Left open, no record found:** 1.2 (baseline outputs not recorded), 4.2 (no Checkov report on
+  disk for the Step A files), 5.2 (preflight checklist not written into the CONTACTS entry). Checkov
+  runs with task 8.2 over the Step A and Step B files together.

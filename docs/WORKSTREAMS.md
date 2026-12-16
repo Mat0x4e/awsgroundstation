@@ -39,6 +39,10 @@ from `cdcfbfa`.
 - **`terraform apply` is run by the orchestrating session, with the user's explicit agreement** given
   after reading the plan summary; subagents are plan-only (`.kiro/steering/delegation-and-safety.md`).
   One apply at a time across all sessions.
+- **After any merge that touches `lambdas/`, `infra/` or `scripts/`, re-run `terraform plan` on `main`** to
+  confirm main = AWS (no unexpected diff). Learned 2026-12-16: PR #28 changed the viirs orchestrator Lambda
+  and the drift went unnoticed until G11 planning. Lambda packages and baked scripts hash into the plan, so
+  a code-only merge still shows up there.
 - **SSO sessions expire** roughly every few hours; any session may need `aws sso login --use-device-code`.
-- Findings that change how the project works go to `.kiro/steering/aws-knowledge.md` (practice) and the
+- Findings that change how the project works go to the matching skill (`.kiro/skills/terraform-aws`, `viirs-processing` or `aws-ground-station`; cross-cutting test/verify rules in `.kiro/steering/aws-knowledge.md`) as practice, and the
   Ground Station SKILL, so the other sessions pick them up.

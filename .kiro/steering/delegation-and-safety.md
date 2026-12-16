@@ -45,7 +45,7 @@ without needing to invoke a workflow file. Keep this file short so the always-on
   It errs on the side of blocking: any command whose TEXT contains "terraform ... apply" (a commit
   message, an echo) is blocked too. Reword the text rather than working around the hook.
 - Exception: after a `latest_version`-pinned launch-template change, a saved plan file throws
-  "Provider produced inconsistent final plan" (see aws-knowledge.md). Then apply FRESH (no plan
+  "Provider produced inconsistent final plan" (see the terraform-aws skill, "AWS Batch on EC2 Spot", gotcha 4). Then apply FRESH (no plan
   file), which the hook blocks: ask the user to run that apply themselves.
 
 ## Terraform providers on the operator box: shared plugin cache
@@ -79,7 +79,7 @@ links into `.terraform\providers`.
 
 - A green Step Functions execution or a Batch job that exits 0 is NOT proof the work happened.
   Confirm the real artifact: products under `products/<date>/<contact>/`, a non-zero
-  `ProductsWritten` emitted AFTER the upload, and fresh object timestamps. (See aws-knowledge.md
+  `ProductsWritten` emitted AFTER the upload, and fresh object timestamps. (See aws-knowledge.md and the terraform-aws / viirs-processing skills
   "dispatch-vs-completion".)
 
 ## Dry runs: as close to live conditions as possible
@@ -117,6 +117,8 @@ could not see.)
 - `.kiro/specs/` is the single source of truth for requirements/design/tasks. (A legacy
   `.agents/` task tracker existed in the demo era; it was removed 2026-10-23 -- git history
   retains it.)
-- Deeper context lives in: `.kiro/steering/aws-knowledge.md` (live-learned AWS gotchas),
+- Deeper context lives in: `.kiro/steering/aws-knowledge.md` (cross-cutting rules and the index of the
+  live-learned gotchas, which sit in `.kiro/skills/terraform-aws`, `.kiro/skills/viirs-processing` and
+  `.kiro/skills/aws-ground-station`),
   `.kiro/steering/wa-delta-workflow.md` (`#wa-delta-workflow`, the four-gate delivery workflow),
   and `docs/` (architecture, runbook, pass history, reviews).

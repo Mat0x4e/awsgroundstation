@@ -109,5 +109,5 @@ The first DDX contact delivered a full pass after reprocessing from the stored R
 - `.kiro/specs/sync-receiver-ddx/design.md` (sections 1, 2, 5)
 - `docs/GLOSSARY.md`
 - `.kiro/skills/aws-ground-station/SKILL.md`
-- `.kiro/steering/aws-knowledge.md` (DTLS, DDX and security group entries)
+- `.kiro/skills/aws-ground-station/SKILL.md` (DTLS, DDX and security group entries, formerly in `.kiro/steering/aws-knowledge.md`)
 - `articles/diagrams/article-8-sync-reception.yaml`

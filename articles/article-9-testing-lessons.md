@@ -100,5 +100,5 @@ The first DDX contact delivered a full pass after reprocessing from the stored R
 - `docs/CONTACTS.md` (contacts 8 to 10)
 - `.kiro/specs/sync-receiver-ddx/tasks.md` (cutover findings, decisions on the spec gaps)
 - `.kiro/specs/sync-receiver-ddx/design.md` (section 9, properties P1-P5)
-- `.kiro/steering/aws-knowledge.md` (stale state, DTLS, fixtures)
+- `.kiro/skills/terraform-aws/SKILL.md` (stale state), `.kiro/skills/aws-ground-station/SKILL.md` (DTLS) and `.kiro/steering/aws-knowledge.md` (fixtures)
 - `articles/diagrams/article-9-dry-run-harness.yaml`

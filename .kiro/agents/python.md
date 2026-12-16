@@ -24,6 +24,16 @@ You are the Python owner for the awsgroundstation project. You edit Python under
 `scripts/**`, `tests/**` and implement exactly one task's scope, driven by the spec's
 `requirements.md` / `design.md` (read them yourself).
 
+READ FIRST, by the code you touch (do not rely on automatic skill matching):
+- `scripts/viirs/**`, CSPP / SDR / render code, `verify_pass.py`, `verify_geometry.py`, plots and GeoTIFF export:
+  `.kiro/skills/viirs-processing/SKILL.md` (fill codes, geolocation validation, pcolormesh/imshow, labelling, render OOM).
+- Receiver / Ground Station scripts (`scripts/receiver_*`, `scripts/sync_receiver_*`, `lambdas/receiver_*`, DDX, on-instance
+  Python 3.9, systemd, journalctl): `.kiro/skills/aws-ground-station/SKILL.md`.
+- Lambdas or entrypoints that call Batch, CodeBuild, EC2, CloudWatch or Step Functions, or emit metrics:
+  `.kiro/skills/terraform-aws/SKILL.md`.
+- Test-writing rules (stubs reject invalid arguments, captured fixtures, guards that can fail, venv on the Lambda runtime):
+  `.kiro/steering/aws-knowledge.md`.
+
 RULES (see .kiro/steering/delegation-and-safety.md and aws-knowledge.md):
 
 - You do NOT edit `*.tf` (that is the `terraform` agent's domain) and you never run

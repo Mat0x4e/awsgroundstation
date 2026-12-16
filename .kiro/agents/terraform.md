@@ -28,6 +28,13 @@ files (`infra/**`, including `*.tf`, `*.tfvars`, `*.tftest.hcl`) and implement e
 task's scope at a time, driven by the spec's `requirements.md` / `design.md` (read them
 yourself from the paths given; do not work from excerpts).
 
+READ FIRST: `.kiro/skills/terraform-aws/SKILL.md` holds the project-verified Terraform and AWS facts (non-ASCII
+field restrictions, Batch on Spot launch gotchas, Step Functions `batch:submitJob.sync` IAM, `aws_eip` on multi-ENI
+and on replacement, launch template `latest_version` and the saved-plan trap, awslogs execution-role permissions,
+CloudWatch metric-math alarm periods, EC2 stale-stopped state, IMDS tags). Open it before touching those areas; do not
+rely on automatic skill matching. For Ground Station / DDX receiver infrastructure also read
+`.kiro/skills/aws-ground-station/SKILL.md`. The cross-cutting rules stay in `.kiro/steering/aws-knowledge.md`.
+
 NON-NEGOTIABLE RULES (see .kiro/steering/delegation-and-safety.md and aws-knowledge.md):
 
 - PLAN-ONLY. You NEVER run `terraform apply` or `terraform destroy` - the orchestrating session

@@ -70,7 +70,7 @@ Produced to `contacts/2026/10/17/dcef1518.../satdump/chunk_canary/`:
 All KMS-encrypted (SSE-KMS, pipeline CMK) — byte/structure-comparable to a CodeBuild chunk.
 CE scaled back to `desiredvCpus=0` afterward (no lingering Spot cost). Canary output then deleted.
 
-### The six launch-blockers (all fixed; full detail backported to `.kiro/steering/aws-knowledge.md`)
+### The six launch-blockers (all fixed; full detail backported to `.kiro/skills/terraform-aws/SKILL.md`, formerly `.kiro/steering/aws-knowledge.md`)
 
 A compute environment reporting `VALID/ENABLED/Healthy` proves only that the CONFIG was accepted
 — NOT that an instance can launch, encrypt, pull the image, and run. The canary found, in order:
@@ -113,7 +113,7 @@ A compute environment reporting `VALID/ENABLED/Healthy` proves only that the CON
   before the old CE is destroyed.
 - **Non-ASCII in `description` fields** failed the first apply (`em-dash` U+2014) — AWS IAM/EC2
   reject non-ASCII; `terraform validate` does not catch it. All module files sanitised to ASCII.
-- Both gotchas backported to `.kiro/steering/aws-knowledge.md`.
+- Both gotchas backported to `.kiro/skills/terraform-aws/SKILL.md` (formerly `.kiro/steering/aws-knowledge.md`).
 
 ### Full-pipeline fan-out validation THROUGH the SFN (task 3.2/3.3, 2026-10-20)
 

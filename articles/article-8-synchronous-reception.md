@@ -96,8 +96,11 @@ The first synchronous contact (December 2026) completed. About 1.2 million frame
 
 **Fig 4** - VIIRS M15 brightness temperature, full pass, December 2026. Geolocation was verified against the onboard ephemeris (nadir within 2.0 km) and against SGP4 with a fresh TLE (1.5 km).
 
+![VIIRS true colour image of the full pass](./diagrams/out/article-8-first-sync-true-colour.png)
+**Fig 5** - VIIRS true colour (M5/M4/M3), same pass, north of about 62N cut where the sun is within 5 degrees of the horizon. No Rayleigh correction: low-sun cloud has a pink cast.
+
 ## Status
-The first DDX contact delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. A true colour product from the M bands is in progress; the existing composite is an I1/I2/I3 false colour and is being relabelled.
+The first DDX contact delivered a full pass after reprocessing from the stored RDR. Imagery fixes and a true colour product are merged.
 
 ## Sources in the repository
 

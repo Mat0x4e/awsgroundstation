@@ -90,14 +90,17 @@ Routing has two parts. The only default route is on `eth0`, whose Elastic IP car
 DDX exposes per-stream statistics over a local REST interface: packets received, error, loss, drop and reorder counters, and an overview with `wanQuality` and `totalLost`. They are cumulative per boot, separate WAN-side from listener-side loss, and are stored by the finish step.
 
 ## First contact
-The first synchronous contact (December 2026) completed. About 1.2 million frames arrived with zero loss at the listener and zero errors or loss in the DDX counters. RT-STPS produced RDR and CSPP produced SDR, but the first aggregation run lost five of eight VIIRS granules to out-of-memory kills and still reported success ([Part 9](./article-9-testing-lessons.md)). Re-running aggregation from the stored RDR recovered all eight with no new contact. The swath is now continuous from about 37N to 81N.
+The first synchronous contact (December 2026) delivered about 1.2 million frames with zero loss at the listener and in the DDX counters. The first aggregation run lost five of eight VIIRS granules to out-of-memory kills yet reported success ([Part 9](./article-9-testing-lessons.md)). Re-running from the stored RDR recovered all eight without a new contact: the swath runs from about 37N to 81N.
 
 ![VIIRS thermal image of the full pass](./diagrams/out/article-8-first-sync-thermal.png)
 
 **Fig 4** - VIIRS M15 brightness temperature, full pass, December 2026. Geolocation was verified against the onboard ephemeris (nadir within 2.0 km) and against SGP4 with a fresh TLE (1.5 km).
 
+![VIIRS true colour image of the full pass](./diagrams/out/article-8-first-sync-true-colour.png)
+**Fig 5** - VIIRS true colour (M5/M4/M3), same pass, cut north of about 62N where the sun is below 5 degrees. No Rayleigh correction: low-sun cloud looks pink.
+
 ## Status
-The first DDX contact delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. A true colour product from the M bands is in progress; the existing composite is an I1/I2/I3 false colour and is being relabelled.
+The first DDX contact delivered a full pass after reprocessing from the stored RDR. Imagery fixes and a true colour product are merged.
 
 ## Sources in the repository
 

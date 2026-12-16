@@ -1,4 +1,10 @@
-﻿# Plan des deux documents HTML AWS Ground Station
+# Plan des deux documents HTML AWS Ground Station
+
+## Règle de rédaction
+- 2026-12-16 : Ne pas rendre compte des passages en tant qu'événements (ni numéro, ni date, ni récit). L'architecture peut être décrite précisément. Les informations issues des passages peuvent servir d'exemples (ordres de grandeur, méthode de répétition générale, facture type), sans citer le passage. Ces exemples sont introduits par « à titre d'exemple » et étiquetés [retour d'expérience].
+- Étiquettes : [retour d'expérience] (exemple tiré de l'exploitation, sans citer le passage), [notre architecture] (notre conception), [AWS] (fait public AWS, source citée), [tiers] (fait public d'un tiers, source citée). [non vérifié] reste réservé aux affirmations non confirmées.
+- Cas d'usage (exigence modifiée) : opérateur utilisant Ground Station uniquement ou opérateur hybride (Ground Station + ses propres stations ou celles d'un tiers).
+
 
 Langue : français (comme `documentation requirements.md`). Les termes techniques restent en anglais quand c'est l'usage (contact, mission profile, dataflow endpoint).
 
@@ -80,9 +86,9 @@ Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a
 - Message clé : cas à évaluer, aucun satellite européen n'est dans la liste PBS d'AWS.
 - (a) « Si downlink seulement, l'envisager pour un satellite météo européen type Météosat ». (b) none. (c) `SATELLITES_PBS_AND_UPLINK.md`. (d) Recherche : Meteosat/MTG diffusent par liaison de diffusion (HRIT/LRIT, GEO, EUMETCast) : ce n'est pas du LEO ; couverture AWS géostationnaire ? Satellites européens polaires MetOp en direct broadcast (HRPT, bande L) : faisabilité AWS non établie. Conclure par un tableau « faisable / à demander / non » avec sources (R5).
 
-### 1.5 `usages-operateur` Cas d'usage : opérateur 100 % Ground Station ou opérateur hybride
+### 1.5 `usages-operateur` Cas d'usage : opérateur utilisant Ground Station uniquement ou opérateur hybride (Ground Station + ses propres stations ou celles d'un tiers)
 - Message clé : (a) opérateur sans station propre, tout via AWS GS + partenaires ; (b) hybride combinant AWS avec stations propres et/ou réseau tiers.
-- (a) Opérateur 100 % Ground Station ou hybride. (b) 6, 32, 33. (c) `UPLINK_AWS_VS_KSAT.md`, `uplink-and-digital-twin.html`. 
+- (a) Opérateur utilisant Ground Station uniquement ou opérateur hybride (Ground Station + ses propres stations ou celles d'un tiers). (b) 6, 32, 33. (c) `UPLINK_AWS_VS_KSAT.md`, `uplink-and-digital-twin.html`. 
 
 ### 1.6 `architecture-fonctionnelle` Architecture fonctionnelle
 - Message clé : cinq fonctions : planifier, pointer, recevoir, router, stocker.
@@ -178,7 +184,7 @@ Recherche (R) :
 Au propriétaire (Q) :
 - Q1 Qui ou qu'est-ce que « Leo » (interaction avec Leo) ?
 - Q3 (réglée) Citizen-Band = radio CB ; recherche en 2.8 et RESEARCH.md section 12.
-- Q4 (réglée) Opérateur 100 % Ground Station ou hybride : défini dans la section 1.5.
+- Q4 (réglée) Opérateur utilisant Ground Station uniquement ou hybride : défini dans la section 1.5.
 - Q5 Quelle part du contenu « usage interne / externe » peut être publiée dans un document partagé ?
 - Q6 Les captures de doc AWS du deck v16 (diapos 22, 26, 51) peuvent-elles être diffusées ?
 
@@ -191,7 +197,7 @@ D1 = `document-1.html`, D2 = `document-2.html`. Les identifiants sont ceux des a
 | Présentation générale | D1 `resume`, `presentation` | couvert |
 | Fonctionnalités, niveaux de service | D1 `fonctionnalites` | couvert |
 | Cas d'usage scientifique | D1 `usages-scientifique`, `usages-meteo` | couvert |
-| Opérateur 100 % Ground Station ou opérateur hybride | D1 `usages-operateur` | couvert |
+| Opérateur utilisant Ground Station uniquement ou opérateur hybride (Ground Station + ses propres stations ou celles d'un tiers) | D1 `usages-operateur` | couvert |
 | Architecture fonctionnelle | D1 `architecture-fonctionnelle` | couvert |
 | Architecture technique | D1 `architecture-technique` | couvert |
 | Offre, tarif, SLA | D1 `offre-tarif-sla` | couvert |

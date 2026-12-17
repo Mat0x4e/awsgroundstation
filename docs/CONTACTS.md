@@ -866,3 +866,31 @@ No contact booked. Live-faithful dry run of the D8 change (rule: `.kiro/steering
 | 7.2 | Real `receiver_arm` cold start from `stopped` (`dryrun-d8a-0001`) | time to ready 88.8 s (DR-1: 88.6 s), health OK | PASS |
 | 7.3 | FAILED path, `dryrun-D8-A2` (real `receiver_arm` 88.7 s; 5 `seven_word` datagrams injected over SSM; real state machine, `outcome = failed`) | Execution SUCCEEDED via `FinishReceiver` -> `StopReceiver` -> `RouteByOutcome` -> `NotifyEvidence` -> `FailedContactHandled`; S3 `contacts/2026/12/16/dryrun-D8-A2/`: `evidence/evidence.tar.gz` 22:32:44, `raw/raw_capture.bin` 780 B 22:32:44, `cadu/combined.cadu` 640 B 22:32:45, `logs/sync_receiver_finish.log` (sizes match the injector's expected 780 / 640 B); SNS publish returned a MessageId (mailbox receipt not checked); 0 Batch jobs on `groundstation-noaa20-agg-queue` since the start; instance `stopped` | PASS |
 | 7.4 | `simulate-principal-policy` on the new role (18 cases) | The 7 actions `allowed` in scope (ENI create on `network-interface/*`, the receiver subnet `subnet-06696708fc235f51e` and the endpoint SG; ENI permission create/delete; ENI delete; 3 Describe in eu-central-1). `implicitDeny`: ENI create on another subnet and on the instance SG, ENI delete and Describe in us-east-1, `ec2:RunInstances`, `ec2:ModifyNetworkInterfaceAttribute`, `s3:GetObject`/`s3:PutObject` on the reception bucket, `kms:Decrypt`. Trust policy read back: `groundstation.amazonaws.com`, `aws:SourceAccount` 471112743408, `aws:SourceArn` like `arn:aws:groundstation:eu-central-1:471112743408:dataflow-endpoint-group/*`. The simulator evaluates permissions only, not the trust conditions (row 1) | PASS (permissions); trust = row 1 |
+
+### Step B (task 8), 2026-12-17
+
+- **Freeze check (8.1, re-run just before the apply):** 0 contacts in SCHEDULED, SCHEDULING, PREPASS,
+  PASS, POSTPASS on any profile from now-1 h to now+6.9 days; one DFEG; receiver `stopped`.
+- **Plan (8.3):** 1 to add, 0 to change, 1 to destroy: the DFEG replaced on `endpoint_details`
+  (role `groundstation-role` -> `groundstation-dfeg-role`, SG `sg-0700b5a896be51fd0` ->
+  `sg-0e2a34995c3538b13`); subnet, endpoint name, address, MTU and tags unchanged. No output change
+  (the DFEG ARN is a module output only). Checkov: 17 failures, none on a D8 resource (pre-existing,
+  follow-up). Guard tests 745 passed, 3 skipped; the two Step B tests fail on the Step A code.
+- **Agreement (8.4):** the owner answered "Apply step B plan" to the plan summary.
+- **Apply (8.5):** saved plan applied; old group `da5e60d9-...` destroyed in 1m04s, new group
+  `54bc20f0-c9ad-4a07-9d08-e7e87add97f1` created in 51s (gap about 2 min, no contact reserved). Plan
+  file deleted. Re-plan on the branch: No changes.
+
+| Task | Check | Evidence | Result |
+|------|-------|----------|--------|
+| 8.6 | New DFEG read back | `get-dataflow-endpoint-group`: `HEALTHY`, role `groundstation-noaa20-demo-groundstation-dfeg-role`, SG `sg-0e2a34995c3538b13`, subnet `subnet-06696708fc235f51e`, endpoint `groundstation-noaa20-demo-sync-endpoint` `172.31.23.74:55888`, MTU 1500, pre/post 120/120 (not set in code; service default matches the old group) | PASS |
+| 8.6 | Exactly one group | `list-dataflow-endpoint-groups` = `54bc20f0-...` only | PASS |
+| 8.6 | Mission profile unchanged | `get-mission-profile` sync: same edge (demod/decode `UncodedFramesEgress` -> dataflow-endpoint config `fa7724f4-...`), min duration 300 s | PASS |
+| 8.6 | Offers for the sync profile | `gs_list_sync_contacts.ps1`: AVAILABLE offers on Cape Town 1 (16), Hawaii 1 (17), Ohio 1 (24), Oregon 1 (34), Stockholm 1 (40); Ireland 1 and Singapore 1 none (not onboarded) | PASS |
+| 8.6 | Cold start `dryrun-D8-B1` | real `receiver_arm` from `stopped`: time to ready 88.6 s | PASS |
+| 8.6 | Canary replay | port 55888: `pass`, 48-byte HelloVerifyRequest (type 3) from `172.31.23.74:55888` in 7.3 ms; port 55999: `no_reply` | PASS |
+| 8.6 | End state | receiver stopped by the operator after the replay, `stopped` | PASS |
+
+Contacts may be reserved again (by the owner). Residual row 1 still applies: the trust conditions and
+the X-ENI creation under the new role are only exercised at the first contact (watch CloudTrail at
+PREPASS, about 14 minutes before AOS).

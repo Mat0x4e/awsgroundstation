@@ -157,13 +157,13 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 
 ## Stage 3 - Step B (DFEG swap; the only step Ground Station sees)
 
-- [ ] 8. **Step B code and apply**
-  - [ ] 8.1 **Contact freeze check (orchestrator, read-only):** `list-contacts` for the sync profile
+- [x] 8. **Step B code and apply**
+  - [x] 8.1 **Contact freeze check (orchestrator, read-only):** `list-contacts` for the sync profile
     shows none of SCHEDULED, SCHEDULING, PREPASS, PASS, POSTPASS; no past contact's post-pass end
     within the last 60 minutes; Step A verified (task 7 all green); the DFEG role older than a few
     minutes. If a contact is reserved: STOP and propose a window. Verify: output quoted.
     - _Requirements: R4.1, R4.2_
-  - [ ] 8.2 Terraform (plan-only), delegate: `terraform`: `ec2.tf` DFEG `role_arn =
+  - [x] 8.2 Terraform (plan-only), delegate: `terraform`: `ec2.tf` DFEG `role_arn =
     aws_iam_role.dfeg.arn`, `security_group_ids = [aws_security_group.dataflow_endpoint.id]`;
     `variables.tf` remove `groundstation_role_arn`; `infra/main.tf` remove the argument from
     `module "sync_pipeline"` (async `module "mission_profile"` untouched). Add the B-level assertions
@@ -171,22 +171,22 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     not `var.groundstation_role_arn`, with the revert check recorded. Verify: validate, fmt, guard
     test, Checkov clean, full pytest green.
     - _Requirements: R1.2, R1.3, R3.1, R9.1_
-  - [ ] 8.3 **Plan review:** expected **1 add, 0 change, 1 destroy** (the DFEG `-/+` with `forces
+  - [x] 8.3 **Plan review:** expected **1 add, 0 change, 1 destroy** (the DFEG `-/+` with `forces
     replacement` on `endpoint_details`/`security_details`) and the output
     `dataflow_endpoint_group_arn`; NO change to mission profile, any `awscc_groundstation_config`,
     instance, ENIs, EIP. Anything else is a finding. Delegate: `terraform`. Verify: plan summary
     quoted.
     - _Requirements: R5.2, R5.4_
-  - [ ] 8.4 **CHECKPOINT - plan summary and OWNER AGREEMENT (blocking).** State: DFEG replaced, new id
+  - [x] 8.4 **CHECKPOINT - plan summary and OWNER AGREEMENT (blocking).** State: DFEG replaced, new id
     and ARN, a short gap with no group, no contact may be reserved until verification, rollback path
     (design 7). Re-run the freeze check (8.1) immediately before the apply. Record the agreement.
     Delegate: orchestrator.
     - _Requirements: R4.1, R4.5, D7_
-  - [ ] 8.5 **APPLY:** save `$env:TEMP\d8-b.approved.tfplan`, apply as one command, delete the file;
+  - [x] 8.5 **APPLY:** save `$env:TEMP\d8-b.approved.tfplan`, apply as one command, delete the file;
     re-plan = No changes. If the apply fails after the destroy: fix the cause and re-apply (no contact
     is reserved by precondition). Verify: outputs quoted.
     - _Requirements: R4.5, R5.5_
-  - [ ] 8.6 **Verify by evidence (read-only):** `get-dataflow-endpoint-group` on the new id:
+  - [x] 8.6 **Verify by evidence (read-only):** `get-dataflow-endpoint-group` on the new id:
     `HEALTHY`, role and SG ids, endpoint name `groundstation-noaa20-demo-sync-endpoint`, address
     `172.31.23.74:55888`, MTU 1500, pre/post 120/120; `list-dataflow-endpoint-groups` = exactly one
     group; `scripts/gs_list_sync_contacts.ps1` returns `AVAILABLE` offers for the sync profile;
@@ -353,6 +353,7 @@ confirm provider behaviour in the real plans and stop on surprises.
 
 ## Progress notes
 
+- 2026-12-17: Step B applied and verified (new DFEG 54bc20f0-..., HEALTHY; canary pass; cold start 88.6 s).
 - 2026-12-16: Step A applied and verified (evidence in `docs/CONTACTS.md` "Dry run DR-2").
 - **5.1 done late:** the deviation table was committed after the Step A run, not before (recorded in
   the CONTACTS entry). The Step A cold start used `dryrun-d8a-0001` instead of `dryrun-D8-A1`.

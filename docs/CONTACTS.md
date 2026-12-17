@@ -898,3 +898,29 @@ PREPASS, about 14 minutes before AOS).
 **Residuals acknowledged (9.2), 2026-12-17:** the owner answered "I've read. Let's book." to the
 statement of residual row 1, its failure mode (contact FAILED before AOS, billing not guaranteed) and
 the rollback (one reviewed apply back to the old role and SG).
+
+---
+
+## Contact #11 - first sync contact after D8 Step B (night pass)
+
+| Property | Value |
+|----------|-------|
+| **Contact ID** | `b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3` |
+| **Ground station** | Stockholm 1 |
+| **Mission profile** | sync (demod/decode) `2e719f99-35f5-4720-b974-ba177036c1ee` |
+| **AOS / LOS (UTC)** | 2026-12-18 01:23:32 / 01:36:02 (12 min 30 s, billed 13 min, about $130 narrowband) |
+| **Pre-pass / post-pass (UTC)** | 01:13:32 / 01:38:02 |
+| **Max elevation** | 87.04 deg |
+| **Reserved** | 2026-12-17 by the orchestrator on the owner's instruction ("Book B"), tag `Purpose=d8-first-contact-night`; read back `SCHEDULED` |
+| **Purposes** | (1) first live use of the dedicated DFEG role and endpoint SG (DR-2 residual row 1; gate for D8 Step C); (2) night data for a side-by-side Polar2Grid trial of the night products (Night Microphysics, night fog), run outside the pipeline |
+
+**Watch points (spec task 12.1):** CloudTrail `CreateNetworkInterface` and
+`CreateNetworkInterfacePermission` by `AWSGroundStationSession` under
+`groundstation-noaa20-demo-groundstation-dfeg-role`, `groupSet` = `sg-0e2a34995c3538b13`, expected
+about 14 minutes before AOS (about 01:09 UTC); X-ENI in `describe-network-interfaces`;
+`describe-contact` `COMPLETED`; `ddx-streamStatuses.json` and `segment.json` in the evidence; frames in
+S3; `DeleteNetworkInterface` after the post-pass. `AccessDenied` or no X-ENI = R7.3 (no Step C;
+rollback proposal).
+
+**Imagery expectation:** a night pass, so the reflective bands (true colour, I1/I2/I3 false colour)
+will be dark or empty; the thermal composite and the DNB are the meaningful products.

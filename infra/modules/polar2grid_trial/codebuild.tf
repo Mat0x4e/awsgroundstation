@@ -57,7 +57,7 @@ resource "aws_codebuild_project" "p2g_docker_build" {
       phases:
         pre_build:
           commands:
-            - test -n "$CMGDEM_SHA256" || { echo "CMGDEM_SHA256 is empty: set the variable or override it at start-build"; exit 1; }
+            - 'test -n "$CMGDEM_SHA256" || { echo "CMGDEM_SHA256 is empty - set the variable or override it at start-build"; exit 1; }'
             - echo Logging in to ECR...
             - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
         build:

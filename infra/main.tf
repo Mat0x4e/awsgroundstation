@@ -288,6 +288,28 @@ module "batch_compute" {
   tags = local.common_tags
 }
 
+###############################################################################
+# Polar2Grid side-by-side trial (night products, products-p2g/ prefix)
+# Gated by enable_polar2grid_trial (default false; set true in terraform.tfvars).
+# Private ECR + image build + Batch job definition only: it REUSES the existing
+# on-demand agg-queue and compute environment from module.batch_compute (no new
+# compute). Polar2Grid is GPL-3.0: the image stays in this account's private ECR.
+# Requires enable_sync_pipeline = true (input/output bucket) - see variables.tf.
+###############################################################################
+
+module "polar2grid_trial" {
+  count  = var.enable_polar2grid_trial && var.enable_sync_pipeline ? 1 : 0
+  source = "./modules/polar2grid_trial"
+
+  project_name     = var.project_name
+  account_id       = data.aws_caller_identity.current.account_id
+  kms_key_arn      = module.security.kms_key_arn
+  data_bucket_name = var.enable_sync_pipeline ? module.sync_pipeline[0].output_bucket_name : ""
+  data_bucket_arn  = var.enable_sync_pipeline ? module.sync_pipeline[0].output_bucket_arn : ""
+  cmgdem_sha256    = var.polar2grid_cmgdem_sha256
+  tags             = local.common_tags
+}
+
 module "observability" {
   source = "./modules/observability"
 

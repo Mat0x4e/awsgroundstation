@@ -17,6 +17,9 @@ enable_batch_compute = true
 aws_profile          = "AWSAdminAccess-471112743408"
 satellite_id         = "33f035e1-73f7-47a5-9df8-fbc48636dca8" # NOAA-20 UUID from list-satellites
 
+# Polar2Grid side-by-side trial (private ECR + image build + Batch job definition, products-p2g/).
+enable_polar2grid_trial = true
+
 # Default tags
 objective     = "demonstrator"
 owner         = "mathieu.bonnet@soprasteria.com"

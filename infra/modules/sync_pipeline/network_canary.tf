@@ -2,10 +2,10 @@
 #
 # TEMPORARY BY DESIGN: this Lambda exists only to validate the Ground Station
 # dataflow ENI -> receiver UDP path before a paid contact. It runs IN the
-# receiver's subnet (same subnet as the dataflow endpoint) WITH the receiver
-# security group, so its datagrams follow the same rules as the Ground Station
-# ENI. It therefore depends on the self-referencing UDP egress/ingress rules on
-# aws_security_group.receiver: the canary validates exactly that rule.
+# receiver's subnet (same subnet as the dataflow endpoint) WITH the endpoint
+# security group (aws_security_group.dataflow_endpoint), so its datagrams
+# follow the same rules as the Ground Station X-ENI. It therefore depends on the
+# UDP rules between the endpoint SG and aws_security_group.receiver (D8).
 # CANARY_PORT is the WAN (DTLS) port. The zip is built from the whole
 # lambdas/network_canary directory, so it carries clienthello_contact9.bin for the
 # dtls_replay mode (a plain-UDP send only validates the SG path, not the DDX).
@@ -107,11 +107,11 @@ resource "aws_lambda_function" "network_canary" {
   memory_size = 128
   timeout     = 60
 
-  # Same subnet and security group as the receiver ENI, so the traffic mirrors
+  # Same subnet and endpoint security group as the X-ENI, so the traffic mirrors
   # the Ground Station dataflow endpoint ENI path.
   vpc_config {
     subnet_ids         = [data.aws_subnets.default.ids[0]]
-    security_group_ids = [aws_security_group.receiver.id]
+    security_group_ids = [aws_security_group.dataflow_endpoint.id]
   }
 
   environment {

@@ -617,3 +617,14 @@ deployed finish sha256 `c401a076...` = manifest), COMPLETED path `dr1-verify-dry
   leap Normal. The DDX monitor's `chronySynchronized = false` is a reporting quirk (its unreachable
   eu-west pool sources), not a clock fault.
 - Instance left `stopped`.
+
+---
+
+## DR-2 - SG and DFEG role split (spec d8-sg-role-split), 2026-12-16 / 2026-12-17
+
+Run log and results per deviation row: [`CONTACTS.md`](CONTACTS.md) "Dry run DR-2". Summary: after
+Step A, canary replay pass (4.9 ms), cold start 88.8 s, FAILED path through the real state machine
+(evidence, raw, cadu in S3; no Batch job; instance stopped), policy simulation 18/18. After Step B
+(new DFEG `54bc20f0-...`, HEALTHY), canary replay pass (7.3 ms), closed port `no_reply`, cold start
+88.6 s, AVAILABLE sync offers on five antennas. Open residual: the trust conditions and the X-ENI
+creation under the new role are exercised only at the first contact.

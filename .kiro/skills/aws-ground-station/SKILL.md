@@ -264,9 +264,30 @@ traffic, and an SG with no UDP egress drops it at the source ENI.
 **❌ INCORRECT**: ingress UDP from the Ground Station prefix list (public IPs), no UDP egress, for a
 dataflow endpoint receiver.
 
-**✅ CORRECT**: one shared SG used by the receiver and the DFEG, with `self = true` UDP ingress AND
-egress on the stream port (`infra/modules/sync_pipeline/ec2.tf`). Doc:
-https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.vpc-configuration.html
+**✅ CORRECT** (AWS pattern, applied by spec `d8-sg-role-split` Step B, 2026-12-17): two SGs.
+The DFEG wears an **endpoint SG** (`aws_security_group.dataflow_endpoint`) with UDP egress on the
+stream port to the instance SG only; the receiver instance wears the **instance SG** with UDP ingress
+on that port from the endpoint SG (plus the reverse pair, kept for tracked return traffic). The DFEG
+uses a **dedicated role** (`aws_iam_role.dfeg`): ENI create/delete and ENI permission actions scoped to
+the receiver subnet and the endpoint SG, three region-scoped Describe calls, no S3 or KMS. Trust:
+`groundstation.amazonaws.com` with `aws:SourceAccount` and `aws:SourceArn` like
+`arn:aws:groundstation:<region>:<account>:dataflow-endpoint-group/*` (the group id changes on every
+replacement). Doc: https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.vpc-configuration.html
+*(Superseded 2026-12-17: one shared SG with `self = true` UDP rules and the shared Ground Station
+role. It worked on a real contact but mixed two jobs per SG and per role.)*
+
+**Related facts** [practice]:
+- The X-ENI exists only during a contact: CloudTrail shows `CreateNetworkInterface` +
+  `CreateNetworkInterfacePermission` by `AWSGroundStationSession` about 14-15 minutes before AOS,
+  with `subnetId` and `groupSet` = the DFEG's SG list and no tags, and `DeleteNetworkInterface` after
+  the post-pass. So the role and trust conditions cannot be exercised before a contact; watch
+  CloudTrail at PREPASS on the first contact after a change.
+- Changing `security_details` (role or SGs) **replaces** the DFEG (`awscc` plan: `forces replacement`
+  on `endpoint_details`; observed: destroy 1m04s, create 51s, new id). The mission profile references
+  the endpoint by **name and region** only, so it is not replaced. Only replace with no contact in
+  SCHEDULED/SCHEDULING/PREPASS/PASS/POSTPASS.
+- Unset `contact_pre_pass_duration_seconds` / `contact_post_pass_duration_seconds` came back as
+  120/120 on the new group (AWS documents only the 30-480 s range).
 
 **Rule**: read the doc for the exact delivery mechanism before writing SG rules. Validate with a
 canary in the same subnet and SG (`lambdas/network_canary`, `docs/SYNC_DRY_RUN.md` Step 1b).

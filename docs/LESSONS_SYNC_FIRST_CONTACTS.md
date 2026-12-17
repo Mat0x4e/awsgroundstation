@@ -75,7 +75,7 @@ document whether `FAILED` contacts are billed.
   comes from a private IP and needs DFEG-SG egress + receiver-SG ingress.
 - **Why missed**: the two patterns were conflated; the rule was written from memory of the agent
   pattern.
-- **Fix**: self-referencing UDP 55888 ingress and egress on the shared SG; validated by the
+- **Fix** *(superseded 2026-12-17 by the two-SG pattern, spec `d8-sg-role-split`)*: self-referencing UDP 55888 ingress and egress on the shared SG; validated by the
   network canary and confirmed live on #9 (946 packets received).
 - **Lesson**: Ground Station has two delivery patterns with different network, IAM and software
   requirements. Name the pattern explicitly in the design and follow that pattern's AWS page.
@@ -160,7 +160,7 @@ document whether `FAILED` contacts are billed.
 | Dry run able to exercise the DTLS leg (DTLS-speaking canary or DDX test mode) | Designed: canary ClientHello replay mode + injection at `lo:50000` + deviation table (spec R9, R10, design 9); the DDX framing inside DTLS stays unvalidated until a real contact |
 | Evidence upload on `FAILED` contacts (not only on `COMPLETED`) | Designed: FAILED/AWS_FAILED rule -> same state machine with `outcome=failed` (spec R6, R7) |
 | Pre-flight checklist of AWS customer-side requirements per delivery pattern | Open |
-| Split the shared receiver/DFEG security group and the reused DFEG role | **Accepted temporary technical debt** (decided 2026-11-26, spec D8): a deviation from the AWS "VPC configuration with a dataflow endpoint" pattern. Target: two SGs (endpoint SG + instance SG) and a dedicated DFEG role. Trigger: separate change after the first successful DDX contact (it replaces the DFEG and touches the mission profile) |
+| Split the shared receiver/DFEG security group and the reused DFEG role | **Step B applied 2026-12-17, Step C gated on the first contact** (spec [`d8-sg-role-split`](../.kiro/specs/d8-sg-role-split/)): endpoint SG + instance SG and a dedicated DFEG role; the DFEG was replaced, the mission profile was not (it references the endpoint by name). Step C removes the old `self = true` rules and the ENI statements of the shared role after the first successful contact on the new role. *(Was: accepted temporary technical debt, decided 2026-11-26.)* |
 | Well-Architected deviation register for the sync receiver | Written: spec design section 11.3 (10 deviations, each with reason and resolution) |
 | Contact #9 billing check | Open (Cost Explorer lag) |
 | Python runtime upgrade: all 6 Lambdas (`python3.12`, deprecated Oct 31, 2028) and the VIIRS render image (`python:3.12-slim`) to 3.14 (deprecation Jun 30, 2029), with `test_env` rebuilt to match. The receiver's on-instance scripts stay on the DDX AMI system Python 3.9 | Open: separate change after the sync-receiver-ddx cutover and first DDX contact (user, 2026-12-11). `test_env` rebuilt on 3.12.10 meanwhile to match production |

@@ -195,11 +195,11 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     reserved again (by the owner).
     - _Requirements: R6.4, R4.3_
 
-- [ ] 9. **Close DR-2 and state the residuals**
-  - [ ] 9.1 Append the DR-2 run log to `docs/SYNC_DRY_RUN.md`; update the `docs/CONTACTS.md` entry
+- [x] 9. **Close DR-2 and state the residuals**
+  - [x] 9.1 Append the DR-2 run log to `docs/SYNC_DRY_RUN.md`; update the `docs/CONTACTS.md` entry
     with the result per deviation row. Delegate: `docs`. Verify: commit contains the run log.
     - _Requirements: R6.1, R11.2_
-  - [ ] 9.2 **Say the unvalidated residuals to the owner BEFORE any booking (R6.5):** trust-condition
+  - [x] 9.2 **Say the unvalidated residuals to the owner BEFORE any booking (R6.5):** trust-condition
     evaluation and X-ENI creation under the new role only happen at a live contact (design 8.2 row
     1); failure mode and the rollback; the first contact after B is watched at PREPASS (CloudTrail
     `CreateNetworkInterface` by `AWSGroundStationSession` about 14 minutes before AOS). Record the
@@ -209,13 +209,13 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 ## Stage 4 - Documentation and learning (same change set)
 
 - [ ] 10. **Docs, skill and register (part 1; part 2 after Step C)**
-  - [ ] 10.1 Docs per design 13 that describe the state after Step B: `docs/SYNC_PIPELINE.md`
+  - [x] 10.1 Docs per design 13 that describe the state after Step B: `docs/SYNC_PIPELINE.md`
     ("Receiver network" row, two-SG pattern and dedicated role, old wording marked superseded),
     `docs/ARCHITECTURE.md` (if it draws the SG), `docs/LESSONS_SYNC_FIRST_CONTACTS.md` follow-up row
     (status "Step B applied, Step C gated on the first contact") and the fix text pointer. Delegate:
     `docs`. Verify: links resolve; superseded statements marked, not deleted.
     - _Requirements: R11.1, R11.2_
-  - [ ] 10.2 Learning backport (workflow "Continuous Learning Loop"): rewrite the `aws-ground-station`
+  - [x] 10.2 Learning backport (workflow "Continuous Learning Loop"): rewrite the `aws-ground-station`
     skill entry "Ground Station Dataflow Endpoint -- Security Group Is NOT the Agent Pattern" to the
     two-SG pattern and add, in symptom / incorrect / correct form: the X-ENI lifetime and the
     CloudTrail action set (contact #10), the DFEG replacement semantics and the name-only reference

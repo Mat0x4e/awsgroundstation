@@ -894,3 +894,7 @@ No contact booked. Live-faithful dry run of the D8 change (rule: `.kiro/steering
 Contacts may be reserved again (by the owner). Residual row 1 still applies: the trust conditions and
 the X-ENI creation under the new role are only exercised at the first contact (watch CloudTrail at
 PREPASS, about 14 minutes before AOS).
+
+**Residuals acknowledged (9.2), 2026-12-17:** the owner answered "I've read. Let's book." to the
+statement of residual row 1, its failure mode (contact FAILED before AOS, billing not guaranteed) and
+the rollback (one reviewed apply back to the old role and SG).

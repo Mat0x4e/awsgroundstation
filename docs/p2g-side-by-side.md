@@ -215,7 +215,16 @@ For contact B, the full output path is:
 
 ## 7. Terraform plan summary (for reference)
 
-Plan file: `$env:TEMP\p2g.tfplan` (not yet renamed to `.approved`).
+**Applied 2026-12-17** after the owner's agreement ("Apply"): 11 added, 0 changed, 0 destroyed;
+re-plan No changes; plan file deleted. Job definition `groundstation-noaa20-p2g:1`, build project
+`groundstation-noaa20-p2g-docker-build`, repository `groundstation-noaa20-polar2grid`.
+
+**CMGDEM.hdf hash (verified 2026-12-17):**
+`f33f1f867d79fff4fafe128f61c154236dd74fcc97bf418ea1437977a38d0604`, computed from a fresh download of
+`https://bin.ssec.wisc.edu/pub/CSPP/p2g/data/CMGDEM.hdf` and identical to the `known_hash` pinned in
+satpy `main` (`satpy/etc/composites/viirs.yaml`, modifiers `rayleigh_corrected_crefl` and
+`rayleigh_corrected_crefl_iband`). Passed at build time as `CMGDEM_SHA256`; a permanent pin in
+`terraform.tfvars` (`polar2grid_cmgdem_sha256`) is a follow-up with its own plan.
 Validation results: `terraform validate` passed; `terraform fmt -check -recursive` clean;
 `pytest tests/test_terraform_ascii.py` 13 passed; Checkov 46 passed, 2 advisory skipped (see 3b).
 

@@ -28,6 +28,8 @@ locals {
 ###############################################################################
 
 resource "aws_ecr_repository" "polar2grid" {
+  # checkov:skip=CKV_AWS_51: mutable tags because the Batch job definition pulls :latest, same as the render image.
+  # Trial-only private repo, scan on push, lifecycle policy keeps 3 images.
   name                 = "${var.project_name}-polar2grid"
   image_tag_mutability = "MUTABLE"
 

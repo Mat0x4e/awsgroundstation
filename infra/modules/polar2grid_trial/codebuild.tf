@@ -8,6 +8,8 @@
 #     --environment-variables-override name=CMGDEM_SHA256,value=<sha256>,type=PLAINTEXT
 
 resource "aws_codebuild_project" "p2g_docker_build" {
+  # checkov:skip=CKV_AWS_316: privileged mode is required to run `docker build` inside CodeBuild.
+  # Same setting as the existing VIIRS image build project.
   name          = "${var.project_name}-p2g-docker-build"
   description   = "Builds the Polar2Grid trial Docker image from GitHub and pushes it to the private ECR repo"
   build_timeout = 60

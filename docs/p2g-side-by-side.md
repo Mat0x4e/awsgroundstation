@@ -1,0 +1,245 @@
+# Polar2Grid side-by-side trial
+
+Branch `feat/p2g-side-by-side`. Contact B: `b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3`, date 2026/12/18.
+
+---
+
+## 1. Purpose and scope
+
+The nasa-branch VIIRS renderer (`visualize_nasa.py`) produces daytime true colour, false colour
+(I-band), and thermal imagery. It has no night products. Contact #10 (2026-12-13) showed that
+five defects exist in the custom render layer: GeoTIFF OOM at high latitudes, unmasked fill codes,
+granule-gap smearing, incorrect SZA normalisation, and an imprecise swath extent. Polar2Grid 3.3,
+the CSPP-sanctioned processing tool, handles all five of these cases differently and also carries
+night-specific composites (Night Microphysics, night fog, DNB) that the nasa branch does not.
+
+This trial runs Polar2Grid as a **parallel render branch** alongside the existing nasa branch,
+against contact B, which was booked specifically for night data. The goal is:
+
+- Verify that night composites are producible at the job memory limit (30720 MiB) on a full pass.
+- Measure wall time and actual peak memory on the contact-B swath.
+- Inspect Night Microphysics and night fog content on a pass that has genuine darkness.
+- Compare thermal output (M15) between the two branches for geolocation and stretch consistency.
+
+The trial does **not** replace the nasa branch and does **not** change the state machine, the
+visualization Lambda, or any existing job definition. It is an addition only.
+
+---
+
+## 2. Design
+
+### 2.1 Architecture fit
+
+The project's converge-early principle (`docs/ARCHITECTURE.md`) requires that both downlink paths
+(async DigIF, sync demod/decode) share one aggregation job, one image, one job definition, and
+one visualization pipeline after the first common artifact (CCSDS frames in S3). The nasa and
+satdump branches already satisfy this by using the same job definition with a `RENDER_BRANCH`
+switch. Adding a `p2g` branch follows the same pattern.
+
+However, Polar2Grid requires a significantly different set of Python libraries (conda-forge,
+satpy, pyresample, GDAL) and bakes in a 124 MB auxiliary file (`CMGDEM.hdf`). Putting it in the
+existing viirs-visualization image would add roughly 1.4-1.5 GB and mix a Python 3.14 conda
+environment with the Python 3.12 pip environment. A separate image is the correct choice for the
+trial. It avoids bloating the existing image and isolates the GPL-licensed stack. If a decision is
+taken to adopt Polar2Grid permanently, the two images can be re-evaluated at that point.
+
+### 2.2 Render script
+
+`scripts/viirs/p2g_render.sh` is the render entrypoint baked into the p2g image at
+`/opt/scripts/viirs/p2g_render.sh`. It follows the same env-var contract as `render_entrypoint.sh`
+(INPUT_BUCKET, INPUT_PREFIX, CONTACT_ID, CONTACT_DATE, KMS_KEY_ID, ENABLE_GEOTIFF) and uses the
+same `products-p2g/` output prefix convention.
+
+Default products: `night_microphysics night_fog adaptive_dnb m15 i05`.
+
+The script:
+1. Syncs the widened SDR/GEO set from S3 (adds SVM07, SVM11, SVM12, SVM16, SVDNB, GDNBO vs
+   the nasa branch include list).
+2. Runs `polar2grid -r viirs_sdr -w geotiff -p <products> -f <dir>` (CLI invocation only;
+   see GPL rule below).
+3. Drops zero-byte `.tif` files left by a killed run before counting outputs.
+4. Converts each GeoTIFF to PNG with `gdal_translate`; retains GeoTIFF if ENABLE_GEOTIFF=true.
+5. Uploads to `products-p2g/` and emits `ProductsWritten` to CloudWatch AFTER the upload
+   (dispatch-vs-completion rule).
+6. Fails loudly: exits non-zero if no non-empty file is produced for any requested product;
+   also emits `VisualizationFailed` on any non-zero exit (via EXIT trap).
+
+The script is shaped to drop into `render_entrypoint.sh` as a third branch value. See
+section 4 for how that migration would work.
+
+### 2.3 Terraform resources added (branch `feat/p2g-side-by-side`)
+
+All resources live in `infra/modules/polar2grid_trial/` and are gated on
+`enable_polar2grid_trial && enable_sync_pipeline`. Plan: 11 to add, 0 to change, 0 to destroy.
+
+| Resource | Purpose |
+|---|---|
+| `aws_ecr_repository.polar2grid` | Private ECR repo for the p2g image (KMS, scan on push, keep last 3) |
+| `aws_ecr_lifecycle_policy.polar2grid` | Lifecycle policy for the ECR repo |
+| `aws_cloudwatch_log_group.p2g` | Log group `/aws/batch/groundstation-noaa20-p2g` |
+| `aws_codebuild_project.p2g_docker_build` | Builds and pushes `docker/polar2grid/Dockerfile` |
+| `aws_batch_job_definition.p2g` | New job definition (see section 3a) |
+| `aws_iam_role.job` + policy | Job role scoped to `products-p2g/*` (see section 3b) |
+| `aws_iam_role.execution` + policy | Execution role for the new ECR repo only |
+| `aws_iam_role.codebuild` + policy | CodeBuild service role for ECR push and build logs |
+
+No new Batch queue, no new compute environment. The job submits to the existing
+`groundstation-noaa20-agg-queue`.
+
+---
+
+## 3. Open points resolved
+
+### 3a. Job definition: new vs reuse
+
+The existing render job definition (`groundstation-noaa20-render`) cannot be reused. The image
+is part of the job definition, and Batch `SubmitJob` container overrides accept command,
+environment, and resources but NOT the image. A separate image requires a separate job definition.
+
+The new job definition `groundstation-noaa20-p2g`:
+- Image: the private ECR repo for the p2g image (`:latest`).
+- Compute: 8 vCPU / 30720 MiB (same as the render job; targets m6i.2xlarge instances).
+- Command: `/bin/bash /opt/scripts/viirs/p2g_render.sh`.
+- 1 attempt, 7200 s timeout.
+- Default environment: `INPUT_BUCKET` = sync bucket, `KMS_KEY_ID`, `ENABLE_GEOTIFF=true`,
+  `P2G_PRODUCTS` = `night_microphysics night_fog adaptive_dnb m15 i05`.
+- Per-contact overrides at submit time: `INPUT_PREFIX`, `CONTACT_ID`, `CONTACT_DATE`.
+- Queue: `groundstation-noaa20-agg-queue` (existing; no new queue added).
+
+### 3b. IAM roles
+
+The job does not reuse the existing render roles for two reasons: the existing render job role
+can write to `products/*`, which the trial must never touch; and the existing execution roles
+are scoped to other ECR repos and log groups.
+
+Three new roles:
+
+**Job role** (`groundstation-noaa20-p2g-job`):
+- S3 `GetObject` on `contacts/*` of the sync bucket (input).
+- S3 `PutObject` and `GetObject` on `products-p2g/*` of the sync bucket (output). No `DeleteObject`.
+- `ListBucket` limited to those two prefixes via `s3:prefix` condition.
+- KMS `Encrypt`, `Decrypt`, `GenerateDataKey` on the project key.
+- Logs `CreateLogGroup`, `CreateLogStream`, `PutLogEvents` on its own log group ARN only.
+- `PutMetricData` on `Resource "*"` with `StringEquals cloudwatch:namespace = SDRPipeline`
+  condition (the CloudWatch namespace API does not support resource-level scoping).
+- No access to `products/*` -- this is the hard isolation boundary.
+
+**Execution role** (`groundstation-noaa20-p2g-execution`):
+- ECR pull on the new repo only.
+- `ecr:GetAuthorizationToken` on `Resource "*"` (registry-level, cannot be scoped to a repo).
+- Logs `CreateLogStream`, `PutLogEvents` on its own log group ARN only.
+
+**CodeBuild service role** (`groundstation-noaa20-p2g-codebuild-service`):
+- ECR push and pull on the new repo.
+- Logs write on its own build log group.
+- KMS access on the project key.
+- No S3 access.
+
+IAM review (Checkov run): no unconditioned wildcards; no HIGH or CRITICAL findings. Two advisory
+findings documented in `infra/modules/polar2grid_trial/codebuild.tf` and `main.tf`:
+- CKV_AWS_316 (privileged CodeBuild) -- required for Docker builds, skipped with reason comment.
+- CKV_AWS_51 (ECR tag mutability) -- job definition pulls `:latest`, so immutable tags would
+  break the rebuild-and-push flow, skipped with reason comment.
+
+---
+
+## 4. Future: RENDER_BRANCH=p2g in render_entrypoint.sh
+
+The current trial uses a standalone job definition with its own entrypoint script
+(`p2g_render.sh`). `render_entrypoint.sh` has a `case "$RENDER_BRANCH"` switch that currently
+accepts `satdump|nasa`. Adding `p2g` as a third value is the natural next step if the trial
+succeeds and a decision is made to operate Polar2Grid alongside the nasa branch on a recurring
+basis.
+
+What the migration would require:
+1. Add `p2g)` as a third case in `render_entrypoint.sh`, sourcing or inlining the logic from
+   `p2g_render.sh`. The env-var contract is already identical, so no Lambda changes are needed.
+2. Decide whether to merge the p2g image into the existing viirs-visualization image (adds ~1.5
+   GB; avoids a separate job definition) or keep them separate (simpler isolation; two job
+   definitions stay in sync). The separate-image approach is recommended for the trial period.
+3. If merged: update the viirs-visualization Dockerfile to install the conda env, bake in
+   `CMGDEM.hdf`, and set `SATPY_DATA_DIR`. Rebuild via `groundstation-noaa20-viirs-docker-build`
+   with `--source-version <branch>` (native GitHub source; `--source-version` is correct here,
+   not `REPO_BRANCH`).
+4. If kept separate: the visualization Lambda would need a second `RENDER_BRANCH` path that
+   points to the p2g job definition instead of the render job definition. The state machine would
+   also need a second render step or a fan-out if both branches are to run in parallel.
+
+For the trial, none of the above is needed: the p2g job is submitted manually.
+
+---
+
+## 5. GPL compliance rule
+
+Polar2Grid 3.3 and its dependency satpy are licensed under GPL-3.0. pyresample is LGPL-3.0.
+The obligations relevant to this trial:
+
+**How we invoke Polar2Grid:** `p2g_render.sh` calls `polar2grid ...` as a separate command-line
+process. Our own Python scripts (`sdr_reader.py`, `visualize_nasa.py`, etc.) do NOT import
+`polar2grid` or `satpy`. The command-line boundary is the structural separation that keeps our
+scripts from becoming a combined work under GPLv3.
+
+**The image stays in this account's private ECR.** The ECR repo is private, lives in account
+`471112743408`, and is tagged as internal-use-only. If the image is never distributed outside
+this AWS account (not pushed to Docker Hub, not shared with a customer, not published), the GPL
+conveying obligations are not triggered. This constraint is documented in a comment in
+`infra/modules/polar2grid_trial/main.tf`.
+
+**Rules to maintain compliance:**
+- Never import `satpy` or `polar2grid` from our Python scripts. Only call the CLI.
+- Never push the p2g image to a public registry or share it outside account `471112743408`.
+- If external distribution is ever considered, obtain counsel review before proceeding.
+- The rule applies to all branches derived from `feat/p2g-side-by-side` and to any image built
+  from `docker/polar2grid/Dockerfile`.
+
+---
+
+## 6. S3 prefix
+
+The p2g trial writes outputs to a separate prefix to prevent any possibility of overwriting the
+nasa/satdump products.
+
+| Path | Contents |
+|---|---|
+| `s3://groundstation-noaa20-sync-output-471112743408/products-p2g/<CONTACT_DATE>/<CONTACT_ID>/` | p2g GeoTIFF and PNG outputs for this trial |
+| `s3://groundstation-noaa20-sync-output-471112743408/products/<CONTACT_DATE>/<CONTACT_ID>/` | Existing nasa/satdump render outputs (untouched) |
+
+The job role for `groundstation-noaa20-p2g` has `PutObject`/`GetObject` on `products-p2g/*` and
+no permissions on `products/*`. The IAM boundary enforces the prefix separation at the S3 API
+level, not just by convention.
+
+For contact B, the full output path is:
+`s3://groundstation-noaa20-sync-output-471112743408/products-p2g/2026/12/18/b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3/`
+
+---
+
+## 7. Terraform plan summary (for reference)
+
+Plan file: `$env:TEMP\p2g.tfplan` (not yet renamed to `.approved`).
+Validation results: `terraform validate` passed; `terraform fmt -check -recursive` clean;
+`pytest tests/test_terraform_ascii.py` 13 passed; Checkov 46 passed, 2 advisory skipped (see 3b).
+
+| Resource address | Action |
+|---|---|
+| `module.polar2grid_trial[0].aws_ecr_repository.polar2grid` | create |
+| `module.polar2grid_trial[0].aws_ecr_lifecycle_policy.polar2grid` | create |
+| `module.polar2grid_trial[0].aws_cloudwatch_log_group.p2g` | create |
+| `module.polar2grid_trial[0].aws_codebuild_project.p2g_docker_build` | create |
+| `module.polar2grid_trial[0].aws_batch_job_definition.p2g` | create |
+| `module.polar2grid_trial[0].aws_iam_role.job` | create |
+| `module.polar2grid_trial[0].aws_iam_role.execution` | create |
+| `module.polar2grid_trial[0].aws_iam_role.codebuild` | create |
+| `module.polar2grid_trial[0].aws_iam_role_policy.job` | create |
+| `module.polar2grid_trial[0].aws_iam_role_policy.execution` | create |
+| `module.polar2grid_trial[0].aws_iam_role_policy.codebuild` | create |
+
+---
+
+## 8. Contact B results
+
+_To be filled after the Batch job runs. See `docs/OPERATOR_RUNBOOK.md` step 4 for the
+comparison procedure._
+
+Products to cover: Night Microphysics (DNB + M12 + M15), night fog, DNB (adaptive_dnb), thermal
+(M15 / I5). Format: GeoTIFF + PNG from p2g; PNG + GeoTIFF + JSON from nasa branch. Memory use
+against the 30720 MiB job limit.

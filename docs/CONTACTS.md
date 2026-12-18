@@ -942,8 +942,10 @@ will be dark or empty; the thermal composite and the DNB are the meaningful prod
 **Observations.**
 - The opening-granule loss recurs (pattern of earlier passes): here it is a geolocation set-up failure on
   ephemeris/attitude for the first granule, a more specific symptom than before. Cause not proven.
-- `ProductsWritten` returned no datapoint for this contact id in the query used (to recheck; the products
-  are present).
+- `ProductsWritten` (dimension `ContactId`): 3 at 02:16 UTC, after the upload (rechecked 2026-12-18; the
+  first query that returned nothing was a query error, not a missing metric).
+- The published thermal GeoTIFF was re-rendered 2026-12-18 10:57 UTC with the swath-footprint mask (the
+  first render held about 20 % interpolated cells outside the swath); `ProductsWritten` 3 again.
 - D8 gate for Step C (task 12.1): **met.** Step C needs its own plan, agreement and apply (second PR).
 
 ### DR-2 Step C (task 13), 2026-12-18

@@ -25,7 +25,7 @@ A dataflow endpoint group is the destination that a mission profile streams to. 
 
 ## DTLS: why a plain socket sees nothing
 
-Contact 9, on a plain UDP listener, captured about one packet per second of roughly 127 bytes for the whole pass, and no frames. Every packet began with `16 fe ff`: a DTLS 1.2 ClientHello. Dataflow endpoint streams are encrypted with DTLS, and Ground Station streams only once the endpoint answers the handshake. A raw socket never answers, so the client keeps retransmitting and the contact ends `FAILED` with an empty error message.
+A plain UDP listener captures about one packet per second of roughly 127 bytes for the whole pass, and no frames. Every packet began with `16 fe ff`: a DTLS 1.2 ClientHello. Dataflow endpoint streams are encrypted with DTLS, and Ground Station streams only once the endpoint answers the handshake. A raw socket never answers, so the client keeps retransmitting and the contact ends `FAILED` with an empty error message.
 
 The remedy is the AWS dataflow endpoint application (DDX), distributed as a private AMI shared after onboarding. Inspection of the AMI showed that replaying the recorded ClientHello at the stream port produces a 48-byte HelloVerifyRequest: the application answers the handshake.
 
@@ -69,7 +69,7 @@ DDX and the listener are boot-time services, so a Lambda failure produces an ala
 
 Decrypted datagrams are VITA-49 packets, and the layout differs from DigIF. The listener derives the header length from the header flags (stream identifier, class identifier, integer and fractional timestamps, optional trailer word). It keeps a raw copy of every datagram, so a wrong assumption costs no data.
 
-On the first real contact every packet was a VITA-49 extension data packet (type 3) with integer and fractional timestamps, no context packets, and one 1024-byte frame per packet.
+On a real stream every packet is a VITA-49 extension data packet (type 3) with integer and fractional timestamps, no context packets, and one 1024-byte frame per packet.
 
 Payloads are written as CCSDS frames (CADU) and uploaded to S3. From there the path is the one used for asynchronous data: RT-STPS, then CSPP. One parameter differs. The egress carries pseudo-noise randomization and no Reed-Solomon, so aggregation runs with `PN_ENCODED=true`. Set the wrong way, RT-STPS discards every frame.
 
@@ -89,18 +89,18 @@ Routing has two parts. The only default route is on `eth0`, whose Elastic IP car
 ## Observability between the WAN and the listener
 DDX exposes per-stream statistics over a local REST interface: packets received, error, loss, drop and reorder counters, and an overview with `wanQuality` and `totalLost`. They are cumulative per boot, separate WAN-side from listener-side loss, and are stored by the finish step.
 
-## First contact
-The first synchronous contact (December 2026) delivered about 1.2 million frames with zero loss at the listener and in the DDX counters. The first aggregation run lost five of eight VIIRS granules to out-of-memory kills yet reported success ([Part 9](./article-9-testing-lessons.md)). Re-running from the stored RDR recovered all eight without a new contact: the swath runs from about 37N to 81N.
+## Example: what a synchronous pass yields
+Example, orders of magnitude: a full pass carries about 1.2 million frames, with zero loss expected at the listener and in the DDX counters. An aggregation run can lose granules to out-of-memory kills and still report success ([Part 9](./article-9-testing-lessons.md)). Re-running from the stored RDR recovers them without a new contact. The swath in this example runs from about 37N to 81N.
 
 ![VIIRS thermal image of the full pass](./diagrams/out/article-8-first-sync-thermal.png)
 
-**Fig 4** - VIIRS M15 brightness temperature, full pass, December 2026. Geolocation was verified against the onboard ephemeris (nadir within 2.0 km) and against SGP4 with a fresh TLE (1.5 km).
+**Fig 4** - VIIRS M15 brightness temperature, full pass (example). Geolocation is verified against the onboard ephemeris (nadir within 2.0 km) and against SGP4 with a fresh TLE (1.5 km).
 
 ![VIIRS true colour image of the full pass](./diagrams/out/article-8-first-sync-true-colour.png)
-**Fig 5** - VIIRS true colour (M5/M4/M3), same pass, cut north of about 62N where the sun is below 5 degrees. No Rayleigh correction: low-sun cloud looks pink.
+**Fig 5** - VIIRS true colour (M5/M4/M3), same example, cut north of about 62N where the sun is below 5 degrees. No Rayleigh correction: low-sun cloud looks pink.
 
 ## Status
-The first DDX contact delivered a full pass after reprocessing from the stored RDR. Imagery fixes and a true colour product are merged.
+The DDX path delivers a full pass, and reprocessing from the stored RDR is available. Imagery fixes and a true colour product are merged.
 
 ## Sources in the repository
 

@@ -57,11 +57,10 @@ The first contact on the sync path exposed a reliability gap: a Batch job ended 
 
 ## Deviation register and accepted debt
 
-A finding does not always become a change. The sync receiver design records 10 deviations from AWS Ground Station guidance, each with a reason and a planned resolution. Three are tracked as temporary debt.
+A finding does not always become a change. The sync receiver design records 10 deviations from AWS Ground Station guidance, each with a reason and a planned resolution. Two are tracked as temporary debt. A third, the shared security group and IAM role, is closed: the receiver and the Ground Station network interface now use two security groups, and endpoint creation uses a dedicated role separate from async delivery. It was applied after the configuration had been proven on a live DDX contact, so a failed contact would not have had two suspects.
 
 | Debt | Why accepted | Resolution trigger |
 |---|---|---|
-| One security group on the receiver, the Ground Station network interface and the canary; one IAM role used for async delivery and for endpoint creation | The configuration was proven live on contact #9; changing the dataflow endpoint probably replaces it and touches the mission profile (unverified), which would leave two suspects if the first paid DDX contact failed | Separate change after the first successful DDX contact: two security groups, dedicated endpoint role |
 | 28 non-ASCII values in Terraform arguments in 13 files outside `sync_pipeline` | Such characters pass `terraform validate` but fail `apply` at resource creation; a guard blocks new ones and a known-debt test pins the count | Separate change after the cutover |
 | Python runtime: six Lambdas on 3.12 and the render image on `python:3.12-slim`, with 3.14 as the target | 3.12 Lambda deprecation is 2028-10-31; the on-instance receiver scripts stay on the AMI's system Python 3.9 | Separate change after the cutover and the first DDX contact |
 
@@ -98,7 +97,7 @@ The framework also costs effort: every change passes four gates and, for infrast
 - Debt is acceptable when it has a reason, an owner-visible tracker entry and a trigger.
 
 ## Status
-The first DDX contact (December 2026) delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. True colour is in progress.
+The sync path delivers full passes, and the security group and role split is applied. True colour is in progress.
 
 ## Sources in the repository
 

@@ -622,7 +622,7 @@ rather than the real `receiver_arm` Lambda. That substitution hid both fatal fau
 **Third fault (found during dry-run preparation, after the contact):** the receiver security
 group used the Ground Station agent pattern (ingress from the Ground Station prefix list, no UDP
 egress). A dataflow endpoint ENI in our subnet needs self-referencing UDP ingress and egress on
-the shared SG instead. Found by reading the doc "VPC configuration with a dataflow endpoint"
+the shared SG instead *(superseded 2026-12-17: two-SG pattern, spec `d8-sg-role-split`)*. Found by reading the doc "VPC configuration with a dataflow endpoint"
 (https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.vpc-configuration.html). It
 would have blocked frame delivery even with the two IAM fixes. Fixed by commit `cae5ccf` on
 `fix/sync-contact8-failures`; validated in the dry run by the network canary (SYNC_DRY_RUN.md

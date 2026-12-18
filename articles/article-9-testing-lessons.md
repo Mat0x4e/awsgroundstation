@@ -91,6 +91,32 @@ The artifacts were reader and renderer faults: fill codes for bow-tie deletion a
 ## Check another band before blaming the renderer
 A straight diagonal edge in the true colour image looked like an artifact. It was present in the raw reflectances and in the thermal band at the same swath position: a real cold cloud edge. The "True Color" product was in fact an I1/I2/I3 false colour; it is being relabelled and a real M-band true colour is in progress.
 
+## Three more cases where the tests passed and the product was wrong
+
+Each case below has the same shape: every check ran green, and a check that did not exist would have caught the fault. The figures are examples (orders of magnitude), not a record of a pass.
+
+### Example: a GeoTIFF footprint that the PNG did not show
+
+- **Symptom.** Published GeoTIFFs held straight-edged wedges of values 160 to 250 km from any real pixel, about 17 to 20 % of the valid area (example).
+- **Cause.** The export interpolated with `LinearNDInterpolator` over the bounding-box grid. That fills the convex hull of a curved polar swath, and no footprint mask was applied. The PNG of the same render was correct, because it draws per pixel with `pcolormesh`. The two outputs never shared a footprint definition, so nobody looking at the PNG saw the fault.
+- **How it was found.** By comparing against an independent renderer (Polar2Grid), then confirming against the GEO footprint.
+- **Fix.** The raster is set to nodata outside a morphological closing of the binned input pixels. Cells outside the footprint dropped to under 0.003 %.
+- **Test that guards it.** A concave synthetic swath, full and thinned, that fails on the old exporter (`tests/test_geotiff_exporter.py`).
+
+### Example: a buildspec that no check parsed
+
+- **Symptom.** CodeBuild failed in `DOWNLOAD_SOURCE` with `YAML_FILE_ERROR`: `Expected Commands[0] to be of string type`.
+- **Cause.** An unquoted command containing `: ` (an `echo "...empty: set..."`) is read by YAML as a mapping, not a string. The buildspec is an inline heredoc in Terraform, so `terraform validate`, Checkov and the unit tests never parsed it.
+- **Fix.** Quote the command.
+- **Test that guards it.** `tests/test_inline_buildspec_yaml.py` parses every inline buildspec under `infra/modules` and asserts that each command is a string.
+
+### Example: a degenerate-output gate that read one band
+
+- **Symptom.** A gate meant to reject constant image products rejected a valid three-band product.
+- **Cause.** The gate read the GeoTIFF through GDAL's XYZ driver, which exports band 1 only. The gate exists because a Polar2Grid composite (`night_microphysics`) produced constant red and green channels in a non-empty file. A check on one band cannot see either case correctly.
+- **Fix.** The gate checks every band (`gdal_translate -b N`). It is part of the Polar2Grid trial render script, not of the production path.
+- **Test that guards it.** A multi-band input where only one band is constant (`tests/test_p2g_render.py`).
+
 ## Status
 The first DDX contact delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. True colour is in progress.
 ## Sources in the repository

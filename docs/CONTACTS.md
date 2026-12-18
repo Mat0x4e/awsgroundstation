@@ -898,3 +898,74 @@ PREPASS, about 14 minutes before AOS).
 **Residuals acknowledged (9.2), 2026-12-17:** the owner answered "I've read. Let's book." to the
 statement of residual row 1, its failure mode (contact FAILED before AOS, billing not guaranteed) and
 the rollback (one reviewed apply back to the old role and SG).
+
+---
+
+## Contact #11 - first sync contact after D8 Step B (night pass)
+
+| Property | Value |
+|----------|-------|
+| **Contact ID** | `b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3` |
+| **Ground station** | Stockholm 1 |
+| **Mission profile** | sync (demod/decode) `2e719f99-35f5-4720-b974-ba177036c1ee` |
+| **AOS / LOS (UTC)** | 2026-12-18 01:23:32 / 01:36:02 (12 min 30 s, billed 13 min, about $130 narrowband) |
+| **Pre-pass / post-pass (UTC)** | 01:13:32 / 01:38:02 |
+| **Max elevation** | 87.04 deg |
+| **Reserved** | 2026-12-17 by the orchestrator on the owner's instruction ("Book B"), tag `Purpose=d8-first-contact-night`; read back `SCHEDULED` |
+| **Purposes** | (1) first live use of the dedicated DFEG role and endpoint SG (DR-2 residual row 1; gate for D8 Step C); (2) night data for a side-by-side Polar2Grid trial of the night products (Night Microphysics, night fog), run outside the pipeline |
+
+**Watch points (spec task 12.1):** CloudTrail `CreateNetworkInterface` and
+`CreateNetworkInterfacePermission` by `AWSGroundStationSession` under
+`groundstation-noaa20-demo-groundstation-dfeg-role`, `groupSet` = `sg-0e2a34995c3538b13`, expected
+about 14 minutes before AOS (about 01:09 UTC); X-ENI in `describe-network-interfaces`;
+`describe-contact` `COMPLETED`; `ddx-streamStatuses.json` and `segment.json` in the evidence; frames in
+S3; `DeleteNetworkInterface` after the post-pass. `AccessDenied` or no X-ENI = R7.3 (no Step C;
+rollback proposal).
+
+**Imagery expectation:** a night pass, so the reflective bands (true colour, I1/I2/I3 false colour)
+will be dark or empty; the thermal composite and the DNB are the meaningful products.
+
+### Result (verified by evidence, 2026-12-18)
+
+| Stage | Evidence | Result |
+|-------|----------|--------|
+| Ground Station | `describe-contact`: `COMPLETED`, no error | PASS |
+| **D8: X-ENI under the new role** | CloudTrail 01:08:43 UTC (about 14.8 min before AOS): `CreateNetworkInterface` by `groundstation-noaa20-demo-groundstation-dfeg-role`, `groupSet` = `sg-0e2a34995c3538b13`, subnet `subnet-06696708fc235f51e`, ENI `eni-0c29ae917e8948dd0`, no error; `CreateNetworkInterfacePermission` same time, same role, no error; `DeleteNetworkInterface` of the same ENI 01:41:54 UTC by the same role | **PASS - DR-2 residual row 1 validated live (trust conditions and scoped ARNs accepted)** |
+| DDX (DTLS session) | `ddx-streamStatuses.json`: `wanProtocol = IRP`, errored/dropped/reordered/duplicated/lost 0, `wanRtt` 5 ms | PASS |
+| Listener | `segment.json`: 1 382 478 packets = 1 382 478 frames (1.42 GB), drops 0, padded 0, `contact_source = tag`, opened 01:23:27, closed 01:42:04 | PASS |
+| Upload | evidence, raw (1.45 GB) and cadu (1.42 GB) at 01:42 UTC | PASS |
+| Aggregation (shared chain) | RT-STPS: RVIRS 266 MB, RCRIS, RATMS; CSPP: 234 SDR/GEO files; `sdr_status.json`: 10 granules, 9 ok, 1 failed (`partial`). The failed granule `J01004782289378` is the first of the pass: `ProSdrViirsGeoController` "CMN GEO set up ephemeris and attitude failure" (not an OOM kill) | PARTIAL |
+| State machine | `AggregationDegraded` guard -> execution FAILED by design ("partial products uploaded and rendered, see SNS"), after `MarkGranulesLost` and `StartVisualization` | Expected behaviour of the guard |
+| Visualization | `products/2026/12/18/b02cfe5a-.../`: thermal PNG (2.9 MB), GeoTIFF (400 MB), JSON, 02:16 UTC; orbit 47056, lat 33.0-82.7, lon -33.6 to 74.0; no reflective composite (night pass) | PASS (thermal) |
+| Receiver end state | `stopped` | PASS |
+
+**Observations.**
+- The opening-granule loss recurs (pattern of earlier passes): here it is a geolocation set-up failure on
+  ephemeris/attitude for the first granule, a more specific symptom than before. Cause not proven.
+- `ProductsWritten` returned no datapoint for this contact id in the query used (to recheck; the products
+  are present).
+- D8 gate for Step C (task 12.1): **met.** Step C needs its own plan, agreement and apply (second PR).
+
+### DR-2 Step C (task 13), 2026-12-18
+
+- **Gate (12.1):** met by contact #11 (X-ENI created and deleted by the new role in the endpoint SG).
+- **Freeze check (13.1, all profiles, just before the apply):** 0 contacts in SCHEDULED/SCHEDULING/PREPASS/PASS/POSTPASS from now-1 h to now+6.9 days.
+- **Plan (13.2):** targeted on `module.sync_pipeline[0].aws_security_group.receiver` and
+  `module.security.aws_iam_role_policy.groundstation` (this branch does not contain the Polar2Grid
+  trial module applied from `feat/p2g-side-by-side`; an untargeted plan would propose destroying it).
+  0 to add, 2 to change, 0 to destroy: the two `self = true` UDP 55888 rules removed; statements
+  `DataflowEndpointEni` and `DataflowEndpointDescribe` removed; S3 and KMS statements unchanged.
+- **Agreement (13.3):** the owner answered "Apply Step C plan."
+- **Apply:** 0 added, 2 changed, 0 destroyed; plan file deleted; targeted re-plan No changes.
+
+| Check | Evidence | Result |
+|-------|----------|--------|
+| Shared role (async S3 recording) | `simulate-principal-policy` on `groundstation-noaa20-demo-groundstation-role`: `s3:PutObject` and `s3:GetBucketLocation` on the reception bucket, `kms:GenerateDataKey` and `kms:Decrypt` on the pipeline key `allowed`; `ec2:CreateNetworkInterface`, `CreateNetworkInterfacePermission`, `DeleteNetworkInterface`, `DescribeSubnets` `implicitDeny` (8/8) | PASS |
+| Instance SG `sg-0700b5a896be51fd0` | ingress UDP 55888 from `sg-0e2a34995c3538b13`; egress UDP 55888 to `sg-0e2a34995c3538b13`, TCP 443 to 0.0.0.0/0; no self rule | PASS |
+| Endpoint SG `sg-0e2a34995c3538b13` | ingress and egress UDP 55888 with `sg-0700b5a896be51fd0` only | PASS |
+| Cold start `dryrun-D8-C1` | real `receiver_arm` from `stopped`: 88.8 s | PASS |
+| Canary replay | 55888: `pass`, 48-byte HelloVerifyRequest from `172.31.23.74:55888`, 6.6 ms; 55999: `no_reply` | PASS |
+| End state | receiver `stopped` | PASS |
+
+Residual: the async path (S3 recording under the shared role) is proven only by simulation until the
+next async contact (deviation row 7).

@@ -147,3 +147,45 @@ def test_canary_uses_endpoint_sg_not_instance_sg():
     assert len(vpc) == 1
     assert f"{ENDPOINT_SG}.id" in vpc[0]
     assert f"{RECEIVER_SG}.id" not in vpc[0]
+
+
+# --- Step C: self rules removed, shared role has no ec2: ----------------------
+
+SECURITY_MAIN = (
+    Path(__file__).resolve().parents[1] / "infra" / "modules" / "security" / "main.tf"
+)
+
+
+def _shared_role_policy() -> str:
+    text = "\n".join(
+        ln
+        for ln in SECURITY_MAIN.read_text(encoding="utf-8").splitlines()
+        if not re.match(r"\s*(#|//)", ln)
+    )
+    m = re.search(r'resource\s+"aws_iam_role_policy"\s+"groundstation"\s*\{', text)
+    assert m, "aws_iam_role_policy.groundstation not found"
+    return _match_braces(text, m.end() - 1)
+
+
+def test_instance_sg_has_no_self_rule():
+    body = _resource("ec2.tf", "aws_security_group", "receiver")
+    blocks = _sub_blocks(body, "ingress") + _sub_blocks(body, "egress")
+    assert blocks, "instance SG lost all its inline rules"
+    selfish = [b for b in blocks if re.search(r"\bself\s*=\s*true\b", b)]
+    assert not selfish, "instance SG must not carry a self = true rule (D8 Step C)"
+
+
+def test_shared_role_policy_has_no_ec2_action():
+    actions = _policy_actions(_shared_role_policy())
+    assert actions, "scan found no Action in the shared role policy"
+    ec2 = [a for a in actions if a.startswith("ec2:") or a == "ec2:*"]
+    assert not ec2, f"ec2 actions must live on the DFEG role only: {ec2}"
+
+
+def test_shared_role_policy_keeps_s3_and_kms_statements():
+    actions = _policy_actions(_shared_role_policy())
+    assert "s3:PutObject" in actions
+    assert "s3:GetBucketLocation" in actions
+    assert "kms:GenerateDataKey*" in actions
+    assert "kms:Decrypt" in actions
+    assert "kms:Encrypt" in actions

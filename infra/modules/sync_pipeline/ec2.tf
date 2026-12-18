@@ -74,22 +74,6 @@ resource "aws_security_group" "receiver" {
     security_groups = [aws_security_group.dataflow_endpoint.id]
   }
 
-  ingress {
-    description = "Ground Station dataflow stream from the DFEG ENI (self)"
-    from_port   = var.receiver_wan_port
-    to_port     = var.receiver_wan_port
-    protocol    = "udp"
-    self        = true
-  }
-
-  egress {
-    description = "Ground Station dataflow stream from DFEG ENI to receiver (self)"
-    from_port   = var.receiver_wan_port
-    to_port     = var.receiver_wan_port
-    protocol    = "udp"
-    self        = true
-  }
-
   egress {
     description = "HTTPS outbound for SSM and S3 access"
     from_port   = 443

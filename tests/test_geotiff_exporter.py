@@ -312,3 +312,98 @@ def test_failed_export_leaves_no_tif(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         Exporter().export_nasa((lat).astype(np.float32), lat, lon, out)
     assert not out.exists()
+
+
+# ===========================================================================
+# Footprint mask (contact #11 thermal GeoTIFF had ~13 M valid cells in
+# straight-edged wedges outside the real swath: LinearNDInterpolator fills
+# the whole convex hull of the input points, a curved polar swath is far
+# from convex).
+# ===========================================================================
+
+def _curved_swath(n_along: int = 200, n_across: int = 40):
+    """Annular-sector swath (rho 8..12 deg, phi 0..120 deg): concave hull."""
+    rho = np.linspace(8.0, 12.0, n_across)
+    phi = np.radians(np.linspace(0.0, 120.0, n_along))
+    rr, pp = np.meshgrid(rho, phi)  # (n_along, n_across)
+    lon = rr * np.cos(pp)
+    lat = rr * np.sin(pp)
+    data = (250.0 + rr * 3.0).astype(np.float32)  # smooth BT-like field
+    return lat, lon, data
+
+
+def _read_tif(path):
+    with rasterio.open(path) as ds:
+        arr = ds.read(1)
+        t = ds.transform
+    return arr, t
+
+
+def _cell_centres(arr, t):
+    rows, cols = np.nonzero(np.isfinite(arr))
+    lon = t.c + (cols + 0.5) * t.a
+    lat = t.f + (rows + 0.5) * t.e
+    return lon, lat
+
+
+def _value_at(arr, t, lon, lat):
+    col = int((lon - t.c) / t.a)
+    row = int((lat - t.f) / t.e)
+    return arr[row, col]
+
+
+@pytest.mark.parametrize("max_points", [None, 2000])
+def test_no_valid_cells_outside_a_curved_swath(tmp_path, max_points):
+    """Every valid output cell must lie next to a real input pixel.
+
+    FAILS on the old code: the hull fill leaves ~all of the hollow inside the
+    arc (and the chord wedge) valid, hundreds of pixel spacings from any input.
+    """
+    from scipy.spatial import cKDTree
+
+    Exporter = _load_exporter_cls()
+    if max_points is not None:
+        class Exporter(Exporter):  # force the thinning path (8000 -> ~2000 pts)
+            MAX_TRIANGULATION_POINTS = max_points
+
+    lat, lon, data = _curved_swath()
+    out = tmp_path / "curved.tif"
+    Exporter().export_nasa(data=data, lat=lat, lon=lon, output_path=out)
+    arr, t = _read_tif(out)
+
+    vlon, vlat = _cell_centres(arr, t)
+    dist, _ = cKDTree(np.column_stack((lon.ravel(), lat.ravel()))).query(
+        np.column_stack((vlon, vlat))
+    )
+    # input spacing is <= ~0.13 deg (along-track, rho=12); allow 0.3 deg
+    # (thinned runs: the stride-2 spacing is ~0.26 deg).
+    limit = 0.3 if max_points else 0.15
+    assert dist.max() < limit, f"valid cell {dist.max():.2f} deg from any input pixel"
+
+    # Hollow of the arc and chord wedge are nodata ...
+    assert np.isnan(_value_at(arr, t, 0.0, 4.0))
+    assert np.isnan(_value_at(arr, t, 3.0, 3.0))
+    # ... the swath interior is still valid and correct (data = 250 + 3 rho).
+    for ang in (10.0, 60.0, 110.0):
+        a = np.radians(ang)
+        v = _value_at(arr, t, 10.0 * np.cos(a), 10.0 * np.sin(a))
+        assert v == pytest.approx(280.0, abs=0.5)
+
+
+def test_footprint_keeps_swath_interior_complete(tmp_path):
+    """The mask must not eat the swath: nearly all cells inside it stay valid."""
+    Exporter = _load_exporter_cls()
+    lat, lon, data = _curved_swath()
+    out = tmp_path / "curved.tif"
+    Exporter().export_nasa(data=data, lat=lat, lon=lon, output_path=out)
+    arr, t = _read_tif(out)
+
+    rows, cols = np.mgrid[0 : arr.shape[0], 0 : arr.shape[1]]
+    glon = t.c + (cols + 0.5) * t.a
+    glat = t.f + (rows + 0.5) * t.e
+    rho = np.hypot(glon, glat)
+    phi = np.degrees(np.arctan2(glat, glon))
+    # strictly inside the sector, 0.1 deg away from every edge
+    inside = (rho > 8.1) & (rho < 11.9) & (phi > 1.0) & (phi < 119.0)
+    assert inside.sum() > 10_000
+    assert np.isfinite(arr[inside]).mean() > 0.999

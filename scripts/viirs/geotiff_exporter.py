@@ -99,6 +99,94 @@ class GeoTIFFExporter:
             for s in shape
         )
 
+    # Footprint mask (see aws-knowledge.md "GeoTIFF swath export"):
+    # LinearNDInterpolator fills the whole convex hull of the input points, so a
+    # curved polar swath grew straight-edged wedges of fabricated values beyond
+    # the real swath edge (contact #11: ~13 M cells). Output cells are kept only
+    # where the morphological closing of the binned input pixels covers them.
+    FOOTPRINT_SPACING_PERCENTILE = 99.0
+    FOOTPRINT_MAX_RADIUS = 64  # cells; bounds strip margins for degenerate input
+
+    @classmethod
+    def _footprint_radius(
+        cls,
+        lon2d: np.ndarray,
+        lat2d: np.ndarray,
+        valid2d: np.ndarray,
+        dx: float,
+        dy: float,
+    ) -> tuple[int, int]:
+        """Return ``(radius, edge)`` in grid cells.
+
+        ``radius`` is the closing radius that bridges the gaps between kept pixels;
+        ``edge`` (half the median spacing) is a final dilation that puts the
+        footprint edge back where the thinned-away edge pixels were.
+
+        Measured from the spacing of neighbouring valid pixels of the (thinned)
+        swath, in output-grid cells, so it follows the thinning stride, the
+        grid resolution and the lon stretching at high latitude.
+        """
+        gaps = []
+        for axis in (0, 1):
+            a = [slice(None)] * 2
+            b = [slice(None)] * 2
+            a[axis], b[axis] = slice(0, -1), slice(1, None)
+            a, b = tuple(a), tuple(b)
+            ok = valid2d[a] & valid2d[b]
+            if not ok.any():
+                continue
+            gx = np.abs(lon2d[b][ok] - lon2d[a][ok]) / dx
+            gy = np.abs(lat2d[b][ok] - lat2d[a][ok]) / dy
+            gaps.append(np.maximum(gx, gy))
+        if not gaps:
+            return 1, 0
+        allgaps = np.concatenate(gaps)
+        spacing = float(np.percentile(allgaps, cls.FOOTPRINT_SPACING_PERCENTILE))
+        edge = int(min(cls.FOOTPRINT_MAX_RADIUS, math.ceil(float(np.median(allgaps)) / 2.0)))
+        # A cell can be s/sqrt(2) from its nearest pixel in a rotated lattice of
+        # spacing s (Chebyshev), so s/2 would leave pinholes: use 0.75 s.
+        radius = int(min(cls.FOOTPRINT_MAX_RADIUS, max(1, math.ceil(0.75 * spacing) + 1)))
+        return radius, edge
+
+    @staticmethod
+    def _bin_footprint(
+        lon: np.ndarray,
+        lat: np.ndarray,
+        lon_min: float,
+        lat_min: float,
+        dx: float,
+        dy: float,
+        width: int,
+        height: int,
+    ) -> np.ndarray:
+        """uint8 (height, width) grid, 1 where at least one input pixel falls."""
+        hit = np.zeros((height, width), dtype=np.uint8)
+        ix = np.clip(((lon - lon_min) / dx).astype(np.intp), 0, width - 1)
+        iy = np.clip(((lat - lat_min) / dy).astype(np.intp), 0, height - 1)
+        hit[iy, ix] = 1
+        return hit
+
+    @staticmethod
+    def _footprint_rows(
+        hit: np.ndarray, r0: int, r1: int, radius: int, edge: int = 0
+    ) -> np.ndarray:
+        """Boolean footprint for grid rows r0:r1: closing, then ``edge`` dilation."""
+        from scipy.ndimage import maximum_filter1d, minimum_filter1d
+
+        height = hit.shape[0]
+        m = 2 * radius + edge  # margin so both filters see real data at strip borders
+        a, b = max(0, r0 - m), min(height, r1 + m)
+        blk = hit[a:b]
+        size = 2 * radius + 1
+        blk = maximum_filter1d(blk, size, axis=0, mode="constant", cval=0)
+        blk = maximum_filter1d(blk, size, axis=1, mode="constant", cval=0)
+        blk = minimum_filter1d(blk, size, axis=0, mode="nearest")
+        blk = minimum_filter1d(blk, size, axis=1, mode="nearest")
+        if edge:
+            blk = maximum_filter1d(blk, 2 * edge + 1, axis=0, mode="constant", cval=0)
+            blk = maximum_filter1d(blk, 2 * edge + 1, axis=1, mode="constant", cval=0)
+        return blk[r0 - a : r1 - a].astype(bool)
+
     # ------------------------------------------------------------------ #
     # Public API                                                           #
     # ------------------------------------------------------------------ #
@@ -249,23 +337,48 @@ class GeoTIFFExporter:
         # triangulation is built once on a single consistent point set).
         valid = data_finite & np.isfinite(lat_flat) & np.isfinite(lon_flat)
         values = values[valid]
-        lat_flat = lat_flat[valid]
-        lon_flat = lon_flat[valid]
+        lat_valid = lat_flat[valid]
+        lon_valid = lon_flat[valid]
 
-        lat_min, lat_max = float(lat_flat.min()), float(lat_flat.max())
-        lon_min, lon_max = float(lon_flat.min()), float(lon_flat.max())
+        lat_min, lat_max = float(lat_valid.min()), float(lat_valid.max())
+        lon_min, lon_max = float(lon_valid.min()), float(lon_valid.max())
 
         res, width, height = self.plan_grid(lon_min, lon_max, lat_min, lat_max)
+        dx = (lon_max - lon_min) / width
+        dy = (lat_max - lat_min) / height
         # Pixel centres, consistent with the from_bounds transform below.
-        grid_lon = lon_min + (np.arange(width) + 0.5) * ((lon_max - lon_min) / width)
-        grid_lat = lat_min + (np.arange(height) + 0.5) * ((lat_max - lat_min) / height)
+        grid_lon = lon_min + (np.arange(width) + 0.5) * dx
+        grid_lat = lat_min + (np.arange(height) + 0.5) * dy
+
+        # Footprint of the real swath on the output grid (1 B/cell, <= 100 MB).
+        if lat.ndim == 2 and lat.shape == lon.shape:
+            radius, edge = self._footprint_radius(
+                np.asarray(lon, dtype=np.float64),
+                np.asarray(lat, dtype=np.float64),
+                valid.reshape(lat.shape),
+                dx,
+                dy,
+            )
+        else:
+            # Flattened input: no neighbour structure, estimate from density.
+            edge = 1
+            radius = int(
+                min(
+                    self.FOOTPRINT_MAX_RADIUS,
+                    max(2, math.ceil(math.sqrt(width * height / max(len(lat_valid), 1))) + 1),
+                )
+            )
+        footprint = self._bin_footprint(
+            lon_valid, lat_valid, lon_min, lat_min, dx, dy, width, height
+        )
+        lat_flat, lon_flat = lat_valid, lon_valid
 
         # Build the triangulation ONCE on the valid (lon, lat) points; all
         # channels share it.
         interp = LinearNDInterpolator(
             np.column_stack((lon_flat, lat_flat)), values
         )
-        del lat_flat, lon_flat, values  # interpolator keeps its own copies
+        del lat_flat, lon_flat, lat_valid, lon_valid, values  # interpolator keeps its own copies
 
         transform = from_bounds(
             west=lon_min,
@@ -303,6 +416,10 @@ class GeoTIFFExporter:
                 strip = interp(gx, gy)  # (rows, width) or (rows, width, bands)
                 if strip.ndim == 2:
                     strip = strip[:, :, np.newaxis]
+                # Nodata (NaN) outside the real swath: the interpolator alone
+                # fills the whole convex hull.
+                outside = ~self._footprint_rows(footprint, r0, r1, radius, edge)
+                strip = np.where(outside[:, :, np.newaxis], np.nan, strip)
                 # (rows, width, bands) -> (bands, rows, width), north-up flip
                 out = np.transpose(strip, (2, 0, 1))[:, ::-1, :].astype(np.float32)
                 dst.write(out, window=Window(0, height - r1, width, r1 - r0))

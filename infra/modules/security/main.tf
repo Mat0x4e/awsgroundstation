@@ -412,7 +412,7 @@ resource "aws_cloudtrail" "groundstation" {
   name                          = "${var.project_name}-${var.environment}-trail"
   s3_bucket_name                = aws_s3_bucket.cloudtrail.id
   include_global_service_events = true
-  is_multi_region_trail         = false
+  is_multi_region_trail         = true
   enable_log_file_validation    = true
   enable_logging                = true
   kms_key_id                    = aws_kms_key.groundstation.arn

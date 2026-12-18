@@ -80,11 +80,35 @@ The two Ground Station patterns need different security groups.
 | Pattern | Traffic origin | Security group |
 |---|---|---|
 | Ground Station agent | public addresses | ingress from the Ground Station prefix list |
-| Dataflow endpoint | private address of the Ground Station interface in the subnet | self-referencing UDP ingress and egress on the stream port; HTTPS egress |
+| Dataflow endpoint | private address of the Ground Station interface in the subnet | two groups, each referencing the other: UDP on the stream port; HTTPS egress on the receiver (next section) |
 
 A prefix-list rule never matches endpoint traffic, and a group without UDP egress drops it at the source interface.
 
 Routing has two parts. The only default route is on `eth0`, whose Elastic IP carries SSM, S3 and CloudWatch traffic; the default VPC has no NAT. On `eth1` a source-based rule sends replies from the dataflow address back out of `eth1`, with no default route there. DHCP order alone does not guarantee this: on one boot the default route appeared on `eth1` first and SSM timed out. A networkd drop-in removes it, and a health check verifies both properties on every PREPASS.
+
+## Network and IAM pattern of the dataflow endpoint
+
+The endpoint uses two security groups and its own IAM role, following the [AWS VPC configuration for a dataflow endpoint](https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.vpc-configuration.html).
+
+| Security group | Worn by | Rules |
+|---|---|---|
+| Endpoint group | the dataflow endpoint group, so the interface Ground Station creates | UDP on the stream port, in and out, only with the instance group |
+| Instance group | both interfaces of the receiver | UDP on the stream port, in and out, only with the endpoint group; HTTPS egress |
+
+The first design used one security group (self-referencing) and one IAM role for two jobs each. The security group served both the Ground Station interface and the receiver, and the role served the asynchronous S3 delivery and the endpoint. Each now has one job. The instance group admits UDP only from the endpoint group, so the public `eth0` is not exposed.
+
+The dataflow endpoint group has a dedicated role:
+
+- **Permissions:** create and delete network interface, create and delete network interface permission, and three `Describe` calls (subnets, VPCs, security groups) limited to the region. The create call is limited to the receiver subnet and the endpoint group. The role has no S3 or KMS access; those stay on the role of the asynchronous path.
+- **Trust:** `groundstation.amazonaws.com`, with `aws:SourceAccount` set to the account and `aws:SourceArn` matching `arn:aws:groundstation:<region>:<account>:dataflow-endpoint-group/*`. The wildcard stays because the group id does not exist when the role is created and changes at every replacement.
+
+### How it is proven
+
+The Ground Station interface exists only during a contact, so there is nothing to inspect between passes. CloudTrail shows the Ground Station session creating the interface and its permission under the dedicated role, then deleting the interface after the post-pass. Example: the creation came about 15 minutes before AOS, and the deletion about four minutes after the end of the post-pass.
+
+A dry run cannot exercise the trust conditions, because Ground Station assumes the role only at contact time. Two checks cover the rest. The network canary replays the recorded ClientHello from the same subnet with the endpoint group, which tests both security groups and the DDX reply. An IAM policy simulation tests the permissions of the role, and shows the shared role no longer allows the interface actions. Only a real contact exercises the trust conditions.
+
+Changing the role or the security groups replaces the dataflow endpoint group. The mission profile is not replaced: it references the endpoint by name and region, not by group id.
 
 ## Observability between the WAN and the listener
 DDX exposes per-stream statistics over a local REST interface: packets received, error, loss, drop and reorder counters, and an overview with `wanQuality` and `totalLost`. They are cumulative per boot, separate WAN-side from listener-side loss, and are stored by the finish step.
@@ -107,6 +131,7 @@ The DDX path delivers a full pass, and reprocessing from the stored RDR is avail
 - `docs/SYNC_PIPELINE.md`
 - `docs/DDX_AMI_INSPECTION.md`
 - `.kiro/specs/sync-receiver-ddx/design.md` (sections 1, 2, 5)
+- `.kiro/specs/d8-sg-role-split/design.md`
 - `docs/GLOSSARY.md`
 - `.kiro/skills/aws-ground-station/SKILL.md`
 - `.kiro/skills/aws-ground-station/SKILL.md` (DTLS, DDX and security group entries, formerly in `.kiro/steering/aws-knowledge.md`)

@@ -60,8 +60,7 @@ The script:
    see GPL rule below). `-v` sends polar2grid/satpy warnings to CloudWatch. The step is wrapped in
    `/usr/bin/time -v` when present, and the script logs peak memory afterwards from cgroup v2
    `memory.peak` (container total, includes page cache) and from the max RSS of the largest
-   process. Which of the two works in Batch on EC2 is [unverified] until the next run; the log
-   says "not available" for any source that is missing.
+   process. Both sources worked in Batch on EC2 (section 8); the log says "not available" for any source that is missing.
 3. Drops zero-byte `.tif` files left by a killed run before counting outputs.
 4. Converts each GeoTIFF to PNG with `gdal_translate`; retains GeoTIFF if ENABLE_GEOTIFF=true.
 5. Uploads to `products-p2g/` and emits `ProductsWritten` to CloudWatch AFTER the upload
@@ -69,15 +68,17 @@ The script:
 6. Fails loudly: exits non-zero if no non-empty file is produced for any requested product;
    also emits `VisualizationFailed` on any non-zero exit (via EXIT trap).
 7. Rejects bad products without uploading them (the other products are still uploaded):
-   - Degenerate (exit 6): a 5% decimated XYZ dump is read; over valid pixels (alpha != 0) every
-     non-alpha channel must have more than one distinct value.
+   - Degenerate (exit 6): a 5% decimated XYZ dump is read per band (`gdal_translate -b N`, because
+     the XYZ driver writes band 1 only); over valid pixels (alpha != 0) every non-alpha channel must
+     have more than one distinct value.
    - Granule mismatch (exit 8): SDR_GRANULES = distinct `_dYYYYMMDD_tHHMMSSS_` keys over all
      `SV*.h5` files. For each product the granules having every file family it reads (night_fog:
      SVM12, SVM15, SVM16 + GMTCO or GMODO) must equal SDR_GRANULES. Derived from the input files
      because satpy does not report the granules it used; a granule with an SDR file but no
      matching GEO file would otherwise silently shrink the product.
-   The checks were exercised with stub binaries only (`tests/test_p2g_render.py`); the real
-   `gdalinfo` / `gdal_translate -of XYZ` calls are [unverified] until the next Batch run.
+   The checks are unit-tested with stub binaries (`tests/test_p2g_render.py`) and were run for real
+   on contact #11 (section 8). The first real run exposed a false positive on multi-band output,
+   fixed in 032bb2d.
 
 #### Product choices
 
@@ -96,7 +97,7 @@ The script:
   r = 0.998 between m15 and i05 on contact #11 (`.agents/tasks/p2g-night/report.md`,
   section 4). We keep m15 as the thermal cross-check against the nasa branch. If 375 m detail is
   wanted later, run i05 on a finer grid (`--grid-coverage` / a user grid), not the default.
-  Sources: M15 centre 10.76 um and M16 12.01 um from satpy 0.60.0 iirs_sdr.yaml; the I-band /
+  Sources: M15 centre 10.76 um and M16 12.01 um from satpy 0.60.0 viirs_sdr.yaml; the I-band /
   M-band roles are the standard VIIRS band specification, not re-fetched for this change [unverified].
 
 The script is shaped to drop into `render_entrypoint.sh` as a third branch value. See
@@ -283,9 +284,67 @@ Validation results: `terraform validate` passed; `terraform fmt -check -recursiv
 
 ## 8. Contact B results
 
-_To be filled after the Batch job runs. See `docs/OPERATOR_RUNBOOK.md` step 4 for the
-comparison procedure._
+Run on contact #11 (`b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3`, 2026/12/18), account 471112743408,
+eu-central-1, queue `groundstation-noaa20-agg-queue`, job definition `groundstation-noaa20-p2g`
+revision 1. Evidence: `.agents/tasks/p2g-improve/run-evidence.md`.
 
-Products to cover: night fog, DNB (adaptive_dnb), thermal (M15). Night Microphysics and I05
-were dropped (section 2.2). Format: GeoTIFF + PNG from p2g; PNG + GeoTIFF + JSON from nasa branch. Memory use
-against the 30720 MiB job limit.
+### 8.1 Runs
+
+| Job | Image | Products | Result |
+|---|---|---|---|
+| `p2g-c11-step4` (524e91a4) | first build | night_microphysics night_fog adaptive_dnb m15 i05 (job-definition default) | FAILED, exit 6. adaptive_dnb, m15, i05 uploaded (6 files). night_microphysics and night_fog rejected as degenerate. |
+| `p2g-c11-step4b` (cfcaf98d) | build c15336e8, source 032bb2d | adaptive_dnb night_fog m15 (overridden) | SUCCEEDED. 6 fresh objects, `ProductsWritten` count=6. |
+
+Step4b's product list was overridden at submit because the job definition (Terraform, revision 1)
+still defaults to the old five products. Changing that default needs a Terraform change, not done here.
+
+### 8.2 night_microphysics: dropped until further notice (owner, 2026-12-18)
+
+The VIIRS composite is `DNB, M12, M15` with the generic BT-difference stretch (satpy#1660). Output
+is degenerate: R constant 170, G constant 255. In step4 the gate reported 3 distinct values on
+channel 1 (R). The cause is consistent with the run but not confirmed by it: the log has no
+satpy composite lines (only the `polar2grid -v` command line), so the "DNB, M12, M15" prerequisite
+check is unconfirmed by log. The diagnosis rests on the satpy 0.60.0 and polar2grid 3.3.0 wheels
+(section 2.2, `.agents/tasks/p2g-improve/diagnosis.md`).
+
+### 8.3 Default product list
+
+Script default: `night_fog adaptive_dnb m15`. Deployed job definition default is still
+`night_microphysics night_fog adaptive_dnb m15 i05` until a Terraform change lands; override
+`P2G_PRODUCTS` at submit meanwhile. Stale objects from the 08:22 run (night_microphysics, night_fog)
+and the 10:29 run (i05) remain under `products-p2g/2026/12/18/<contact>/`; none was deleted.
+
+### 8.4 Peak memory (job limit 30720 MiB)
+
+| Run | Products | cgroup `memory.peak` (incl. page cache, upper bound) | Max RSS, largest process (`/usr/bin/time -v`) |
+|---|---|---|---|
+| step4 | 5 | 27019 MiB | 21020 MiB |
+| step4b | 3 | 23858 MiB | 17855 MiB |
+
+Both sources work in Batch on EC2. Size memory from the RSS figure. The five-product run left about
+3.7 GiB of headroom on the cgroup figure, so do not add products without raising the limit.
+
+### 8.5 Granule rule and checks
+
+9 SDR granules in the input set. `granule check ok` (9 of 9) for night_fog, adaptive_dnb, m15 and
+i05. night_microphysics was skipped (unknown file families), moot after the drop. The rule counts
+input files per granule, not granules satpy used (proxy, see section 2.2).
+
+### 8.6 Degenerate-output gate
+
+First run: false positive. `gdal_translate -of XYZ` writes band 1 only, so every RGB product showed
+"1 distinct value" on channels 2 and 3 and night_fog was rejected, although the file is good
+(independent rasterio read of the earlier night_fog TIFF: R 230, G 250, B 237 distinct values).
+Fixed in 032bb2d (one dump per band, `-b N`) with tests that mimic the XYZ driver. Second run:
+
+| Product | Channel distinct values | Valid decimated pixels |
+|---|---|---|
+| adaptive_dnb | 256 | 242438 |
+| night_fog | 231 / 250 / 237 | 210543 |
+| m15 | 129 | 210543 |
+
+### 8.7 Outputs
+
+Fresh in step4b (GeoTIFF + PNG): adaptive_dnb, m15, night_fog (PNG 69.6 MB, TIF 171 MB).
+Side-by-side comparison against the nasa branch follows `docs/OPERATOR_RUNBOOK.md` step 4 and is
+not part of this update.

@@ -47,7 +47,7 @@ variable "cmgdem_sha256" {
 variable "default_products" {
   description = "Default P2G_PRODUCTS baked into the job definition (space-separated Polar2Grid product ids); overridable per job"
   type        = string
-  default     = "night_microphysics night_fog adaptive_dnb m15 i05"
+  default     = "adaptive_dnb night_fog m15"
 }
 
 variable "tags" {

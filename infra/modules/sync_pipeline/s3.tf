@@ -2,16 +2,11 @@
 # Logging bucket (SSE-S3 — S3 access logging does not support KMS)
 # ─────────────────────────────────────────────────────────────
 
-# checkov:skip=CKV2_AWS_62: Event notifications not needed on this bucket —
-# this pipeline is triggered by Ground Station contact-state EventBridge
-# events and direct Step Functions invocation, not S3 events (see eventbridge.tf)
-# checkov:skip=CKV_AWS_144: Single-region deployment by design — satellite data
-# is processed in eu-central-1 only; cross-region replication adds unnecessary cost
-# checkov:skip=CKV_AWS_145: S3 access logging does not support KMS-SSE as destination
-# encryption — AES256 (SSE-S3) is the required encryption for log delivery buckets
-# checkov:skip=CKV_AWS_21: Versioning not needed on access logs bucket —
-# logs are append-only and expire after 90 days via lifecycle rule
 resource "aws_s3_bucket" "sync_output_logs" {
+  # checkov:skip=CKV2_AWS_62: no S3 event notifications needed; the pipeline is triggered by Ground Station contact-state EventBridge events and direct Step Functions invocation.
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
+  # checkov:skip=CKV_AWS_145: S3 access log delivery does not support SSE-KMS on the target bucket; AES256 (SSE-S3) is required.
+  # checkov:skip=CKV_AWS_21: versioning not needed on an access logs bucket; logs are append-only and expire after 90 days via lifecycle rule.
   bucket        = "${var.project_name}-sync-output-logs-${var.account_id}"
   force_destroy = false
 
@@ -112,12 +107,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "sync_output_logs" {
 # and products/{date}/{contact_id}/.
 # ─────────────────────────────────────────────────────────────
 
-# checkov:skip=CKV2_AWS_62: Event notifications not needed on this bucket —
-# this pipeline is triggered by Ground Station contact-state EventBridge
-# events and direct Step Functions invocation, not S3 events (see eventbridge.tf)
-# checkov:skip=CKV_AWS_144: Single-region deployment by design — satellite data
-# is processed in eu-central-1 only; cross-region replication adds unnecessary cost
 resource "aws_s3_bucket" "sync_output" {
+  # checkov:skip=CKV2_AWS_62: no S3 event notifications needed; the pipeline is triggered by Ground Station contact-state EventBridge events and direct Step Functions invocation.
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
   bucket        = "${var.project_name}-sync-output-${var.account_id}"
   force_destroy = false
 

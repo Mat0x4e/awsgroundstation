@@ -232,6 +232,7 @@ resource "aws_iam_instance_profile" "receiver_ec2" {
 # are deliberately not hash-pinned here (design 5.2). RT-STPS is NOT installed
 # here: it runs in the shared Batch aggregation job.
 resource "aws_instance" "receiver" {
+  # checkov:skip=CKV_AWS_135: no explicit ebs_optimized; this instance type is EBS-optimized by default, and changing the attribute on a live instance is not worth the stop/start risk.
   ami           = var.receiver_ami_id
   instance_type = var.receiver_instance_type
 
@@ -363,6 +364,7 @@ resource "aws_network_interface_attachment" "receiver" {
 # aws_eip_association (it references the instance); aws_eip has no instance
 # argument and is not updated, so the stale-instance failure cannot recur.
 resource "aws_eip" "receiver" {
+  # checkov:skip=CKV2_AWS_19: the EIP is attached through aws_eip_association.receiver, kept separate on purpose (see the comment above) so an instance replacement does not touch the EIP.
   domain = "vpc"
 
   tags = merge(var.tags, {

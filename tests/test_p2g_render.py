@@ -63,18 +63,69 @@ case "${STUB_P2G:-ok}" in
 esac
 """
 
+# STUB_DEGEN=<product>: that product decimates to constant colour channels (R=170, G=255,
+# like the real night_microphysics defect); every other product varies. Alpha is band 4.
 _GDAL_STUB = """#!/bin/bash
 echo "gdal_translate $*" >> "$STUB_LOG"
-for a in "$@"; do last="$a"; done
-echo png > "$last"
+for a in "$@"; do last="$a"; prev2="$prev"; prev="$a"; done
+case " $* " in
+  *" XYZ "*)
+    src="$prev2"
+    for i in 1 2 3 4 5 6; do
+      if [ -n "${STUB_DEGEN:-}" ] && [[ "$src" == *"_${STUB_DEGEN}_"* ]]; then
+        echo "$i 0 170 255 $((i * 10)) 255"
+      else
+        echo "$i 0 $((i * 7)) $((i * 11)) $((i * 13)) 255"
+      fi
+    done > "$last"
+    echo "$i 1 0 0 0 0" >> "$last";;
+  *) echo png > "$last";;
+esac
 exit 0
 """
 
+_GDALINFO_STUB = """#!/bin/bash
+echo "gdalinfo $*" >> "$STUB_LOG"
+echo "Band 1 Block=10x1 Type=Byte, ColorInterp=Red"
+echo "Band 2 Block=10x1 Type=Byte, ColorInterp=Green"
+echo "Band 3 Block=10x1 Type=Byte, ColorInterp=Blue"
+echo "Band 4 Block=10x1 Type=Byte, ColorInterp=Alpha"
+exit 0
+"""
 
-def _run(tmp_path: Path, *, p2g: str = "ok", extra_env=None, drop=()):
+# /usr/bin/time -v stand-in: -o FILE, then runs the command and records a max RSS.
+_TIME_STUB = """#!/bin/bash
+echo "time $*" >> "$STUB_LOG"
+shift; shift; out="$1"; shift
+"$@"; rc=$?
+echo "Maximum resident set size (kbytes): 2048000" > "$out"
+exit $rc
+"""
+
+
+_FAMILIES = ("SVM12", "SVM15", "SVM16", "SVDNB", "GMTCO", "GDNBO")
+
+
+def _make_sdr(sdr_dir: Path, granules=3, omit=()):
+    """Fake downloaded SDR/GEO files: one per family per granule (omit = (family, index))."""
+    sdr_dir.mkdir(parents=True, exist_ok=True)
+    for g in range(granules):
+        for fam in _FAMILIES:
+            if (fam, g) in omit:
+                continue
+            (sdr_dir / f"{fam}_j01_d20261213_t01234{g}7_e0124_b1_c2026_noaa_ops.h5").write_text("x")
+
+
+def _run(tmp_path: Path, *, p2g: str = "ok", extra_env=None, drop=(), omit=(), granules=3, time_stub=True,
+         cgroup_peak=True):
     stubs = tmp_path / "stubs"
     stubs.mkdir()
-    for name, body in (("aws", _AWS_STUB), ("polar2grid", _P2G_STUB), ("gdal_translate", _GDAL_STUB)):
+    _make_sdr(tmp_path / "in" / "sdr", granules=granules, omit=omit)
+    peak = tmp_path / "memory.peak"
+    if cgroup_peak:
+        peak.write_text("3221225472\n")
+    for name, body in (("aws", _AWS_STUB), ("polar2grid", _P2G_STUB), ("gdal_translate", _GDAL_STUB),
+                       ("gdalinfo", _GDALINFO_STUB), ("faketime", _TIME_STUB)):
         f = stubs / name
         f.write_text(body, newline="\n")
         f.chmod(0o755)
@@ -84,6 +135,8 @@ def _run(tmp_path: Path, *, p2g: str = "ok", extra_env=None, drop=()):
         "PATH": f"{stubs.as_posix()}{os.pathsep}{os.environ['PATH']}",
         "STUB_LOG": log.as_posix(),
         "STUB_P2G": p2g,
+        "P2G_TIME_BIN": (stubs / "faketime").as_posix() if time_stub else (tmp_path / "no-such-time").as_posix(),
+        "P2G_CGROUP_PEAK_FILE": peak.as_posix(),
         "RENDER_IN_DIR": (tmp_path / "in").as_posix(),
         "RENDER_OUT_DIR": (tmp_path / "out").as_posix(),
         "RENDER_STATE_DIR": (tmp_path / "state").as_posix(),
@@ -128,8 +181,8 @@ def test_polar2grid_is_separate_cli_full_pass_geotiff(tmp_path):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     p2g = [c for c in calls if c.startswith("polar2grid ")][0]
     assert "-r viirs_sdr" in p2g and "-w geotiff" in p2g
-    for prod in ("night_microphysics", "night_fog", "adaptive_dnb", "m15", "i05"):
-        assert prod in p2g
+    assert p2g.split(" -p ")[1].split(" -f ")[0].split() == ["night_fog", "adaptive_dnb", "m15"]
+    assert "night_microphysics" not in p2g and "i05" not in p2g
     assert "--num-granules" not in p2g and "-g " not in p2g  # full pass, no granule cap
 
 
@@ -226,3 +279,70 @@ def test_dockerfile_pins_and_sets_satpy_data_dir():
     assert "polar2grid=3.3.0" in docker and "satpy=0.60.0" in docker
     assert "SATPY_DATA_DIR" in docker and "modifiers/CMGDEM.hdf" in docker
     assert "sha256sum -c" in docker
+
+
+@needs_bash
+def test_polar2grid_runs_verbose(tmp_path):
+    proc, calls, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    p2g = [c for c in calls if c.startswith("polar2grid ")][0]
+    assert p2g.split()[1] == "-v"
+
+
+@needs_bash
+def test_degenerate_product_fails_and_is_not_uploaded(tmp_path):
+    """A constant-channel product (night_microphysics-like R=170/G=255) must not ship."""
+    proc, calls, out_dir = _run(tmp_path, extra_env={"STUB_DEGEN": "night_fog"})
+    assert proc.returncode == 6, proc.stdout + proc.stderr
+    names = sorted(p.name for p in out_dir.iterdir())
+    assert not any("night_fog" in n for n in names)
+    assert any("m15" in n for n in names) and any("adaptive_dnb" in n for n in names)
+    assert len(_sync_out(calls)) == 1  # the healthy products are still uploaded
+    assert any("VisualizationFailed" in c for c in calls)
+    assert "degenerate product night_fog" in proc.stdout
+
+
+@needs_bash
+def test_healthy_products_pass_variation_check(tmp_path):
+    proc, _, out_dir = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stdout.count("variation check ok") == 3
+    assert len(list(out_dir.glob("*.png"))) == 3
+
+
+@needs_bash
+def test_peak_memory_logged_from_cgroup_and_time(tmp_path):
+    proc, calls, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "cgroup memory.peak" in proc.stdout and "3072 MiB" in proc.stdout
+    assert "/usr/bin/time -v" in proc.stdout and "2000 MiB" in proc.stdout
+    assert any(c.startswith("time -v -o") and " polar2grid " in c for c in calls)
+
+
+@needs_bash
+def test_peak_memory_sources_missing_are_logged_not_fatal(tmp_path):
+    proc, _, _ = _run(tmp_path, time_stub=False, cgroup_peak=False)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stdout.count("not available") == 2
+
+
+@needs_bash
+def test_granule_mismatch_fails_and_product_not_uploaded(tmp_path):
+    """Granule 1 has no GMTCO: m15 and night_fog would silently use 2 of 3 granules."""
+    proc, calls, out_dir = _run(tmp_path, omit=(("GMTCO", 1),))
+    assert proc.returncode == 8, proc.stdout + proc.stderr
+    names = sorted(p.name for p in out_dir.iterdir())
+    assert not any("m15" in n or "night_fog" in n for n in names)
+    assert any("adaptive_dnb" in n for n in names)  # DNB uses GDNBO, complete
+    assert "granule mismatch for m15: 2 usable of 3" in proc.stdout
+    assert "granule check ok for adaptive_dnb: 3 of 3" in proc.stdout
+    assert any("VisualizationFailed" in c for c in calls)
+
+
+@needs_bash
+def test_granule_check_counts_sdr_granules_from_any_family(tmp_path):
+    """SDR_GRANULES is the union over all SV*.h5: a granule present only as SVDNB still counts."""
+    proc, _, _ = _run(tmp_path, omit=(("SVM15", 2), ("SVM12", 2), ("SVM16", 2), ("GMTCO", 2)))
+    assert proc.returncode == 8, proc.stdout + proc.stderr
+    assert "SDR granules in input set: 3" in proc.stdout
+    assert "granule mismatch for night_fog: 2 usable of 3" in proc.stdout

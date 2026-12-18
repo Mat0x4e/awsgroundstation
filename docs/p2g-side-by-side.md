@@ -50,19 +50,54 @@ taken to adopt Polar2Grid permanently, the two images can be re-evaluated at tha
 (INPUT_BUCKET, INPUT_PREFIX, CONTACT_ID, CONTACT_DATE, KMS_KEY_ID, ENABLE_GEOTIFF) and uses the
 same `products-p2g/` output prefix convention.
 
-Default products: `night_microphysics night_fog adaptive_dnb m15 i05`.
+Default products: `night_fog adaptive_dnb m15`. `night_microphysics` and `i05` were dropped (see
+"Product choices" below).
 
 The script:
 1. Syncs the widened SDR/GEO set from S3 (adds SVM07, SVM11, SVM12, SVM16, SVDNB, GDNBO vs
    the nasa branch include list).
-2. Runs `polar2grid -r viirs_sdr -w geotiff -p <products> -f <dir>` (CLI invocation only;
-   see GPL rule below).
+2. Runs `polar2grid -v -r viirs_sdr -w geotiff -p <products> -f <dir>` (CLI invocation only;
+   see GPL rule below). `-v` sends polar2grid/satpy warnings to CloudWatch. The step is wrapped in
+   `/usr/bin/time -v` when present, and the script logs peak memory afterwards from cgroup v2
+   `memory.peak` (container total, includes page cache) and from the max RSS of the largest
+   process. Which of the two works in Batch on EC2 is [unverified] until the next run; the log
+   says "not available" for any source that is missing.
 3. Drops zero-byte `.tif` files left by a killed run before counting outputs.
 4. Converts each GeoTIFF to PNG with `gdal_translate`; retains GeoTIFF if ENABLE_GEOTIFF=true.
 5. Uploads to `products-p2g/` and emits `ProductsWritten` to CloudWatch AFTER the upload
    (dispatch-vs-completion rule).
 6. Fails loudly: exits non-zero if no non-empty file is produced for any requested product;
    also emits `VisualizationFailed` on any non-zero exit (via EXIT trap).
+7. Rejects bad products without uploading them (the other products are still uploaded):
+   - Degenerate (exit 6): a 5% decimated XYZ dump is read; over valid pixels (alpha != 0) every
+     non-alpha channel must have more than one distinct value.
+   - Granule mismatch (exit 8): SDR_GRANULES = distinct `_dYYYYMMDD_tHHMMSSS_` keys over all
+     `SV*.h5` files. For each product the granules having every file family it reads (night_fog:
+     SVM12, SVM15, SVM16 + GMTCO or GMODO) must equal SDR_GRANULES. Derived from the input files
+     because satpy does not report the granules it used; a granule with an SDR file but no
+     matching GEO file would otherwise silently shrink the product.
+   The checks were exercised with stub binaries only (`tests/test_p2g_render.py`); the real
+   `gdalinfo` / `gdal_translate -of XYZ` calls are [unverified] until the next Batch run.
+
+#### Product choices
+
+- **night_microphysics dropped.** In satpy 0.60.0 and polar2grid 3.3.0 the VIIRS recipe is
+  `DNB, M12, M15` and no VIIRS enhancement exists, so the generic BT-difference stretch
+  (R -4..2, G 0..10, B 243..293 K) is applied to a DNB radiance and an M12 temperature. Result on
+  contact #11: R constant 170, G constant 255. Known upstream bug pytroll/satpy#1660 (open on
+  2026-12-18). `night_fog` already uses the EUMETSAT-style prerequisites (M16-M15, M15-M12, M15)
+  with a working stretch, and `adaptive_dnb` carries the DNB content. Evidence:
+  `.agents/tasks/p2g-improve/diagnosis.md`. A user composite via `--extra-config-path` could fix
+  it; it was not tried [unverified], so it is not shipped.
+- **m15 kept, i05 dropped (project choice).** I05 is the 375 m imagery thermal band.
+  M15 (10.76 um) is the 750 m narrow band used for quantitative brightness temperature, and
+  with M16 for split-window products (the basis of `night_fog`). Polar2Grid's default
+  `wgs84_fit` grid (~0.0057 deg, about 630 m) discards I05's extra resolution: measured
+  r = 0.998 between m15 and i05 on contact #11 (`.agents/tasks/p2g-night/report.md`,
+  section 4). We keep m15 as the thermal cross-check against the nasa branch. If 375 m detail is
+  wanted later, run i05 on a finer grid (`--grid-coverage` / a user grid), not the default.
+  Sources: M15 centre 10.76 um and M16 12.01 um from satpy 0.60.0 iirs_sdr.yaml; the I-band /
+  M-band roles are the standard VIIRS band specification, not re-fetched for this change [unverified].
 
 The script is shaped to drop into `render_entrypoint.sh` as a third branch value. See
 section 4 for how that migration would work.
@@ -102,7 +137,9 @@ The new job definition `groundstation-noaa20-p2g`:
 - Command: `/bin/bash /opt/scripts/viirs/p2g_render.sh`.
 - 1 attempt, 7200 s timeout.
 - Default environment: `INPUT_BUCKET` = sync bucket, `KMS_KEY_ID`, `ENABLE_GEOTIFF=true`,
-  `P2G_PRODUCTS` = `night_microphysics night_fog adaptive_dnb m15 i05`.
+  `P2G_PRODUCTS` = `night_microphysics night_fog adaptive_dnb m15 i05` (the Terraform variable
+  `default_products` still carries this old value; this task made no Terraform change, so override
+  `P2G_PRODUCTS=night_fog adaptive_dnb m15` at submit time until the variable is updated).
 - Per-contact overrides at submit time: `INPUT_PREFIX`, `CONTACT_ID`, `CONTACT_DATE`.
 - Queue: `groundstation-noaa20-agg-queue` (existing; no new queue added).
 
@@ -249,6 +286,6 @@ Validation results: `terraform validate` passed; `terraform fmt -check -recursiv
 _To be filled after the Batch job runs. See `docs/OPERATOR_RUNBOOK.md` step 4 for the
 comparison procedure._
 
-Products to cover: Night Microphysics (DNB + M12 + M15), night fog, DNB (adaptive_dnb), thermal
-(M15 / I5). Format: GeoTIFF + PNG from p2g; PNG + GeoTIFF + JSON from nasa branch. Memory use
+Products to cover: night fog, DNB (adaptive_dnb), thermal (M15). Night Microphysics and I05
+were dropped (section 2.2). Format: GeoTIFF + PNG from p2g; PNG + GeoTIFF + JSON from nasa branch. Memory use
 against the 30720 MiB job limit.

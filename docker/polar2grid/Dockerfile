@@ -23,8 +23,9 @@ FROM mambaorg/micromamba:1.5.10
 USER root
 
 # AWS CLI v2 (S3 sync + CloudWatch metrics), same method as the render image.
+# The apt package 'time' provides /usr/bin/time -v (max RSS printed by p2g_render.sh after the polar2grid step).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl unzip ca-certificates \
+        curl unzip ca-certificates time \
     && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip \
     && unzip -q /tmp/awscliv2.zip -d /tmp \
     && /tmp/aws/install \

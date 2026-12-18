@@ -39,3 +39,8 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "kms_key_arn" {
+  description = "ARN of the KMS key used to encrypt the Lambda log group"
+  type        = string
+}

@@ -945,3 +945,27 @@ will be dark or empty; the thermal composite and the DNB are the meaningful prod
 - `ProductsWritten` returned no datapoint for this contact id in the query used (to recheck; the products
   are present).
 - D8 gate for Step C (task 12.1): **met.** Step C needs its own plan, agreement and apply (second PR).
+
+### DR-2 Step C (task 13), 2026-12-18
+
+- **Gate (12.1):** met by contact #11 (X-ENI created and deleted by the new role in the endpoint SG).
+- **Freeze check (13.1, all profiles, just before the apply):** 0 contacts in SCHEDULED/SCHEDULING/PREPASS/PASS/POSTPASS from now-1 h to now+6.9 days.
+- **Plan (13.2):** targeted on `module.sync_pipeline[0].aws_security_group.receiver` and
+  `module.security.aws_iam_role_policy.groundstation` (this branch does not contain the Polar2Grid
+  trial module applied from `feat/p2g-side-by-side`; an untargeted plan would propose destroying it).
+  0 to add, 2 to change, 0 to destroy: the two `self = true` UDP 55888 rules removed; statements
+  `DataflowEndpointEni` and `DataflowEndpointDescribe` removed; S3 and KMS statements unchanged.
+- **Agreement (13.3):** the owner answered "Apply Step C plan."
+- **Apply:** 0 added, 2 changed, 0 destroyed; plan file deleted; targeted re-plan No changes.
+
+| Check | Evidence | Result |
+|-------|----------|--------|
+| Shared role (async S3 recording) | `simulate-principal-policy` on `groundstation-noaa20-demo-groundstation-role`: `s3:PutObject` and `s3:GetBucketLocation` on the reception bucket, `kms:GenerateDataKey` and `kms:Decrypt` on the pipeline key `allowed`; `ec2:CreateNetworkInterface`, `CreateNetworkInterfacePermission`, `DeleteNetworkInterface`, `DescribeSubnets` `implicitDeny` (8/8) | PASS |
+| Instance SG `sg-0700b5a896be51fd0` | ingress UDP 55888 from `sg-0e2a34995c3538b13`; egress UDP 55888 to `sg-0e2a34995c3538b13`, TCP 443 to 0.0.0.0/0; no self rule | PASS |
+| Endpoint SG `sg-0e2a34995c3538b13` | ingress and egress UDP 55888 with `sg-0700b5a896be51fd0` only | PASS |
+| Cold start `dryrun-D8-C1` | real `receiver_arm` from `stopped`: 88.8 s | PASS |
+| Canary replay | 55888: `pass`, 48-byte HelloVerifyRequest from `172.31.23.74:55888`, 6.6 ms; 55999: `no_reply` | PASS |
+| End state | receiver `stopped` | PASS |
+
+Residual: the async path (S3 recording under the shared role) is proven only by simulation until the
+next async contact (deviation row 7).

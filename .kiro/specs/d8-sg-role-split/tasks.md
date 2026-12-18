@@ -249,24 +249,24 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     `terraform` (plan).
     - _Requirements: R7.1, R7.3_
 
-- [ ] 13. **Step C - cleanup (GATED on 12.1; skipped or reordered per OQ-1)**
-  - [ ] 13.1 Freeze check for ALL mission profiles (R4.4): no contact in SCHEDULED, SCHEDULING,
+- [x] 13. **Step C - cleanup (GATED on 12.1; skipped or reordered per OQ-1)**
+  - [x] 13.1 Freeze check for ALL mission profiles (R4.4): no contact in SCHEDULED, SCHEDULING,
     PREPASS, PASS, POSTPASS. Delegate: orchestrator (read-only). Verify: output quoted.
     - _Requirements: R4.4_
-  - [ ] 13.2 Terraform (plan-only), delegate: `terraform`: `ec2.tf` remove the two `self = true`
+  - [x] 13.2 Terraform (plan-only), delegate: `terraform`: `ec2.tf` remove the two `self = true`
     rules from `aws_security_group.receiver`; `modules/security/main.tf` remove the statements
     `DataflowEndpointEni` and `DataflowEndpointDescribe` from `aws_iam_role_policy.groundstation`.
     `python`: extend the guard test (no `self = true` on the instance SG; the shared role policy
     has no `ec2:` action) with revert checks. Verify: validate, fmt, guard test, Checkov, full
     pytest green. Expected plan: **0 add, 2 change, 0 destroy** (design 7 Step C).
     - _Requirements: R5.3, R9.1_
-  - [ ] 13.3 **CHECKPOINT - plan summary and OWNER AGREEMENT (blocking), APPLY, re-plan = No
+  - [x] 13.3 **CHECKPOINT - plan summary and OWNER AGREEMENT (blocking), APPLY, re-plan = No
     changes.** Same procedure as 6.1-6.3 with `$env:TEMP\d8-c.approved.tfplan`. Verify:
     `simulate-principal-policy`: the shared role still `allowed` for `s3:PutObject` on the
     reception bucket and the `kms:` actions, `implicitDeny` for the ENI actions; rule read-back shows
     no self rule; canary replay `pass`; receiver left `stopped`.
     - _Requirements: R4.5, R5.3, R5.5, R8_
-  - [ ] 13.4 DR-2 run log addendum for Step C (docs): result and the first-contact evidence from 12.1.
+  - [x] 13.4 DR-2 run log addendum for Step C (docs): result and the first-contact evidence from 12.1.
     Delegate: `docs`.
     - _Requirements: R6.1, R11.2_
 

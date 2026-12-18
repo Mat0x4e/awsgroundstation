@@ -234,8 +234,8 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 
 ## Stage 5 - Gated: first contact on the new role, then Step C
 
-- [ ] 12. **First contact after Step B (GATED - the owner books; this task books nothing)**
-  - [ ] 12.1 When the owner reserves a sync contact (full pass, D5): watch it. At about PREPASS minus
+- [x] 12. **First contact after Step B (GATED - the owner books; this task books nothing)**
+  - [x] 12.1 When the owner reserves a sync contact (full pass, D5): watch it. At about PREPASS minus
     5 minutes read CloudTrail for `CreateNetworkInterface` / `CreateNetworkInterfacePermission` by
     `AWSGroundStationSession` of the NEW role with `groupSet` = the endpoint SG; confirm the X-ENI
     exists in `describe-network-interfaces`. After the pass: `describe-contact` `COMPLETED`, the

@@ -924,3 +924,24 @@ rollback proposal).
 
 **Imagery expectation:** a night pass, so the reflective bands (true colour, I1/I2/I3 false colour)
 will be dark or empty; the thermal composite and the DNB are the meaningful products.
+
+### Result (verified by evidence, 2026-12-18)
+
+| Stage | Evidence | Result |
+|-------|----------|--------|
+| Ground Station | `describe-contact`: `COMPLETED`, no error | PASS |
+| **D8: X-ENI under the new role** | CloudTrail 01:08:43 UTC (about 14.8 min before AOS): `CreateNetworkInterface` by `groundstation-noaa20-demo-groundstation-dfeg-role`, `groupSet` = `sg-0e2a34995c3538b13`, subnet `subnet-06696708fc235f51e`, ENI `eni-0c29ae917e8948dd0`, no error; `CreateNetworkInterfacePermission` same time, same role, no error; `DeleteNetworkInterface` of the same ENI 01:41:54 UTC by the same role | **PASS - DR-2 residual row 1 validated live (trust conditions and scoped ARNs accepted)** |
+| DDX (DTLS session) | `ddx-streamStatuses.json`: `wanProtocol = IRP`, errored/dropped/reordered/duplicated/lost 0, `wanRtt` 5 ms | PASS |
+| Listener | `segment.json`: 1 382 478 packets = 1 382 478 frames (1.42 GB), drops 0, padded 0, `contact_source = tag`, opened 01:23:27, closed 01:42:04 | PASS |
+| Upload | evidence, raw (1.45 GB) and cadu (1.42 GB) at 01:42 UTC | PASS |
+| Aggregation (shared chain) | RT-STPS: RVIRS 266 MB, RCRIS, RATMS; CSPP: 234 SDR/GEO files; `sdr_status.json`: 10 granules, 9 ok, 1 failed (`partial`). The failed granule `J01004782289378` is the first of the pass: `ProSdrViirsGeoController` "CMN GEO set up ephemeris and attitude failure" (not an OOM kill) | PARTIAL |
+| State machine | `AggregationDegraded` guard -> execution FAILED by design ("partial products uploaded and rendered, see SNS"), after `MarkGranulesLost` and `StartVisualization` | Expected behaviour of the guard |
+| Visualization | `products/2026/12/18/b02cfe5a-.../`: thermal PNG (2.9 MB), GeoTIFF (400 MB), JSON, 02:16 UTC; orbit 47056, lat 33.0-82.7, lon -33.6 to 74.0; no reflective composite (night pass) | PASS (thermal) |
+| Receiver end state | `stopped` | PASS |
+
+**Observations.**
+- The opening-granule loss recurs (pattern of earlier passes): here it is a geolocation set-up failure on
+  ephemeris/attitude for the first granule, a more specific symptom than before. Cause not proven.
+- `ProductsWritten` returned no datapoint for this contact id in the query used (to recheck; the products
+  are present).
+- D8 gate for Step C (task 12.1): **met.** Step C needs its own plan, agreement and apply (second PR).

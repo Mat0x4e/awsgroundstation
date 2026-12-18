@@ -411,6 +411,7 @@ resource "aws_cloudtrail" "groundstation" {
   s3_bucket_name                = aws_s3_bucket.cloudtrail.id
   include_global_service_events = true
   is_multi_region_trail         = false
+  enable_log_file_validation    = true
   enable_logging                = true
   kms_key_id                    = aws_kms_key.groundstation.arn
 
@@ -426,6 +427,8 @@ resource "aws_cloudtrail" "groundstation" {
 
 # S3 bucket for CloudTrail logs
 resource "aws_s3_bucket" "cloudtrail" {
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
+  # checkov:skip=CKV2_AWS_62: no S3 event notifications needed on the CloudTrail log bucket.
   bucket = "${var.project_name}-${var.environment}-cloudtrail-${data.aws_caller_identity.current.account_id}"
   # force_destroy intentionally omitted (default: false).
   # The CloudTrail audit log store must not be casually destroyable; destroying
@@ -446,6 +449,22 @@ resource "aws_s3_bucket_versioning" "cloudtrail" {
 
   versioning_configuration {
     status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
+  bucket     = aws_s3_bucket.cloudtrail.id
+  depends_on = [aws_s3_bucket_versioning.cloudtrail]
+
+  # Audit logs are kept forever (no expiration); only abort stale multipart uploads.
+  rule {
+    id     = "abort-incomplete-multipart"
+    status = "Enabled"
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 resource "aws_ecr_repository" "sdr_pipeline" {
+  # checkov:skip=CKV_AWS_51: mutable tags are deliberate; the image is rebuilt and pushed under a moving tag that its consumers pull.
   name                 = "${var.project_name}-sdr-pipeline"
   image_tag_mutability = "MUTABLE"
 

@@ -2,15 +2,11 @@
 # Logging bucket (SSE-S3 — S3 access logging does not support KMS)
 # ─────────────────────────────────────────────────────────────
 
-# checkov:skip=CKV2_AWS_62: Event notifications not needed on this bucket —
-# pipeline is triggered by the reception bucket events via EventBridge
-# checkov:skip=CKV_AWS_144: Single-region deployment by design — satellite data
-# is processed in eu-central-1 only; cross-region replication adds unnecessary cost
-# checkov:skip=CKV_AWS_145: S3 access logging does not support KMS-SSE as destination
-# encryption — AES256 (SSE-S3) is the required encryption for log delivery buckets
-# checkov:skip=CKV_AWS_21: Versioning not needed on access logs bucket —
-# logs are append-only and expire after 90 days via lifecycle rule
 resource "aws_s3_bucket" "sdr_output_logs" {
+  # checkov:skip=CKV2_AWS_62: no S3 event notifications needed; the pipeline is triggered by reception bucket events via EventBridge, not by events on this bucket.
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
+  # checkov:skip=CKV_AWS_145: S3 access log delivery does not support SSE-KMS on the target bucket; AES256 (SSE-S3) is required.
+  # checkov:skip=CKV_AWS_21: versioning not needed on an access logs bucket; logs are append-only and expire after 90 days via lifecycle rule.
   bucket        = "${var.project_name}-sdr-output-logs-${var.account_id}"
   force_destroy = false
 
@@ -105,11 +101,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "sdr_output_logs" {
 # SDR output bucket
 # ─────────────────────────────────────────────────────────────
 
-# checkov:skip=CKV2_AWS_62: Event notifications not needed on this bucket —
-# pipeline is triggered by the reception bucket events via EventBridge
-# checkov:skip=CKV_AWS_144: Single-region deployment by design — satellite data
-# is processed in eu-central-1 only; cross-region replication adds unnecessary cost
 resource "aws_s3_bucket" "sdr_output" {
+  # checkov:skip=CKV2_AWS_62: no S3 event notifications needed; the pipeline is triggered by reception bucket events via EventBridge, not by events on this bucket.
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
   bucket        = "${var.project_name}-sdr-output-${var.account_id}"
   force_destroy = false
 

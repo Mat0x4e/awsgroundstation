@@ -296,7 +296,8 @@ revision 1. Evidence: `.agents/tasks/p2g-improve/run-evidence.md`.
 | `p2g-c11-step4b` (cfcaf98d) | build c15336e8, source 032bb2d | adaptive_dnb night_fog m15 (overridden) | SUCCEEDED. 6 fresh objects, `ProductsWritten` count=6. |
 
 Step4b's product list was overridden at submit because the job definition (Terraform, revision 1)
-still defaults to the old five products. Changing that default needs a Terraform change, not done here.
+defaulted to the old five products. The default is now "adaptive_dnb night_fog m15"
+(night_microphysics dropped until further notice by the owner 2026-12-18; i05 dropped, see section 8).
 
 ### 8.2 night_microphysics: dropped until further notice (owner, 2026-12-18)
 

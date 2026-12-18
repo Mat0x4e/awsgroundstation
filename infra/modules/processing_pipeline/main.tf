@@ -2,6 +2,7 @@ data "aws_caller_identity" "current" {}
 
 # S3 output bucket for processed data
 resource "aws_s3_bucket" "output" {
+  # checkov:skip=CKV_AWS_18: module is disabled by default; no access-log target wired for this bucket.
   # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
   # checkov:skip=CKV2_AWS_62: no S3 event notifications needed on the output bucket; the processing queue is fed from the reception bucket.
   bucket = "${var.project_name}-${var.environment}-output-${data.aws_caller_identity.current.account_id}"
@@ -136,6 +137,9 @@ data "archive_file" "data_processor" {
 }
 
 resource "aws_lambda_function" "data_processor" {
+  # checkov:skip=CKV_AWS_116: error alarms exist and triggers are low volume; no replay store needed.
+  # checkov:skip=CKV_AWS_117: a VPC would need NAT or about 6 VPC endpoints (recurring cost, cold start); the function only calls AWS APIs.
+  # checkov:skip=CKV_AWS_272: single-owner repo, deployed by Terraform from reviewed PRs; code signing not warranted.
   # checkov:skip=CKV_AWS_115: low-volume function with a single trigger; reserved concurrency would shrink the account pool and a throttle could drop a contact trigger.
   # checkov:skip=CKV_AWS_173: environment variables hold only ARNs, resource ids and tuning values, no secrets; the default Lambda encryption at rest applies.
   # checkov:skip=CKV_AWS_50: X-Ray tracing not needed; CloudWatch Logs and metrics give sufficient observability, consistent with the Step Functions skip.

@@ -84,7 +84,7 @@ resource "aws_cloudwatch_log_group" "network_canary" {
 }
 
 ###############################################################################
-# Lambda function (in the receiver subnet, with the receiver security group)
+# Lambda function (in the receiver subnet, with the dataflow endpoint security group)
 ###############################################################################
 
 # checkov:skip=CKV_AWS_115: temporary canary, no reserved concurrency needed (invoked manually a few times)

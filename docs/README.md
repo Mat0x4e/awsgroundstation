@@ -14,6 +14,7 @@ find the right file without opening them all.
 | [DDX_AMI_INSPECTION.md](DDX_AMI_INSPECTION.md) | What the Ground Station dataflow endpoint app (DDX) AMI contains, and its boot traps |
 | [DDX_DESK_RESEARCH_2026-11-26.md](DDX_DESK_RESEARCH_2026-11-26.md) | Historical: the DDX desk research before the AMI inspection (AWS doc citations, `AquaSnppJpss.yml` analysis, contact #9 ClientHello decode); superseded points listed in its banner |
 | [Spec sync-receiver-ddx](../.kiro/specs/sync-receiver-ddx/design.md) | The receiver rebuild around DDX: requirements, design, dry run, cutover, Well-Architected deviation register |
+| [Spec d8-sg-role-split](../.kiro/specs/d8-sg-role-split/design.md) | Sync path security-group and DFEG-role split (endpoint SG + instance SG, dedicated DFEG role), applied in Steps A/B/C 2026-12-16 to 2026-12-18; closes deviations 1 and 2 of the DDX register |
 | [OPERATOR_RUNBOOK.md](OPERATOR_RUNBOOK.md) | Standing rules: verify a pass, alarms, scheduler, apply rule, drift |
 | [CONTACTS.md](CONTACTS.md) | Every pass booked so far: what it contained, what it cost, what went wrong |
 | [SATDUMP.md](SATDUMP.md) | Before touching geolocation: what SatDump already does |
@@ -55,4 +56,5 @@ The task checkboxes were not always ticked as work landed; trust this table and 
 | `architecture-refinement` | Done (40/40) |
 | `compute-bakeoff-batch-spot` | Superseded by the Batch migration (ADR-001 accepted without the bake-off) |
 | `sync-receiver-ddx` | Requirements, design and tasks written; stages A (code) and B (Terraform, plan only) implemented on `impl/sync-receiver-ddx`; docs updated (2026-12-11); cutover applied 2026-12-11 (receiver i-01c2d0e58332a7217), dry run pending. Rebuild of the sync receiver around DDX (DTLS), AWS template operating model |
+| `d8-sg-role-split` | Done: Steps A (2026-12-16), B (2026-12-17), C (2026-12-18) applied; first contact on the new role #11; open tasks 1.2, 4.2, 5.2 left as noted in its tasks.md |
 | `clean-compute-pipeline` | Stages 1-3 deployed and validated on contact #7 data; remaining boxes are follow-ups (see the HANDOFF) |

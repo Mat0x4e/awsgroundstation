@@ -1,4 +1,4 @@
-﻿Diagram:
+Diagram:
   DefinitionFiles:
     - Type: URL
       Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
@@ -76,7 +76,7 @@
     ReceiverSubnet:
       Type: AWS::EC2::Subnet
       Preset: PublicSubnet
-      Title: "subnet, receiver SG (UDP 55888 self)"
+      Title: "subnet, endpoint SG and instance SG (UDP 55888)"
       Direction: vertical
       Children:
         - GsEni

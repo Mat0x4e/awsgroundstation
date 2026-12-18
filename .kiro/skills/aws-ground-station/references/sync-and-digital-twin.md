@@ -159,7 +159,7 @@ template's is the AWS sample string (`type` first, original key order, whitespac
 whitespace is what matters is **not isolated** `[unverified]`; a key-order dependence (e.g. the `type`
 discriminator read first) is the likelier of the two but unproven.
 
-**Our existing group is fine** (R1): mtu 1500, shared role, our SG, our ENI 172.31.23.74 all work.
+**Our existing group is fine** (R1): mtu 1500, shared role (superseded 2026-12-17: dedicated DFEG role, spec `d8-sg-role-split`), our SG, our ENI 172.31.23.74 all work.
 
 ## Root cause - summary (2026-11-18)
 

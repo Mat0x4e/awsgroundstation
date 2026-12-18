@@ -199,7 +199,7 @@ Live-verified (get-config / get-mission-profile, 2026-10-22):
 | TrackingConfig Autotrack PREFERRED | PREFERRED | exact |
 | MissionProfile dataflow edge: <demod-decode cfg>/UncodedFramesEgress -> dataflow-endpoint cfg | identical | exact |
 | DataflowEndpointConfig -> named endpoint in a DataflowEndpointGroup on the receiver ENI | present (endpoint ...-sync-endpoint, group on receiver ENI) | yes |
-| GS DataDelivery service role (ENI create/delete) | groundstation_role_arn on the endpoint group security_details | yes |
+| GS DataDelivery service role (ENI create/delete) | groundstation_role_arn on the endpoint group security_details | yes *(investigation-time state; since 2026-12-17 the group uses the dedicated DFEG role, spec `d8-sg-role-split`)* |
 
 Non-material deviations (deliberate; do NOT affect contact eligibility):
 - Receiver software install: AWS template uses EC2 UserData (ddx_streams + configure_streams.py +

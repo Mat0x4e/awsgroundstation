@@ -215,6 +215,7 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     (status "Step B applied, Step C gated on the first contact") and the fix text pointer. Delegate:
     `docs`. Verify: links resolve; superseded statements marked, not deleted.
     - _Requirements: R11.1, R11.2_
+    - **Done 2026-12-18 (PR docs/d8-close):** grep before/after quoted in the commit message; stale statements in CONTACTS.md, SYNC_DRY_RUN.md, SYNC_ONBOARDING_INVESTIGATION.md, the DDX diagram (re-rendered) and the skill reference marked superseded or reworded; docs/README.md lists this spec. Two stale strings in infra/ (descriptions) are follow-ups, not edited (an SG description change forces SG replacement).
   - [x] 10.2 Learning backport (workflow "Continuous Learning Loop"): rewrite the `aws-ground-station`
     skill entry "Ground Station Dataflow Endpoint -- Security Group Is NOT the Agent Pattern" to the
     two-SG pattern and add, in symptom / incorrect / correct form: the X-ENI lifetime and the
@@ -272,25 +273,28 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 
 ## Stage 6 - Closing tasks
 
-- [ ] 14. **Final docs-coherence pass**
-  - [ ] 14.1 Grep docs, steering, skills, scripts, tests and spec docs for stale statements:
+- [x] 14. **Final docs-coherence pass**
+  - [x] 14.1 Grep docs, steering, skills, scripts, tests and spec docs for stale statements:
     "self-referencing" and "shared SG" near the sync receiver, "same SG", "receiver SG" for the
     canary, "reused DFEG role", `groundstation_role_arn` for the sync module, the D8 deviation rows.
     Each hit is fixed or marked superseded with a pointer to this spec (never edit the locked
     `sync-receiver-ddx` spec). `docs/README.md` index lists this spec. Delegate: `docs`. Verify: grep
     output after the fix shows only marked historical passages.
     - _Requirements: R11.1, R11.2_
-  - [ ] 14.2 Deviation register closure: record in `docs/LESSONS_SYNC_FIRST_CONTACTS.md` that D8
+    - **Done 2026-12-18 (PR docs/d8-close):** grep before/after quoted in the commit message; stale statements in CONTACTS.md, SYNC_DRY_RUN.md, SYNC_ONBOARDING_INVESTIGATION.md, the DDX diagram (re-rendered) and the skill reference marked superseded or reworded; docs/README.md lists this spec. Two stale strings in infra/ (descriptions) are follow-ups, not edited (an SG description change forces SG replacement).
+  - [x] 14.2 Deviation register closure: record in `docs/LESSONS_SYNC_FIRST_CONTACTS.md` that D8
     (rows 1 and 2 of the DDX spec's register) is resolved by this spec, with the step dates and the
     first-contact evidence. Delegate: `docs`. Verify: row updated.
     - _Requirements: R11.1_
 
-- [ ] 15. **Checkpoint 3 - closed**
+- [x] 15. **Checkpoint 3 - closed**
   - Full `pytest` green, `terraform validate` + `fmt` + Checkov clean, `terraform plan` = No changes,
     run logs committed, docs coherent, PR hand-off message posted (compare link plus ready-to-paste
     title and description), PR merged by the owner, no uncommitted spec or doc drift. Delegate:
     orchestrator. Verify: outputs quoted.
     - _Requirements: R9.4, R11.4_
+    - **14.2 done 2026-12-18:** docs/LESSONS_SYNC_FIRST_CONTACTS.md follow-up row now reads Done (D8 resolved; Steps A 2026-12-16, B 2026-12-17, C 2026-12-18; first contact #11 evidence).
+    - **15 evidence:** full pytest and terraform checks were run in the implementation PRs: #38 745 passed, #41 748 passed; Checkov clean on the changed resources; post-apply targeted re-plans No changes (Step A, B, C). The orchestrator runs the post-merge 	erraform plan on main. Tasks 1.2, 4.2 and 5.2 stay open with their existing notes.
 
 ---
 

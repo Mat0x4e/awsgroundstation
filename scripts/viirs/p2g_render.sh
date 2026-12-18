@@ -156,25 +156,35 @@ usable_granules() {
     echo "$n"
 }
 # Returns 0 (degenerate) when some non-alpha channel has <= 1 distinct value over valid pixels.
-# Details go to stderr. Reads a 5% decimated XYZ dump, never the full array.
+# Details go to stderr. Reads 5% decimated XYZ dumps, never the full array.
+# The GDAL XYZ driver writes ONLY the first band of a multi-band dataset ("Warning 6: XYZ driver
+# only uses the first band"), so every band is dumped on its own (-b N); the dumps have the same
+# pixel order and are joined by line number. Reading one multi-band dump made every RGB product
+# look constant on channels 2 and 3 (contact #11 night_fog false positive).
 is_degenerate() {
-    local tif="$1" xyz alpha nb rc
-    xyz="${STATE_DIR}/p2g_decimated.xyz"
+    local tif="$1" alpha nb rc b files=()
     read -r alpha nb < <(gdalinfo "$tif" | awk '/^Band [0-9]+/ { n++; if ($0 ~ /ColorInterp=Alpha/) a=$2 } END { print a+0, n+0 }')
-    gdal_translate -q -of XYZ -outsize 5% 5% "$tif" "$xyz" || return 0
+    if [ "$nb" -lt 1 ]; then return 0; fi
+    for ((b = 1; b <= nb; b++)); do
+        gdal_translate -q -of XYZ -b "$b" -outsize 5% 5% "$tif" "${STATE_DIR}/p2g_decimated.${b}.xyz" || { rm -f "${STATE_DIR}"/p2g_decimated.*.xyz; return 0; }
+        files+=("${STATE_DIR}/p2g_decimated.${b}.xyz")
+    done
     rc=0
     awk -v nb="$nb" -v alpha="$alpha" '
-        { if (alpha > 0 && $(2 + alpha) == 0) next
-          valid++
-          for (b = 1; b <= nb; b++) { if (b == alpha) continue
-              if (!((b SUBSEP $(2 + b)) in seen)) { seen[b, $(2 + b)] = 1; distinct[b]++ } } }
-        END { bad = (valid == 0)
+        FNR == 1 { fi++ }
+        { v[fi, FNR] = $3; if (FNR > rows) rows = FNR }
+        END { for (r = 1; r <= rows; r++) {
+                  if (alpha > 0 && v[alpha, r] == 0) continue
+                  valid++
+                  for (b = 1; b <= nb; b++) { if (b == alpha) continue
+                      if (!((b SUBSEP v[b, r]) in seen)) { seen[b, v[b, r]] = 1; distinct[b]++ } } }
+              bad = (valid == 0)
               for (b = 1; b <= nb; b++) { if (b == alpha) continue
                   printf "channel %d: %d distinct value(s)\n", b, distinct[b] > "/dev/stderr"
                   if (distinct[b] <= 1) bad = 1 }
               printf "valid decimated pixels: %d\n", valid > "/dev/stderr"
-              exit(bad ? 0 : 1) }' "$xyz" || rc=$?
-    rm -f "$xyz"
+              exit(bad ? 0 : 1) }' "${files[@]}" || rc=$?
+    rm -f "${files[@]}"
     return "$rc"
 }
 

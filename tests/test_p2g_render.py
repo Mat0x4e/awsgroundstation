@@ -70,15 +70,25 @@ echo "gdal_translate $*" >> "$STUB_LOG"
 for a in "$@"; do last="$a"; prev2="$prev"; prev="$a"; done
 case " $* " in
   *" XYZ "*)
-    src="$prev2"
+    # Like the real XYZ driver: ONE band per dump ("x y value"), band 1 unless -b N is given.
+    src="$prev2"; band=1; pv=""
+    for a in "$@"; do [ "$pv" = "-b" ] && band="$a"; pv="$a"; done
+    # Band 4 is alpha. STUB_DEGEN=<product> makes the bands in STUB_DEGEN_BANDS (default "1 2",
+    # R=170/G=255 like the night_microphysics defect) constant; the other bands vary.
+    const=""
+    if [ -n "${STUB_DEGEN:-}" ] && [[ "$src" == *"_${STUB_DEGEN}_"* ]]; then
+      for cb in ${STUB_DEGEN_BANDS:-1 2}; do [ "$cb" = "$band" ] && const=1; done
+    fi
     for i in 1 2 3 4 5 6; do
-      if [ -n "${STUB_DEGEN:-}" ] && [[ "$src" == *"_${STUB_DEGEN}_"* ]]; then
-        echo "$i 0 170 255 $((i * 10)) 255"
-      else
-        echo "$i 0 $((i * 7)) $((i * 11)) $((i * 13)) 255"
-      fi
+      case "$band" in
+        1) v=$((i * 7)); [ -n "$const" ] && v=170;;
+        2) v=$((i * 11)); [ -n "$const" ] && v=255;;
+        3) v=$((i * 13)); [ -n "$const" ] && v=9;;
+        *) v=255;;
+      esac
+      echo "$i 0 $v"
     done > "$last"
-    echo "$i 1 0 0 0 0" >> "$last";;
+    echo "7 1 0" >> "$last";;
   *) echo png > "$last";;
 esac
 exit 0
@@ -300,6 +310,27 @@ def test_degenerate_product_fails_and_is_not_uploaded(tmp_path):
     assert len(_sync_out(calls)) == 1  # the healthy products are still uploaded
     assert any("VisualizationFailed" in c for c in calls)
     assert "degenerate product night_fog" in proc.stdout
+
+
+@needs_bash
+@pytest.mark.parametrize("bands", ["2", "3"])
+def test_degenerate_gate_checks_every_band_not_only_band_1(tmp_path, bands):
+    """Band 1 varies, one later band is constant: must be rejected (band-1-only read misses it)."""
+    proc, calls, out_dir = _run(tmp_path, extra_env={"STUB_DEGEN": "night_fog", "STUB_DEGEN_BANDS": bands})
+    assert proc.returncode == 6, proc.stdout + proc.stderr
+    assert f"channel {bands}: 1 distinct value(s)" in proc.stdout
+    assert "channel 1: 6 distinct value(s)" in proc.stdout
+    assert not any("night_fog" in p.name for p in out_dir.iterdir())
+
+
+@needs_bash
+def test_degenerate_gate_dumps_each_band_separately(tmp_path):
+    """Multi-band input with all bands varying is OK; every band is dumped with -b N."""
+    proc, calls, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "degenerate product" not in proc.stdout
+    for b in (1, 2, 3, 4):
+        assert any(c.startswith("gdal_translate") and f"-of XYZ -b {b} " in c for c in calls)
 
 
 @needs_bash

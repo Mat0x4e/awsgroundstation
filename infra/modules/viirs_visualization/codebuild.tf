@@ -107,6 +107,7 @@ resource "aws_codebuild_project" "viirs_visualization" {
 #   aws codebuild start-build --project-name <project-name>-viirs-docker-build
 
 resource "aws_codebuild_project" "viirs_docker_build" {
+  # checkov:skip=CKV_AWS_316: privileged mode is required to run docker build inside CodeBuild.
   name          = "${var.project_name}-viirs-docker-build"
   description   = "Builds the viirs-visualization Docker image from GitHub and pushes to ECR"
   build_timeout = 15

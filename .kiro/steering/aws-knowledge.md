@@ -148,3 +148,10 @@ Found while building `tests/test_terraform_ascii.py` (G11). A guard that cannot 
 ❌ INCORRECT: `journalctl --since boot -u <unit>`, and a stub that is `exit 0` for any argv.
 ✅ CORRECT: `journalctl -b -u <unit>` (or `--since "<real timestamp>"`), and a stub that validates its arguments like the real tool: exit non-zero with the real error text for `--since boot`.
 **Rule**: a stub of an external CLI must fail on the argument forms the real tool rejects; a stub that accepts everything proves only that the script calls something.
+
+## GeoTIFF swath export (export_nasa): LinearNDInterpolator fills the convex hull
+
+- Symptom: thermal GeoTIFF has valid cells in straight-edged wedges outside the real swath (contact #11: 13 M cells, 20 percent of valid; #10 17 percent) while the PNG (per-pixel pcolormesh) is clean.
+- Cause: scipy LinearNDInterpolator returns a value everywhere inside the convex hull of the input points; a polar swath is a curved band, so the concave side is filled with fabricated values. nodata=NaN only covered cells outside the hull.
+- Fix: export_nasa bins the valid input pixels on the output grid and masks each strip with the morphological closing of that footprint (radius from the neighbour pixel spacing, so it follows the OOM thinning stride). Cost: 1 B per output cell. Never drop the mask when changing the interpolation.
+- Check with .agents/tasks/geotiff-swath/measure_swath_leak.py (cells finite in the TIF but not near any real pixel): after fix 958 (#11) and 1170 (#10) of ~53 M.

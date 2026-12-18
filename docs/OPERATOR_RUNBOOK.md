@@ -41,3 +41,142 @@ Regenerate the PEM if the corporate CA rotates (export `Cert:\LocalMachine\Root`
 | Batch migration | [`CLEAN_COMPUTE_PIPELINE_MIGRATION.md`](CLEAN_COMPUTE_PIPELINE_MIGRATION.md), [`CLEAN_COMPUTE_PIPELINE_HANDOFF.md`](CLEAN_COMPUTE_PIPELINE_HANDOFF.md) |
 | Reviews and investigations | [`reviews/`](reviews/) |
 | Quality-gate workflow | [`.kiro/steering/wa-delta-workflow.md`](../.kiro/steering/wa-delta-workflow.md) |
+
+## Polar2Grid side-by-side trial
+
+This section covers the one-time steps needed to bring the Polar2Grid trial live. All four steps
+are sequential and require the owner's attention at the transitions between them. The trial design
+and the resolution of the open architecture points are in
+[`docs/p2g-side-by-side.md`](p2g-side-by-side.md).
+
+### Step 1: Apply the Terraform plan
+
+The plan is 11 to add, 0 to change, 0 to destroy, all under `module.polar2grid_trial[0]`.
+Resources: private ECR repo, ECR lifecycle policy, log group, CodeBuild project
+(`groundstation-noaa20-p2g-docker-build`), Batch job definition (`groundstation-noaa20-p2g`),
+and three IAM roles (job, execution, CodeBuild service). The plan file is at
+`$env:TEMP\p2g.tfplan` (not `.approved`).
+
+Procedure after the owner explicitly agrees to the plan summary above:
+
+1. Rename to the approved form (this is the agreement gate):
+   `Rename-Item $env:TEMP\p2g.tfplan $env:TEMP\p2g.approved.tfplan`
+2. Apply exactly that file as one unchained command:
+   `terraform -chdir=infra apply $env:TEMP\p2g.approved.tfplan`
+3. Delete the plan file immediately after the apply attempt, success or failure:
+   `Remove-Item $env:TEMP\p2g.approved.tfplan`
+4. Verify: re-run `terraform -chdir=infra plan` and confirm "No changes".
+
+Note: existing live infra (branch `impl/sync-receiver-ddx`) is ahead of `main` until the D8 PR
+merges. A plain `terraform plan` on `main` would show those D8 resources as additions. The D8 PR
+and the p2g PR must not be applied from the same plan file. Apply them separately; check
+`docs/WORKSTREAMS.md` to confirm no other apply is in flight.
+
+### Step 2: Image build
+
+The p2g CodeBuild project uses native GitHub source (`source_version = "main"` in Terraform),
+which is the same pattern as `groundstation-noaa20-viirs-docker-build`. For native-source projects
+`--source-version` IS the correct branch override and `REPO_BRANCH` is ignored. See
+`.kiro/skills/rebuild-image-from-branch/SKILL.md` (CORRECTION section).
+
+`docker/polar2grid/Dockerfile` is on branch `feat/p2g-side-by-side` only. It is not on `main`.
+Until the PR merges, the build must be pinned to that branch with `--source-version`.
+
+The build also fails if `CMGDEM_SHA256` is empty. Pass the sha256 of `CMGDEM.hdf` as an
+environment variable override at build time.
+
+Build command:
+```
+aws codebuild start-build ^
+  --project-name groundstation-noaa20-p2g-docker-build ^
+  --source-version feat/p2g-side-by-side ^
+  --environment-variables-override name=CMGDEM_SHA256,value=<sha256>,type=PLAINTEXT ^
+  --timeout-in-minutes-override 60 ^
+  --region eu-central-1
+```
+
+Poll to completion:
+```
+aws codebuild batch-get-builds --region eu-central-1 --ids <build-id> ^
+  --query "builds[0].{status:buildStatus,phase:currentPhase}"
+```
+
+Confirm the image landed before proceeding (a failed build leaves the old image silently):
+```
+aws ecr describe-images --repository-name groundstation-noaa20-p2g ^
+  --region eu-central-1 --image-ids imageTag=latest ^
+  --query "imageDetails[0].imagePushedAt"
+```
+
+Do not submit a Batch job until the ECR push time has advanced.
+
+### Step 3: Batch job submit
+
+Contact `b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3` (date `2026/12/18`). Submit once the SDR files
+exist under `s3://groundstation-noaa20-sync-output-471112743408/contacts/2026/12/18/b02cfe5a-.../sdr/`.
+The job runs on the existing `groundstation-noaa20-agg-queue`. No new queue or compute environment
+was added.
+
+Check that SDR files are present before submitting:
+```
+aws s3 ls s3://groundstation-noaa20-sync-output-471112743408/contacts/2026/12/18/b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3/sdr/ ^
+  --region eu-central-1
+```
+
+Submit command (INPUT_BUCKET, KMS_KEY_ID and ENABLE_GEOTIFF are set in the job definition
+defaults; supply the three per-contact overrides):
+```
+aws batch submit-job ^
+  --region eu-central-1 ^
+  --job-name groundstation-noaa20-p2g-b02cfe5a ^
+  --job-queue groundstation-noaa20-agg-queue ^
+  --job-definition groundstation-noaa20-p2g ^
+  --container-overrides "{\"environment\":[
+    {\"name\":\"INPUT_PREFIX\",\"value\":\"contacts/2026/12/18/b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3\"},
+    {\"name\":\"CONTACT_ID\",\"value\":\"b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3\"},
+    {\"name\":\"CONTACT_DATE\",\"value\":\"2026/12/18\"}
+  ]}"
+```
+
+Verify by evidence (not just exit code -- Polar2Grid exits 0 with no output on missing inputs):
+
+1. Products are present and non-empty:
+   ```
+   aws s3 ls s3://groundstation-noaa20-sync-output-471112743408/products-p2g/2026/12/18/b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3/ ^
+     --region eu-central-1
+   ```
+   Expected: `.tif` and `.png` files for each of `night_microphysics`, `night_fog`,
+   `adaptive_dnb`, `m15`, `i05`; timestamps from this run; no zero-byte files.
+
+2. `ProductsWritten` metric was emitted with a value > 0:
+   ```
+   aws cloudwatch get-metric-statistics ^
+     --namespace SDRPipeline --metric-name ProductsWritten ^
+     --dimensions Name=ContactId,Value=b02cfe5a-8ae0-4982-8059-e5ea5a70b8d3 ^
+     --start-time 2026-12-18T00:00:00Z --end-time 2026-12-19T00:00:00Z ^
+     --period 86400 --statistics Sum --region eu-central-1
+   ```
+
+3. `VisualizationFailed` metric was NOT emitted (should be missing or 0).
+
+A job status of SUCCEEDED proves only that the container exited 0. Use the file evidence above.
+
+### Step 4: Side-by-side report
+
+After the job succeeds, compare the p2g products against the nasa-branch products for the same
+contact (under `s3://.../products/2026/12/18/b02cfe5a-.../`).
+
+The comparison covers:
+- Night Microphysics (DNB + M12 + M15) -- not produced by the nasa branch; this is a new product.
+- Night fog -- also not produced by the nasa branch.
+- DNB (adaptive_dnb) -- not produced by the nasa branch.
+- Thermal (M15 / I5 brightness temperature) -- both branches produce a thermal product; compare
+  the geolocation (they should match since both read the same GMTCO/GITCO) and the stretch.
+- Format: p2g produces GeoTIFF + PNG (via gdal_translate); the nasa branch produces both too.
+- Memory: check the job's `describe-jobs` `memory` field and confirm peak usage stayed well
+  under the 30720 MiB job limit. The polar2grid evaluation measured 7+ GB OOM at 7.5 GB (2-band
+  sharpened RGB on 8 granules) but all single-band and low-band products finished inside 6 GB.
+  The 30720 MiB limit provides a 4x margin for single-band products; a full-pass sharpened RGB
+  may still approach it.
+
+Write findings in `docs/p2g-side-by-side.md` under a new "Contact B results" section.

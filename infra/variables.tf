@@ -139,6 +139,24 @@ variable "enable_batch_compute" {
   default     = false
 }
 
+variable "enable_polar2grid_trial" {
+  description = <<-EOT
+    Set to true to create the Polar2Grid side-by-side trial (private ECR repo,
+    CodeBuild image build, Batch job definition). It reuses the existing agg-queue
+    and compute environment, so it requires enable_batch_compute = true, and it
+    reads/writes the sync output bucket, so it requires enable_sync_pipeline = true
+    (the module is silently skipped otherwise). Output prefix: products-p2g/ only.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "polar2grid_cmgdem_sha256" {
+  description = "Full sha256 of CMGDEM.hdf, passed as docker build arg CMGDEM_SHA256 to the Polar2Grid image build (the build fails when empty; can also be overridden per build at start-build)."
+  type        = string
+  default     = ""
+}
+
 variable "aws_profile" {
   description = "AWS CLI profile to use for authentication"
   type        = string

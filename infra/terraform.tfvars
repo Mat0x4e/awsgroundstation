@@ -17,6 +17,11 @@ enable_batch_compute = true
 aws_profile          = "AWSAdminAccess-471112743408"
 satellite_id         = "33f035e1-73f7-47a5-9df8-fbc48636dca8" # NOAA-20 UUID from list-satellites
 
+# Polar2Grid side-by-side trial (private ECR + image build + Batch job definition, products-p2g/).
+enable_polar2grid_trial = true
+# CMGDEM.hdf pin: fresh download sha256 equals satpy main known_hash (satpy/etc/composites/viirs.yaml).
+polar2grid_cmgdem_sha256 = "f33f1f867d79fff4fafe128f61c154236dd74fcc97bf418ea1437977a38d0604"
+
 # Default tags
 objective     = "demonstrator"
 owner         = "mathieu.bonnet@soprasteria.com"

@@ -115,7 +115,8 @@ fi
 # Step 2: Concatenate all .cadu files in sorted order
 # =============================================================================
 log_json "INFO" "Concatenating .cadu files in sorted order..."
-find "$WORK_DIR/cadu" -name '*.cadu' | sort | xargs cat > "$WORK_DIR/combined.cadu"
+# sort -V (not plain sort): chunk_N dirs are unpadded, plain sort puts chunk_10 before chunk_2
+find "$WORK_DIR/cadu" -name '*.cadu' | sort -V | xargs cat > "$WORK_DIR/combined.cadu"
 
 COMBINED_SIZE=$(du -h "$WORK_DIR/combined.cadu" | cut -f1)
 log_json "INFO" "Combined CADU size: ${COMBINED_SIZE}"

@@ -155,3 +155,12 @@ Found while building `tests/test_terraform_ascii.py` (G11). A guard that cannot 
 - Cause: scipy LinearNDInterpolator returns a value everywhere inside the convex hull of the input points; a polar swath is a curved band, so the concave side is filled with fabricated values. nodata=NaN only covered cells outside the hull.
 - Fix: export_nasa bins the valid input pixels on the output grid and masks each strip with the morphological closing of that footprint (radius from the neighbour pixel spacing, so it follows the OOM thinning stride). Cost: 1 B per output cell. Never drop the mask when changing the interpolation.
 - Check with .agents/tasks/geotiff-swath/measure_swath_leak.py (cells finite in the TIF but not near any real pixel): after fix 958 (#11) and 1170 (#10) of ~53 M.
+
+## Aggregation -- Numbered Chunk Directories Must Be Sorted With `sort -V`
+
+**Symptom**: RDR holds more entries than unique granule IDs (12 entries / 8 unique on contacts #5 and #6, 13 / 9 on #7). CSPP logs `SDR_PREREQ_ABSENT`, Geo and Cal controller failures (rc -11 segfault, rc -9 SIGKILL). Only 1 of 8 granules calibrates, the opening granules are lost, and the loss looks like geometry or RF.
+**Root cause**: the aggregation concatenated `chunk_N` directories in plain lexicographic order (`chunk_1, chunk_10, chunk_11, ..., chunk_2`). The CADU stream reached RT-STPS out of time order, so the RDR carried duplicated and misordered granules.
+INCORRECT: `ls -d chunk_* | sort` (or an unsorted glob) when joining numbered chunk directories.
+CORRECT: `ls -d chunk_* | sort -V` (natural order). Fixed in PR #46 (merge 48895a3).
+**Measured after the fix** (reprocess 2026-12-21): RDR 8/8/0 (entries/unique/duplicated) on #5 and #6, 9/9/0 on #7; calibrated granules 1 of 8 -> 8 of 8 (#5, #6) and 0 of 9 -> 9 of 9 (#7). Evidence: `.agents/tasks/sortv/pass5.md`, `pass6.md`, `pass7.md`.
+**Rule**: sort numbered names with `sort -V`. When a pass loses its first granules, count RDR entries against unique granule IDs before concluding the cause is geometry. A cause marked "not proven" for several passes deserves a duplicate check on the inputs. This is a different mechanism from the sync opening-granule loss (diary gap above `Stage1GapLength = 30 s`, SGP4 Stage 2 fill fails): see `docs/CONTACTS.md` "Opening-granule loss: two mechanisms".

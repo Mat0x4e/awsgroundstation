@@ -217,10 +217,13 @@ fi
     # Step 4a: Concatenate .cadu files in sorted order -> combined.cadu
     # -----------------------------------------------------------------------
     ts_log "INFO" "Step 4a: concatenating ${CADU_COUNT} .cadu files in sorted order"
-    # SC2038: filenames produced by SatDump contain no whitespace; sort order is
-    # chunk-sequence order which is the required CADU reassembly order.
+    # SC2038: filenames produced by SatDump contain no whitespace.
+    # Async chunks live in unpadded chunk_N/ directories, so a plain `sort` gives
+    # chunk_0, 1, 10..19, 2, ... and RT-STPS then writes duplicate partial RDR
+    # granules at each time jump. `sort -V` gives numeric chunk order (the CADU
+    # reassembly order); it also keeps the sync path's UTC-timestamp names in time order.
     # shellcheck disable=SC2038
-    find "${WORK_DIR}/cadu" -name '*.cadu' | sort | xargs cat > "${WORK_DIR}/combined.cadu"
+    find "${WORK_DIR}/cadu" -name '*.cadu' | sort -V | xargs cat > "${WORK_DIR}/combined.cadu"
     COMBINED_SIZE=$(du -h "${WORK_DIR}/combined.cadu" | cut -f1)
     ts_log "INFO" "Step 4a: combined CADU size: ${COMBINED_SIZE}"
 

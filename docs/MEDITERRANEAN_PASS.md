@@ -30,10 +30,11 @@ sweep + solar geometry, ranked against the windows AWS actually offers.
 > geolocated 4 granules and **calibrated 1** (SVI05 11:54:02–11:55:27 UTC, AOS+6m46s, over
 > Scandinavia). The earliest geolocated granule starts at AOS+2m31s; the basin is scanned
 > in the opening ~2 minutes, before anything survived calibration. A higher link elevation
-> (18.8–19.5° vs 11.6–17.4°) did not change that, so link elevation at the basin alone did
-> not fix it: on #5 and #6 nothing before ~AOS+2.5 min survived calibration. The cause of
-> the early-granule loss is not proven; the basin remains out of reach from Stockholm 1
-> with the current chain. Details and per-stage figures: [CONTACTS.md](CONTACTS.md#contact-6--mediterranean-retry).
+> (18.8–19.5° vs 11.6–17.4°) did not change that. **Correction, 2026-12-21:** the cause was a
+> pipeline bug (numbered chunk directories concatenated with plain `sort`, duplicated granule IDs
+> in the RDR), fixed by `sort -V`; reprocessed, #5 and #6 calibrate 8 of 8 granules and cover
+> about 42 % of the Mediterranean box. The southern basin (south of 40°N east of 6°E) stays
+> outside the swath and out of reach from Stockholm 1. Details and per-stage figures: [CONTACTS.md](CONTACTS.md#contact-6--mediterranean-retry).
 > Pending measures: land/sea MCC on the contact #6 composite, and a later SatDump chunk
 > (the basin appears only in `chunk_0`).
 
@@ -231,6 +232,6 @@ assume roughly even odds. Booking 2026-08-31 does not preclude this.
   relies on (`cd /opt/rt-stps`, harvest `/opt/data`). Fixtures now mirror that layout
   via an `rtstps_dirs` fixture, and a regression test pins the contract. Full suite: 144
   passing.
-- The basin is scanned in the opening ~2 minutes at 11–17° link elevation. If granules
-  come back partial, that is the cause, and it is inherent to imaging the Mediterranean
-  from Stockholm — not a pipeline regression.
+- The basin is scanned in the opening ~2 minutes at 11–17° link elevation. Partial granules
+  there were first attributed to this geometry. That was wrong for #5 and #6: the loss was a
+  chunk-order bug (plain `sort`), fixed by `sort -V` (see CONTACTS.md).

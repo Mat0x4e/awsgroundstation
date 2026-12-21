@@ -319,6 +319,18 @@ The basin is scanned in the opening ~2 minutes at 11–17° link elevation, i.e.
 maximum slant range. Partial granules there are expected and inherent to the geometry,
 not a pipeline regression.
 
+> **Correction, 2026-12-21: the early-granule loss on this contact was a pipeline bug, not geometry.**
+> The aggregation concatenated the numbered chunk directories with a plain `sort`
+> (`chunk_1, chunk_10, chunk_2, ...`), so the CADU stream reached RT-STPS out of order. The RDR held
+> 12 entries for 8 unique granule IDs (4 duplicated) and CSPP failed on the duplicates
+> (`SDR_PREREQ_ABSENT`). Fixed by `sort -V` (PR #46, merge `48895a3`). Reprocessed 2026-12-21
+> (aggregation job `19eb7eb9`), measured: RDR 8 entries / 8 unique / 0 duplicated; GEO granules 4 of 8
+> -> 8 of 8; calibrated granules 1 of 8 -> 8 of 8; the opening granule J01004688495703 is calibrated.
+> Mediterranean box (lat 30-45.5 N, lon -5.5 to 36 E): 4,295 of 10,292 0.25-degree cells (41.8 %)
+> covered by calibrated granules, was 26 (0.3 %). The southern basin (south of 40 N east of 6 E) is
+> still outside the swath, as predicted. Evidence: `.agents/tasks/sortv/pass5.md`.
+> Two different mechanisms lose an opening granule; see "Opening-granule loss: two mechanisms" at the end of this file.
+
 ### Next Steps
 
 - [ ] Check cloud forecast for the western/central Med on 2026-08-30
@@ -434,6 +446,16 @@ scanned in the opening ~2 minutes — before any granule survived calibration, t
 window `MEDITERRANEAN_PASS.md` §3 predicted. The higher link elevation (61.27° max, basin at
 18.8–19.5° vs #5's 11.6–17.4°) improved reception but **did not** move the basin out of the
 opening-granule window, as the residual-risk note warned.
+
+> **Correction, 2026-12-21: that reading was wrong.** The loss came from the chunk-order bug (plain
+> `sort` of the numbered chunk directories, see the correction under contact #5), not from the
+> geometry. After the `sort -V` fix (PR #46, merge `48895a3`) the reprocess (aggregation job
+> `39267bf1`) measured: RDR 12 entries / 8 unique / 4 duplicated -> 8 / 8 / 0; GEO granules 4 of 8 ->
+> 8 of 8; calibrated granules 1 of 8 -> 8 of 8; no CSPP `(ERROR)` lines (was Geo and Cal controller
+> failures, including 3 segfaults, rc -11). The opening granule J01004693672180 (was duplicated, 41.4 % /
+> 88.3 % missing) is calibrated at 29.8 % missing. Mediterranean box: 4,279 of 10,292 cells covered by
+> the first two calibrated granules (was 67 cells, 0.7 %); the southern basin stays outside the swath.
+> Evidence: `.agents/tasks/sortv/pass6.md`.
 
 **The basin is in the SatDump imagery, not in CSPP** — same split as #5. `chunk_0`
 (acquisition `2026-09-06T11:47:25Z`, 9 s after AOS) renders the southern Tyrrhenian and the
@@ -812,14 +834,14 @@ second channel if added). After the pass: evidence `ddx-streamStatuses.json` (`w
   metadata is read from the HDF5 root instead of `/Data_Products/<product>/<product>_Gran_0`.
   **Coverage:** the RDR holds all 8 granules from 11:10:30; CSPP SIGKILLed the geo controllers of 5 of
   them (`-p 4` on the 16 GiB aggregation container; OOM likely, not confirmed), so the loss is NOT the
-  contact #5/#6 opening-granule mechanism and is recoverable from `rdr/`. The true-colour composite is not
+  contact #5/#6 mechanism (chunk-order bug, fixed by `sort -V`) and is recoverable from `rdr/`. The true-colour composite is not
   usable: mid-December, most of the swath north of ~67 N is in polar night, and it renders as
   rectangular granule blocks with striping and a saturated band. Both carry fill-value blocks (dark red
   in thermal), visible granule seams, and the title metadata reads `unknown / Orbit 0` (the CSPP SDRs
   lack `N_Granule_ID`). To be addressed in the render, separately from F9.
 - **Granule coverage.** The VIIRS RDR spans 11:10:28-11:21:50 but CSPP produced granules only from
-  11:16:10; the opening part of the pass was dropped again (same pattern as contacts #5 and #6, cause
-  not proven). The last granule's I/M band files are near-empty (32 KB).
+  11:16:10; the opening part of the pass was dropped again. Cause here: the CSPP geo controllers were
+  SIGKILLed at `-p 4` (see Coverage above), not the #5/#6 chunk-order bug (this is a sync contact; OOM likely, not confirmed). The last granule's I/M band files are near-empty (32 KB).
 - **Counter mismatch.** DDX `dataPacketsReceived` 937 576 vs listener 1 219 512 packets with no drops:
   the meaning of the DDX counter is not established.
 - Products land in the sync bucket (`groundstation-noaa20-sync-output-471112743408`), not the async SDR bucket.
@@ -940,8 +962,9 @@ will be dark or empty; the thermal composite and the DNB are the meaningful prod
 | Receiver end state | `stopped` | PASS |
 
 **Observations.**
-- The opening-granule loss recurs (pattern of earlier passes): here it is a geolocation set-up failure on
-  ephemeris/attitude for the first granule, a more specific symptom than before. Cause not proven.
+- The opening-granule loss here is the sync mechanism, not the async one of #5/#6: a geolocation set-up
+  failure on ephemeris/attitude for the first granule (diary gap 72.2 s). See "Opening-granule loss: two
+  mechanisms" at the end of this file.
 - `ProductsWritten` (dimension `ContactId`): 3 at 02:16 UTC, after the upload (rechecked 2026-12-18; the
   first query that returned nothing was a query error, not a missing metric).
 - The published thermal GeoTIFF was re-rendered 2026-12-18 10:57 UTC with the swath-footprint mask (the
@@ -971,3 +994,49 @@ will be dark or empty; the thermal composite and the DNB are the meaningful prod
 
 Residual: the async path (S3 recording under the shared role) is proven only by simulation until the
 next async contact (deviation row 7).
+
+---
+
+## Opening-granule loss: two mechanisms
+
+The first granule of a pass has been lost in two unrelated ways. They differ in path, cause, evidence and
+fix. Do not merge them.
+
+### Async path (contacts #5, #6, #7): chunk-order bug, fixed
+
+- **Cause (measured):** the aggregation concatenated numbered chunk directories with a plain `sort`
+  (`chunk_1, chunk_10, chunk_2, ...`). The stream reached RT-STPS out of order, the RDR carried
+  duplicated granule IDs, and CSPP failed on them (`SDR_PREREQ_ABSENT`, Geo and Cal controller failures,
+  segfaults rc -11 and SIGKILL rc -9).
+- **Fix:** `sort -V` (PR #46, merge `48895a3`). Reprocessed 2026-12-21, same method on all three:
+
+| Contact | RDR entries / unique / duplicated, before | after | GEO granules, before -> after | Calibrated granules, before -> after |
+|---|---|---|---|---|
+| #5 `ba2c5446` | 12 / 8 / 4 | 8 / 8 / 0 | 4 of 8 -> 8 of 8 | 1 of 8 -> 8 of 8 |
+| #6 `8fb38af8` | 12 / 8 / 4 | 8 / 8 / 0 | 4 of 8 -> 8 of 8 | 1 of 8 -> 8 of 8 |
+| #7 `dcef1518` | 13 / 9 / 3 | 9 / 9 / 0 | 2 of 9 -> 9 of 9 | 0 of 9 (latest generation) -> 9 of 9 |
+
+  `sdr_status.json` after: `complete`, 0 failed on all three. Recovery exceeded the expected one (#7: 3 of
+  9 expected, 9 of 9 obtained): the SIGKILL/SIGSEGV losses came from the same duplicates. Evidence:
+  `.agents/tasks/sortv/pass5.md`, `pass6.md`, `pass7.md`.
+- The old claim that this loss was inherent to imaging the Mediterranean from Stockholm is wrong. Geometry
+  only limits the southern basin (south of 40 N east of 6 E stays outside the swath).
+
+### Sync path (DDX receiver, contact #11 `b02cfe5a`, and async `1ae80d1d`): diary gap, open
+
+`[practice]` (undocumented by AWS; measured on our passes, internal rule inferred from logs, not from source).
+
+- **Symptom:** the first granule fails in `ProSdrViirsGeoController` after about 3 s with `CMN GEO set up
+  ephemeris and attitude failure`. 0 of 26 products for that granule; the other granules are fine.
+- **Mechanism:** the link opens late in the first granule, so the spacecraft diary (APIDs 0/8/11, on-board
+  ephemeris and attitude) starts well after the granule start (72.2 s on #11, 73.9 s on `1ae80d1d`). A diary
+  gap above `Stage1GapLength = 30 s` (J01 `PRO_CMN_GEO_CFG`) sends the granule to Stage 2, the SGP4 fill. In
+  the debug re-run the controller log shows `detectAndFillGaps: Stage 2 - ERROR calculating the predicted
+  ephemeris data` on the first predicted point (5 s into the 120 s geo window, before any diary data).
+  Gaps of 5.7 s and 10.0 s processed fine.
+- **Not:** RT-STPS routing, granulation, stale TLE or polar-wander files, or OOM.
+- **Why Stage 2 fails on a leading gap** is not proven `[unverified]` (compiled binary).
+- Evidence: `.agents/tasks/opening-granule/report.md` and `debug-report.md` (one-granule debug job
+  `fe684e97`).
+- Loss is partly inherent (70.8 s of the granule never received) and partly fixable (the 14 s received).
+- The async #5/#6 failures are not this mechanism: their diary gaps were 16.8 s and 16.0 s, below 30 s.

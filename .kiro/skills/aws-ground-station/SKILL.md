@@ -95,8 +95,15 @@ Details: `docs/ARCHITECTURE.md` (async), `docs/SYNC_PIPELINE.md` (sync).
 
 - Calibration is all-or-nothing per granule: a partial granule from RF loss is dropped.
 - From Stockholm, the Mediterranean is scanned in the opening ~2 min of the contact, at low link
-  elevation; on contacts #5 and #6 nothing before ~AOS+2.5 min survived calibration. Cause of the
-  early-granule loss is **not proven** `[unverified]`.
+  elevation. On contacts #5 and #6 nothing before ~AOS+2.5 min survived calibration, but that was a
+  pipeline bug (numbered chunk directories concatenated with plain `sort`, duplicated granule IDs in the
+  RDR), fixed by `sort -V`: after reprocessing all granules calibrate (8 of 8, 8 of 8, 9 of 9). The
+  southern basin is still outside the swath.
+- Sync opening granule `[practice]`: if the diary (APIDs 0/8/11) starts more than 30 s
+  (`Stage1GapLength`) after the first granule start, CSPP 4.1 sends it to the Stage 2 SGP4 fill, which fails
+  on the first predicted point (`CMN GEO set up ephemeris and attitude failure`). Measured gaps: 72.2 s and
+  73.9 s fail, 5.7 s and 10.0 s pass. Why Stage 2 fails on a leading gap is `[unverified]`. This is a
+  different mechanism from the chunk-order bug. See `docs/CONTACTS.md` "Opening-granule loss: two mechanisms".
 - Stockholm 1 is the only antenna within reach of the Mediterranean; Bahrain 1 is not available here.
 - The effective horizon mask and the 7-day limit above.
 

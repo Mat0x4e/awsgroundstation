@@ -240,7 +240,7 @@ variable "assets_bucket_name" {
 }
 
 variable "enable_network_canary" {
-  description = "Create the TEMPORARY network canary Lambda (in the receiver subnet with the receiver SG) that sends test UDP datagrams to the receiver ENI"
+  description = "Create the TEMPORARY network canary Lambda (in the receiver subnet with the dataflow endpoint SG) that sends test UDP datagrams to the receiver ENI"
   type        = bool
   default     = false
 }

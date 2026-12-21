@@ -188,6 +188,7 @@ resource "aws_iam_instance_profile" "aggregation_ec2" {
 # checkov:skip=CKV_AWS_8: No user data required -- CSPP SDR and RT-STPS are
 # installed manually on the EBS volume after the first launch.
 resource "aws_instance" "aggregation" {
+  # checkov:skip=CKV_AWS_135: no explicit ebs_optimized; this instance type is EBS-optimized by default, and changing the attribute on a live instance is not worth the stop/start risk.
   ami           = data.aws_ami.amazon_linux_2023.id
   instance_type = "r6i.xlarge"
 

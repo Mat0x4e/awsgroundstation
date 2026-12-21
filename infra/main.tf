@@ -107,6 +107,7 @@ module "contact_scheduler" {
   mission_profile_arn = var.ground_station_enabled ? module.mission_profile[0].mission_profile_arn : ""
   satellite_arn       = "arn:aws:groundstation::${data.aws_caller_identity.current.account_id}:satellite/${var.satellite_id}"
   sns_topic_arn       = module.security.sns_topic_arn
+  kms_key_arn         = module.security.kms_key_arn
   tags                = local.common_tags
 }
 
@@ -318,5 +319,6 @@ module "observability" {
   scheduler_log_group_name = module.contact_scheduler.log_group_name
   reception_bucket_name    = module.s3_delivery.bucket_name
   kms_key_id               = module.security.kms_key_id
+  kms_key_arn              = module.security.kms_key_arn
   tags                     = local.common_tags
 }

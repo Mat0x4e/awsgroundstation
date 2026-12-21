@@ -118,8 +118,10 @@ resource "aws_cloudwatch_metric_alarm" "contact_failed_to_schedule" {
 
 # CloudWatch Log Group for observability
 resource "aws_cloudwatch_log_group" "observability" {
+  # checkov:skip=CKV_AWS_338: 90-day retention is deliberate; these logs are for debugging; the permanent record of contacts is in S3 and Ground Station.
   name              = "/groundstation/${var.project_name}-${var.environment}/observability"
   retention_in_days = 90
+  kms_key_id        = var.kms_key_arn
 
   tags = merge(var.tags, {
     Name = "${var.project_name}-${var.environment}-observability-logs"

@@ -28,9 +28,8 @@ resource "aws_cloudwatch_log_group" "sfn" {
 # State Machine
 ###############################################################################
 
-# checkov:skip=CKV_AWS_284: X-Ray tracing not needed — CloudWatch execution logging
-# at level=ALL provides sufficient observability for this batch pipeline
 resource "aws_sfn_state_machine" "sdr_pipeline" {
+  # checkov:skip=CKV_AWS_284: X-Ray tracing not needed; CloudWatch execution logging at level=ALL gives sufficient observability for this batch pipeline.
   name     = "${var.project_name}-sdr-pipeline"
   role_arn = aws_iam_role.sfn.arn
   type     = "STANDARD"

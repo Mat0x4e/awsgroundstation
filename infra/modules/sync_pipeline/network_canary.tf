@@ -70,12 +70,13 @@ resource "aws_iam_role_policy_attachment" "network_canary_vpc" {
 # CloudWatch Log Group
 ###############################################################################
 
-# checkov:skip=CKV_AWS_158: temporary canary logs hold no sensitive data; matches the other sync log groups (no CMK, the key policy is not opened to CloudWatch Logs)
 resource "aws_cloudwatch_log_group" "network_canary" {
+  # checkov:skip=CKV_AWS_338: 14-day retention is deliberate; these logs are for debugging, the permanent record of contacts is in S3.
   count = var.enable_network_canary ? 1 : 0
 
   name              = "/aws/lambda/${var.project_name}-sync-network-canary"
   retention_in_days = 14
+  kms_key_id        = var.kms_key_arn
 
   tags = merge(var.tags, {
     Name    = "${var.project_name}-sync-network-canary"
@@ -84,15 +85,15 @@ resource "aws_cloudwatch_log_group" "network_canary" {
 }
 
 ###############################################################################
-# Lambda function (in the receiver subnet, with the receiver security group)
+# Lambda function (in the receiver subnet, with the dataflow endpoint security group)
 ###############################################################################
 
-# checkov:skip=CKV_AWS_115: temporary canary, no reserved concurrency needed (invoked manually a few times)
-# checkov:skip=CKV_AWS_116: temporary canary invoked synchronously by hand; a DLQ adds nothing
-# checkov:skip=CKV_AWS_50: X-Ray tracing not needed for a temporary UDP send test
-# checkov:skip=CKV_AWS_272: code signing not warranted for a temporary canary
-# checkov:skip=CKV_AWS_173: environment variables hold only a private IP and a port, no secrets
 resource "aws_lambda_function" "network_canary" {
+  # checkov:skip=CKV_AWS_115: temporary canary, no reserved concurrency needed (invoked manually a few times).
+  # checkov:skip=CKV_AWS_116: temporary canary invoked synchronously by hand; a DLQ adds nothing.
+  # checkov:skip=CKV_AWS_50: X-Ray tracing not needed for a temporary UDP send test.
+  # checkov:skip=CKV_AWS_272: code signing not warranted for a temporary canary.
+  # checkov:skip=CKV_AWS_173: environment variables hold only a private IP and a port, no secrets.
   count = var.enable_network_canary ? 1 : 0
 
   function_name = "${var.project_name}-sync-network-canary"

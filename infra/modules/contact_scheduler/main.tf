@@ -8,6 +8,12 @@ data "archive_file" "contact_scheduler" {
 }
 
 resource "aws_lambda_function" "contact_scheduler" {
+  # checkov:skip=CKV_AWS_116: error alarms exist and triggers are low volume; no replay store needed.
+  # checkov:skip=CKV_AWS_117: a VPC would need NAT or about 6 VPC endpoints (recurring cost, cold start); the function only calls AWS APIs.
+  # checkov:skip=CKV_AWS_272: single-owner repo, deployed by Terraform from reviewed PRs; code signing not warranted.
+  # checkov:skip=CKV_AWS_115: low-volume function with a single trigger; reserved concurrency would shrink the account pool and a throttle could drop a contact trigger.
+  # checkov:skip=CKV_AWS_173: environment variables hold only ARNs, resource ids and tuning values, no secrets; the default Lambda encryption at rest applies.
+  # checkov:skip=CKV_AWS_50: X-Ray tracing not needed; CloudWatch Logs and metrics give sufficient observability, consistent with the Step Functions skip.
   function_name    = "${var.project_name}-${var.environment}-contact-scheduler"
   role             = var.lambda_role_arn
   handler          = "handler.handler"
@@ -32,8 +38,10 @@ resource "aws_lambda_function" "contact_scheduler" {
 }
 
 resource "aws_cloudwatch_log_group" "contact_scheduler" {
+  # checkov:skip=CKV_AWS_338: 90-day retention is deliberate; these logs are for debugging; the permanent record of contacts is in S3 and Ground Station.
   name              = "/aws/lambda/${aws_lambda_function.contact_scheduler.function_name}"
   retention_in_days = 90
+  kms_key_id        = var.kms_key_arn
 
   tags = merge(var.tags, {
     Name = "${var.project_name}-${var.environment}-scheduler-logs"

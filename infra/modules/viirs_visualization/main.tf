@@ -27,6 +27,11 @@ data "archive_file" "viirs_orchestrator" {
 # ─────────────────────────────────────────────
 
 resource "aws_lambda_function" "viirs_orchestrator" {
+  # checkov:skip=CKV_AWS_116: error alarms exist and triggers are low volume; no replay store needed.
+  # checkov:skip=CKV_AWS_117: a VPC would need NAT or about 6 VPC endpoints (recurring cost, cold start); the function only calls AWS APIs.
+  # checkov:skip=CKV_AWS_272: single-owner repo, deployed by Terraform from reviewed PRs; code signing not warranted.
+  # checkov:skip=CKV_AWS_115: low-volume function with a single trigger; reserved concurrency would shrink the account pool and a throttle could drop a contact trigger.
+  # checkov:skip=CKV_AWS_50: X-Ray tracing not needed; CloudWatch Logs and metrics give sufficient observability, consistent with the Step Functions skip.
   function_name = "${var.project_name}-viirs-orchestrator"
   description   = "VIIRS visualization orchestrator - detects path and submits CodeBuild job"
 
@@ -69,6 +74,7 @@ resource "aws_lambda_function" "viirs_orchestrator" {
 # ─────────────────────────────────────────────
 
 resource "aws_cloudwatch_log_group" "lambda" {
+  # checkov:skip=CKV_AWS_338: 90-day retention is deliberate; these logs are for debugging, the permanent record of contacts is in S3.
   name              = "/aws/lambda/${var.project_name}-viirs-orchestrator"
   retention_in_days = 90
   kms_key_id        = var.kms_key_arn
@@ -77,6 +83,7 @@ resource "aws_cloudwatch_log_group" "lambda" {
 }
 
 resource "aws_cloudwatch_log_group" "codebuild" {
+  # checkov:skip=CKV_AWS_338: 90-day retention is deliberate; these logs are for debugging, the permanent record of contacts is in S3.
   name              = "/aws/codebuild/${var.project_name}-viirs-visualization"
   retention_in_days = 90
   kms_key_id        = var.kms_key_arn

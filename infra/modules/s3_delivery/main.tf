@@ -4,6 +4,8 @@ data "aws_region" "current" {}
 # S3 bucket for CADU reception data
 # Bucket name MUST start with "aws-groundstation" per Ground Station S3 Data Delivery requirements
 resource "aws_s3_bucket" "reception" {
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
+  # checkov:skip=CKV2_AWS_62: the S3 notification for this bucket is owned by aws_s3_bucket_notification.reception_notify in modules/observability (one notification resource per bucket).
   bucket = "aws-groundstation-${var.environment}-reception-${data.aws_caller_identity.current.account_id}"
 
   tags = merge(var.tags, {
@@ -49,6 +51,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "reception" {
 
     filter {}
 
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+
     transition {
       days          = 30
       storage_class = "DEEP_ARCHIVE"
@@ -86,6 +92,10 @@ resource "aws_s3_bucket_policy" "reception" {
 
 # Server access logging bucket
 resource "aws_s3_bucket" "logging" {
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
+  # checkov:skip=CKV_AWS_145: S3 access log delivery does not support SSE-KMS on the target bucket; AES256 (SSE-S3) is required.
+  # checkov:skip=CKV_AWS_21: versioning not needed on an access logs bucket; logs are append-only and expire after 90 days via lifecycle rule.
+  # checkov:skip=CKV2_AWS_62: no S3 event notifications needed on an access logs bucket.
   bucket = "aws-groundstation-${var.environment}-access-logs-${data.aws_caller_identity.current.account_id}"
 
   tags = merge(var.tags, {
@@ -120,6 +130,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "logging" {
     status = "Enabled"
 
     filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
 
     expiration {
       days = 90

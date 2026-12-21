@@ -407,10 +407,13 @@ resource "aws_sns_topic_policy" "contact_notifications" {
 
 # CloudTrail for Ground Station API auditing
 resource "aws_cloudtrail" "groundstation" {
+  # checkov:skip=CKV_AWS_252: SNS notifications not needed now; the S3 trail with log file validation is the record.
+  # checkov:skip=CKV2_AWS_10: CloudWatch Logs delivery not needed now (ingestion cost); the S3 trail with log file validation is the record.
   name                          = "${var.project_name}-${var.environment}-trail"
   s3_bucket_name                = aws_s3_bucket.cloudtrail.id
   include_global_service_events = true
-  is_multi_region_trail         = false
+  is_multi_region_trail         = true
+  enable_log_file_validation    = true
   enable_logging                = true
   kms_key_id                    = aws_kms_key.groundstation.arn
 
@@ -426,6 +429,9 @@ resource "aws_cloudtrail" "groundstation" {
 
 # S3 bucket for CloudTrail logs
 resource "aws_s3_bucket" "cloudtrail" {
+  # checkov:skip=CKV_AWS_18: CloudTrail is itself the audit record; self-logging would recurse and no other log bucket is warranted.
+  # checkov:skip=CKV_AWS_144: single-region (eu-central-1) by design; cross-region replication adds cost without a requirement.
+  # checkov:skip=CKV2_AWS_62: no S3 event notifications needed on the CloudTrail log bucket.
   bucket = "${var.project_name}-${var.environment}-cloudtrail-${data.aws_caller_identity.current.account_id}"
   # force_destroy intentionally omitted (default: false).
   # The CloudTrail audit log store must not be casually destroyable; destroying
@@ -446,6 +452,22 @@ resource "aws_s3_bucket_versioning" "cloudtrail" {
 
   versioning_configuration {
     status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
+  bucket     = aws_s3_bucket.cloudtrail.id
+  depends_on = [aws_s3_bucket_versioning.cloudtrail]
+
+  # Audit logs are kept forever (no expiration); only abort stale multipart uploads.
+  rule {
+    id     = "abort-incomplete-multipart"
+    status = "Enabled"
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
   }
 }
 

@@ -173,6 +173,7 @@ resource "aws_cloudwatch_metric_alarm" "sync_pipeline_execution_timeouts" {
 # means no data during stopped periods is not treated as drift.
 ###############################################################################
 
+# 2026-12-21 (fix/metric-dimensions): dimensions already correct (InstanceId). The bug was in the SSM document, which published Name=InstanceId,Value=<id> (two dimensions named Name and Value); it now publishes InstanceId=<id>. notBreaching kept: a stopped instance runs no check, so missing data is not drift (consequence: drift on an instance that never runs the check is not seen).
 resource "aws_cloudwatch_metric_alarm" "opt_drift" {
   alarm_name          = "${var.project_name}-sync-receiver-opt-drift"
   alarm_description   = "Sync receiver drift: /opt/scripts set, sync-receiver units, rtlogic-ddx enablement or the saved DDX stream differ from the provisioned state -- restore (re-run sync_receiver_provision.sh over SSM) before the next pass (OE-2)"
@@ -320,6 +321,7 @@ resource "aws_cloudwatch_log_metric_filter" "visualization_failed" {
   }
 }
 
+# 2026-12-21: this alarm watches the dimensionless SFN log-filter metric and works for the Step Functions catch path. It does NOT see the render job's own VisualizationFailed{ContactId} (see viirs_visualization render_failed alarm). Kept unchanged.
 resource "aws_cloudwatch_metric_alarm" "visualization_failed" {
   alarm_name          = "${var.project_name}-sync-visualization-failed"
   alarm_description   = "Sync pipeline visualization step took its catch path -- no imagery rendered (products are in S3)"

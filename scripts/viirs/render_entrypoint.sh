@@ -78,7 +78,7 @@ on_exit() {
             --metric-name VisualizationFailed \
             --unit Count \
             --value 1 \
-            --dimensions "Name=ContactId,Value=${CONTACT_ID}" || true
+            --dimensions "ContactId=${CONTACT_ID}" || true
     fi
     return "$rc"
 }
@@ -124,7 +124,7 @@ upload_products() {
         --metric-name ProductsWritten \
         --unit Count \
         --value "${count}" \
-        --dimensions "Name=ContactId,Value=${CONTACT_ID}" \
+        --dimensions "ContactId=${CONTACT_ID}" \
         || echo "WARNING: ProductsWritten metric publish failed (non-fatal)"
 
     ts_log "INFO" "ProductsWritten metric published: contact_id=${CONTACT_ID} count=${count}"

@@ -97,6 +97,7 @@ resource "aws_cloudwatch_log_metric_filter" "visualization_failed" {
   }
 }
 
+# 2026-12-21: this alarm watches the dimensionless SFN log-filter metric and works for the Step Functions catch path. It does NOT see the render job's own VisualizationFailed{ContactId} (see viirs_visualization render_failed alarm). Kept unchanged.
 resource "aws_cloudwatch_metric_alarm" "visualization_failed" {
   alarm_name          = "${var.project_name}-sdr-visualization-failed"
   alarm_description   = "SDR pipeline visualization step took its catch path -- render defect may be systematic (products are in S3)"
@@ -131,6 +132,7 @@ resource "aws_cloudwatch_metric_alarm" "visualization_failed" {
 # so no data simply means the instance was not running — not drift.
 ###############################################################################
 
+# 2026-12-21 (fix/metric-dimensions): dimensions already correct (InstanceId). The bug was in the SSM document, which published Name=InstanceId,Value=<id> (two dimensions named Name and Value); it now publishes InstanceId=<id>. notBreaching kept: a stopped instance runs no check, so missing data is not drift (consequence: drift on an instance that never runs the check is not seen).
 resource "aws_cloudwatch_metric_alarm" "opt_drift" {
   alarm_name          = "${var.project_name}-aggregation-opt-drift"
   alarm_description   = "Hand-installed /opt/rt-stps or /opt/SDR_4_1 path absent or empty on aggregation EC2 -- manual restoration required before next pass (OE-2)"

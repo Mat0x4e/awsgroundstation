@@ -79,7 +79,7 @@ on_exit() {
         ts_log "ERROR" "p2g_render.sh exiting with code ${rc} -- emitting VisualizationFailed metric"
         aws cloudwatch put-metric-data --namespace SDRPipeline \
             --metric-name VisualizationFailed --unit Count --value 1 \
-            --dimensions "Name=ContactId,Value=${CONTACT_ID}" || true
+            --dimensions "ContactId=${CONTACT_ID}" || true
     fi
     return "$rc"
 }
@@ -286,7 +286,7 @@ aws s3 sync "${OUT_DIR}/" "${DEST}" --sse aws:kms --sse-kms-key-id "${KMS_KEY_ID
 # ProductsWritten is counted AFTER the upload from files on disk (dispatch-vs-completion).
 COUNT=$(find "${OUT_DIR}" -type f -size +0c | wc -l | tr -d ' ')
 aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten \
-    --unit Count --value "${COUNT}" --dimensions "Name=ContactId,Value=${CONTACT_ID}" \
+    --unit Count --value "${COUNT}" --dimensions "ContactId=${CONTACT_ID}" \
     || echo "WARNING: ProductsWritten metric publish failed (non-fatal)"
 ts_log "INFO" "ProductsWritten metric published: contact_id=${CONTACT_ID} count=${COUNT}"
 

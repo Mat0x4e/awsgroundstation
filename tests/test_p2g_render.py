@@ -212,6 +212,16 @@ def test_outputs_only_under_products_p2g(tmp_path):
 
 
 @needs_bash
+@pytest.mark.parametrize("mode,metric", [("ok", "ProductsWritten"), ("none", "VisualizationFailed")])
+def test_metrics_publish_contactid_dimension_in_key_value_form(tmp_path, mode, metric):
+    """put-metric-data takes `ContactId=<id>`; `Name=ContactId,Value=<id>` stores dims Name/Value."""
+    _, calls, _ = _run(tmp_path, p2g=mode)
+    line = next(c for c in calls if "put-metric-data" in c and metric in c)
+    assert "--dimensions ContactId=cid" in line, line
+    assert "Name=" not in line and "Value=" not in line.replace("--value", ""), line
+
+
+@needs_bash
 def test_enable_geotiff_false_uploads_png_only(tmp_path):
     proc, _, out_dir = _run(tmp_path, extra_env={"ENABLE_GEOTIFF": "false"})
     assert proc.returncode == 0, proc.stdout + proc.stderr

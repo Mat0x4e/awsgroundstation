@@ -15,44 +15,102 @@
 # dimension ContactId, Unit Count).  It therefore reflects the actual uploaded file
 # count rather than the (always-empty) products/ prefix at Lambda dispatch time.
 #
-# DIMENSION DECISION — no ContactId dimension on this alarm:
-#   This alarm intentionally omits the ContactId dimension so it aggregates
-#   across all contacts within each evaluation period.  That gives a coarse
-#   "pipeline produced nothing at all in the last 5 minutes" signal, which is
-#   the correct ops-level indicator (REL-4).  Per-contact pass-level alerting
-#   (e.g. "contact X produced 0 images") is better expressed via metric math
-#   or an EventBridge rule on Step Functions execution history — deferred as a
-#   future enhancement.  The aggregate-no-dimension approach fires exactly
-#   when Sum(ProductsWritten) == 0 over a window that covered at least one
-#   contact dispatch, i.e. the metric was published but no products resulted.
+# DIMENSION DECISION (rewritten 2026-12-21, fix/metric-dimensions):
+#   The metric is published per contact with the ContactId dimension (an
+#   unbounded set). A plain alarm without dimensions does NOT see dimensioned
+#   datapoints (CloudWatch does not aggregate across dimension values for a
+#   dimensionless metric), so the earlier alarm could never leave OK. This
+#   alarm uses a Metrics Insights query over SCHEMA(SDRPipeline, ContactId),
+#   the same pattern as sdr_pipeline SdrGranulesFailed.
 #
-# treat_missing_data = "notBreaching":
-#   ProductsWritten is only emitted when a contact is dispatched; there is no
-#   metric data between passes.  Without this setting the alarm would breach
-#   continuously whenever no contact is in progress, generating noise.
+#   (Before the fix the render scripts also stored the dimensions as "Name" and
+#   "Value" instead of "ContactId"; those old series do not match this schema
+#   and are ignored.)
+#
+# WHO PUBLISHES: ProductsWritten for one ContactId comes from the production
+#   render job AND, separately, the Polar2Grid trial job (same namespace, same
+#   ContactId, same dimension). Both land in the same series, so the query sees
+#   one datapoint per publisher per period.
+#
+# AGGREGATION = MIN over all series in the period (zero-products if ANY
+#   publisher wrote 0):
+#   - false negatives: none. A production render that wrote 0 is caught even if
+#     the trial wrote >0 for the same contact.
+#   - false positives: a trial job that wrote 0 (or a contact whose products
+#     are legitimately empty) also fires. Accepted: a trial writing nothing is
+#     worth a look, and the alarm text says so.
+#   If the trial is retired or too noisy, add a distinguishing dimension to the
+#   trial publisher and scope the query; do not switch to SUM (SUM would hide a
+#   production zero behind a trial success).
+#
+# PERIOD: 3600 s, 1 evaluation. A render can take up to ~15 min, but the metric
+#   is published ONCE, after the upload, so a datapoint lands in a single bucket
+#   regardless of render length; 3600 s also follows the sparse-metric rule in
+#   aws-knowledge.md (a short period can let an adjacent empty bucket win).
+#   Detection latency is up to ~60 min.
+#
+# treat_missing_data = "notBreaching": a missing datapoint means no render
+#   published in the period (normal between passes). Consequence: a render job
+#   that dies BEFORE publishing (crash, OOM, timeout) raises no zero-products
+#   alarm; that case is covered by the render-failed alarm below (script trap on
+#   non-zero exit) and by the SFN catch-path alarms. A hard kill (SIGKILL, no
+#   trap) is covered by neither; the CodeBuild/Batch failure signals are the
+#   backstop.
 
 resource "aws_cloudwatch_metric_alarm" "products_written_zero" {
   alarm_name        = "${var.project_name}-viirs-products-written-zero"
-  alarm_description = "VIIRS visualization produced zero products in the last 5-minute window - possible imagery-generation failure (REL-4)"
+  alarm_description = "A VIIRS render (production or Polar2Grid trial) published ProductsWritten = 0 in the last hour - imagery generation produced nothing (REL-4)"
 
-  namespace   = "SDRPipeline"
-  metric_name = "ProductsWritten"
-  statistic   = "Sum"
-
-  period              = 300
+  comparison_operator = "LessThanOrEqualToThreshold"
   evaluation_periods  = 1
   threshold           = 0
-  comparison_operator = "LessThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
 
-  # No dimensions block: alarm aggregates across all ContactId values.
-  # See DIMENSION DECISION comment above.
-
-  treat_missing_data = "notBreaching"
+  metric_query {
+    id          = "q1"
+    label       = "ProductsWrittenMin"
+    expression  = "SELECT MIN(ProductsWritten) FROM SCHEMA(SDRPipeline, ContactId)"
+    period      = 3600
+    return_data = true
+  }
 
   alarm_actions = [var.sns_topic_arn]
 
   tags = merge(var.tags, {
     Name    = "${var.project_name}-viirs-products-written-zero"
+    Service = "viirs-visualization"
+  })
+}
+
+# The render scripts (render_entrypoint.sh, p2g_render.sh) publish
+# VisualizationFailed (value 1, ContactId dimension, namespace SDRPipeline) from
+# their EXIT trap on a non-zero exit. The dimensionless VisualizationFailed
+# alarms in sdr_pipeline and sync_pipeline watch a different series (the SFN
+# log metric filter, no dimensions) and cannot see this one. They still work
+# for the Step Functions catch path and are kept unchanged. This alarm covers
+# the render-job-side signal. Same Metrics Insights pattern, period 3600 (sparse
+# metric), notBreaching: no datapoint = no render failed.
+resource "aws_cloudwatch_metric_alarm" "render_failed" {
+  alarm_name        = "${var.project_name}-viirs-render-failed"
+  alarm_description = "A VIIRS render job (production or trial) exited non-zero and published VisualizationFailed for a contact - see the render job logs"
+
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+
+  metric_query {
+    id          = "q1"
+    label       = "VisualizationFailedMax"
+    expression  = "SELECT MAX(VisualizationFailed) FROM SCHEMA(SDRPipeline, ContactId)"
+    period      = 3600
+    return_data = true
+  }
+
+  alarm_actions = [var.sns_topic_arn]
+
+  tags = merge(var.tags, {
+    Name    = "${var.project_name}-viirs-render-failed"
     Service = "viirs-visualization"
   })
 }

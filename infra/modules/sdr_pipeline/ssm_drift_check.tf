@@ -54,12 +54,12 @@ resource "aws_ssm_document" "opt_drift_check" {
             "",
             "if [ -n \"$MISSING\" ]; then",
             "  echo \"DRIFT DETECTED -- missing or empty:$MISSING\"",
-            "  aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 1 --unit Count --dimensions \"Name=InstanceId,Value=$INSTANCE_ID\" --region \"$REGION\"",
+            "  aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 1 --unit Count --dimensions \"InstanceId=$INSTANCE_ID\" --region \"$REGION\"",
             "  exit 1",
             "fi",
             "",
             "echo \"All /opt paths intact -- no drift\"",
-            "aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 0 --unit Count --dimensions \"Name=InstanceId,Value=$INSTANCE_ID\" --region \"$REGION\""
+            "aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 0 --unit Count --dimensions \"InstanceId=$INSTANCE_ID\" --region \"$REGION\""
           ]
         }
       }

@@ -78,12 +78,12 @@ resource "aws_ssm_document" "opt_drift_check" {
             "",
             "if [ -n \"$MISSING\" ]; then",
             "  echo \"DRIFT DETECTED -- missing, not executable, not enabled or wrong:$MISSING\"",
-            "  aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 1 --unit Count --dimensions \"Name=InstanceId,Value=$INSTANCE_ID\" --region \"$REGION\"",
+            "  aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 1 --unit Count --dimensions \"InstanceId=$INSTANCE_ID\" --region \"$REGION\"",
             "  exit 1",
             "fi",
             "",
             "echo \"Receiver scripts, units and saved stream intact -- no drift\"",
-            "aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 0 --unit Count --dimensions \"Name=InstanceId,Value=$INSTANCE_ID\" --region \"$REGION\""
+            "aws cloudwatch put-metric-data --namespace \"$NAMESPACE\" --metric-name OptDriftDetected --value 0 --unit Count --dimensions \"InstanceId=$INSTANCE_ID\" --region \"$REGION\""
           ]
         }
       }

@@ -494,7 +494,7 @@ self._publish_products_written_metric(bucket, date, contact_id)  # always 0
 - aws s3 sync /tmp/output/ "s3://${BUCKET}/products/${DATE}/${CONTACT_ID}/" ...
 # Metric comes AFTER the sync — reflects real uploaded file count:
 - PRODUCT_COUNT=$(aws s3 ls "s3://${BUCKET}/products/${DATE}/${CONTACT_ID}/" --recursive 2>/dev/null | wc -l | tr -d ' ')
-- aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten --unit Count --value "${PRODUCT_COUNT}" --dimensions "Name=ContactId,Value=${CONTACT_ID}" || echo "WARNING:ProductsWritten metric publish failed (non-fatal)"
+- aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten --unit Count --value "${PRODUCT_COUNT}" --dimensions "ContactId=${CONTACT_ID}" || echo "WARNING:ProductsWritten metric publish failed (non-fatal)"
 ```
 
 **IAM implication**: The buildspec runs under the CodeBuild service role, not the

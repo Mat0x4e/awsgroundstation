@@ -99,8 +99,14 @@ aws cloudwatch list-metrics --namespace SDRPipeline --metric-name ProductsWritte
   `get-metric-data` and read the datapoint.
 - The test series stays in `list-metrics` for 15 months and is matched by the `SCHEMA` alarms. Use a
   test value that does not breach (`ProductsWritten` 3, `VisualizationFailed` 0, `OptDriftDetected` 0).
-- A live firing test (a breaching value, which sends the SNS email) has not been done for the
-  2026-12-22 changes. Do it once, with the owner's agreement, then reset.
+- Live firing test, done 2026-12-22 (owner's request). Contact id `alarmtest-live-202612221408`; at 14:08:55Z
+  `ProductsWritten=0` and `VisualizationFailed=1` were published under `ContactId`. `viirs-products-written-zero`
+  went OK to ALARM at 14:10:12Z and `viirs-render-failed` at 14:10:19Z (about 80 s). `describe-alarm-history`
+  shows the SNS action executed for both (topic `groundstation-noaa20-demo-contact-notifications`). The two
+  `OptDriftDetected` alarms were not fired live (period 86400 s would hold them in ALARM for up to a day);
+  their data path was verified instead (publisher dimension equals alarm dimension).
+- Blind spots: none of these alarms has an OK action, so there is no recovery email. A fired hourly alarm
+  returns to OK silently about an hour after the datapoints leave the window. The drift alarms have a one-day period.
 
 ### Historical series (before 2026-12-22)
 

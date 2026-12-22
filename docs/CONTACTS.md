@@ -1079,6 +1079,9 @@ not a missing metric. Datapoints under the correct `ContactId` dimension start w
 - Data-path test, about 12:52 to 12:58 UTC, under the test ContactId `alarmtest-202612221252`:
   `ProductsWritten=3`, `VisualizationFailed=0`, and `OptDriftDetected=0` for both instance ids. The
   alarms' own queries and dimensions returned the datapoints. All four alarms stayed `OK`.
-- Not done: a live firing test (a breaching value sends the SNS email). Open follow-up, needs the owner's agreement.
+- Live firing test, 2026-12-22 14:08:55Z, contact id `alarmtest-live-202612221408` (`ProductsWritten=0`,
+  `VisualizationFailed=1`): `viirs-products-written-zero` went OK to ALARM at 14:10:12Z, `viirs-render-failed` at
+  14:10:19Z, SNS action executed for both. PASSED. The two `OptDriftDetected` alarms were not fired live (period
+  86400 s); data path verified only. No OK actions exist, so the alarms returned to OK silently after about an hour.
 - Not covered by design: a render that dies before it publishes (missing data is not a breach), and
   detection delay of up to about 60 minutes on the two render alarms.

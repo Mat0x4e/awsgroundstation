@@ -19,9 +19,97 @@ is the checklist in [`SYNC_PIPELINE.md`](SYNC_PIPELINE.md#first-sync-contact---c
 - **Terraform apply** is run by the orchestrating session only after the user agrees to the plan; subagents are plan-only ([`.kiro/steering/delegation-and-safety.md`](../.kiro/steering/delegation-and-safety.md)). `terraform plan` should show "No changes" between deliberate changes.
 - **Sync path is not flight-ready** until the packet-format gate is cleared - follow the [first sync contact checklist](SYNC_PIPELINE.md#first-sync-contact---checklist).
 - **`/opt/*` drift is detected, not reconstructed.** If `OptDriftDetected` fires, `/opt/rt-stps` or `/opt/SDR_4_1` is missing or empty on an instance: restore it by hand before the next pass (`ssm_drift_check.tf`, OE-2 in the refinement doc).
-- **Images bake the code.** Batch jobs run code built into the ECR images: after changing `scripts/`, rebuild the image from the right branch before validating (`.kiro/skills/rebuild-image-from-branch`).
+- **Images bake the code.** Batch jobs run code built into the ECR images: after changing `scripts/`, rebuild the image from the right branch before validating (`.kiro/skills/rebuild-image-from-branch`). Details in "Image rebuild reminders" below.
 - **LUT cache.** A weekly CodeBuild job (`sdr_pipeline/lut_cache.tf`) refreshes the CSPP LUTs in S3; a cold cache falls back to `sdr_luts.sh` automatically.
 - **NOAA-20 HRD horizon.** The S-NPP data cessation (2026-11-02) does not affect NOAA-20, but it is a precedent. Find NOAA-20's own HRD Direct Broadcast sunset date (JPSS / NOAA OSPO) and record it in [`CONTACTS.md`](CONTACTS.md): it bounds the useful life of the DigIF pipeline.
+
+## Image rebuild reminders
+
+A merge does not change what runs. Render and aggregation jobs run the code baked into the ECR
+images, so anything that lives in an image needs a rebuild after the change merges.
+
+| Changed | Rebuild | Ref |
+|---|---|---|
+| `scripts/viirs/render_entrypoint.sh`, `docker/viirs-visualization/`, anything else the render job runs | CodeBuild `groundstation-noaa20-viirs-docker-build` -> ECR `groundstation-noaa20-viirs-visualization` | `--source-version <branch or main>` (native GitHub source) |
+| `docker/polar2grid/`, `scripts/viirs/p2g_render.sh` | CodeBuild `groundstation-noaa20-p2g-docker-build` (needs the `CMGDEM_SHA256` override, see the Polar2Grid section) -> ECR `groundstation-noaa20-p2g` | `--source-version <branch or main>` |
+| SDR aggregation image (SatDump, RT-STPS, CSPP, aggregation scripts) | CodeBuild `groundstation-noaa20-sdr-docker-build` -> `...-sdr-pipeline` | `REPO_BRANCH` variable override. `--source-version` is ignored here. Timeout 30 min: pass a longer one for the ~22 GB image |
+
+- After a change is merged, rebuild from `main`. Before validating a feature branch, rebuild from that branch, then rebuild from `main` once it merges.
+- Confirm the push by evidence: `aws ecr describe-images --repository-name <repo> --image-ids imageTag=latest --query "imageDetails[0].imagePushedAt"` must be newer than the merge. A failed build leaves the old image in place silently.
+- Terraform changes to a Lambda or an SSM document apply through Terraform, not through an image build. A change that touches both (the 2026-12-22 metric dimension fix did) needs both.
+
+## Alarm inventory
+
+All alarms notify the same SNS topic. Names below are the live names (checked with `describe-alarms`
+on 2026-12-22, all `OK`). `project` = `groundstation-noaa20`. Alarms in `observability` also carry
+the environment (`-demo-`). Every alarm uses `treat_missing_data = notBreaching`, so a missing
+datapoint never fires: an alarm can sit `OK` forever with a wrong dimension set. Test each data path
+once after any change to a publisher or a dimension (see "Testing a data path" below).
+
+**Custom metrics published by the pipeline**
+
+| Alarm | Namespace / metric | Dimensions | Fires when | Detection delay | Known blind spots |
+|---|---|---|---|---|---|
+| `project-viirs-products-written-zero` | `SDRPipeline` / `ProductsWritten` | Metrics Insights `MIN` over `SCHEMA(SDRPipeline, ContactId)` | any `ContactId` series is `<= 0` in the hour | up to ~60 min (period 3600) | A render that dies before publishing raises nothing (missing data). A Polar2Grid trial that writes 0 also fires. MIN keeps a trial success from hiding a production zero |
+| `project-viirs-render-failed` | `SDRPipeline` / `VisualizationFailed` (render-job EXIT trap) | `MAX` over `SCHEMA(SDRPipeline, ContactId)` | any series `> 0` in the hour | up to ~60 min | Only trapped non-zero exits. A SIGKILL or OOM kill publishes nothing |
+| `project-sdr-granules-failed` | `SDRPipeline` / `SdrGranulesFailed` | `MAX` over `SCHEMA(SDRPipeline, ContactId)` | any series `> 0` in the hour | up to ~60 min | No datapoint if aggregation dies before it publishes (missing data is not a breach) |
+| `project-sdr-chunks-all-failed` | `SDRPipeline` / `ChunksFailed`, `ChunksSucceeded` (Step Functions log-filter metrics) | none; math `IF(m1 > 0 AND m2 == 0, 1, 0)` | every chunk of a fan-out failed | up to ~60 min (period 3600) | Partial chunk failures do not fire (by design, see `sdr-granules-failed`) |
+| `project-sdr-visualization-failed` | `SDRPipeline` / `VisualizationFailed` (log-filter on state `NotifyVisualizationFailed`) | none | the SFN visualization catch path ran, `Sum > 0` | ~5 min | Does not see the render-job `VisualizationFailed` series (that has a `ContactId` dimension); `viirs-render-failed` covers it |
+| `project-sync-visualization-failed` | `SyncPipeline` / `VisualizationFailed` (log-filter) | none | the sync visualization catch path ran | ~5 min | Same as above, for the sync state machine |
+| `project-aggregation-opt-drift` | `SDRPipeline` / `OptDriftDetected` | `InstanceId` = aggregation instance | `/opt/rt-stps` or `/opt/SDR_4_1` missing or empty, `Maximum > 0` | up to 24 h (period 86400) | A stopped instance runs no check, so no data and no alarm |
+| `project-sync-receiver-opt-drift` | `SyncPipeline` / `OptDriftDetected` | `InstanceId` = receiver | receiver files, units or DDX stream differ from the provisioned state | up to 24 h | Same as above |
+| `project-sync-receiver-ready-failure` | `SyncPipeline` / `ReceiverReadyFailure` | `InstanceId` = receiver | PREPASS readiness verify failed | ~5 min | No PREPASS, no datapoint. A readiness check that never runs raises nothing |
+| `project-sync-ddx-ready-failure` | `SyncPipeline` / `DdxReadyFailure` | `InstanceId` = receiver | DDX not ready in PREPASS | ~5 min | Same as above |
+| `project-sync-listener-ready-failure` | `SyncPipeline` / `ListenerReadyFailure` | `InstanceId` = receiver | listener not ready in PREPASS | ~5 min | Same as above |
+
+**AWS-published metrics** (no publisher of ours, so no dimension-shorthand risk)
+
+| Alarm | Namespace / metric | Dimensions | Fires when | Detection delay |
+|---|---|---|---|---|
+| `project-demo-contact-failed` | `AWS/GroundStation` / `ContactStatus` | `Status=FAILED` | `Sum > 0` | ~5 min |
+| `project-demo-contact-failed-to-schedule` | `AWS/GroundStation` / `ContactStatus` | `Status=FAILED_TO_SCHEDULE` | `Sum > 0` | ~5 min |
+| `project-demo-s3-errors` | `AWS/S3` / `4xxErrors` | `BucketName` = reception bucket, `FilterId=AllMetrics` | `Sum > 10` | ~5 min |
+| `project-sdr-pipeline-execution-failures` | `AWS/States` / `ExecutionsFailed` | `StateMachineArn` = SDR pipeline | `Sum > 0` | ~1 min |
+| `project-sync-pipeline-execution-failures` | `AWS/States` / `ExecutionsFailed` | `StateMachineArn` = sync pipeline | `Sum > 0` | ~1 min |
+| `project-sync-pipeline-execution-timeouts` | `AWS/States` / `ExecutionsTimedOut` | `StateMachineArn` = sync pipeline | `Sum > 0` | ~1 min |
+| `project-aggregation-trigger-lambda-errors` | `AWS/Lambda` / `Errors` | `FunctionName` = aggregation trigger | `Sum > 0` | ~1 min |
+| `project-sync-receiver-arm-lambda-errors` | `AWS/Lambda` / `Errors` | `FunctionName` = receiver arm | `Sum > 0` | ~1 min |
+| `project-sync-receiver-system-status-check` | `AWS/EC2` / `StatusCheckFailed_System` | `InstanceId` = receiver | `Minimum > 0` for 5 min; triggers EC2 auto-recovery | ~5 min |
+| `project-sync-receiver-instance-status-check` | `AWS/EC2` / `StatusCheckFailed_Instance` | `InstanceId` = receiver | `Minimum > 0` for 5 min; notify only | ~5 min |
+
+The module `processing_pipeline` defines `project-demo-dlq-messages` (`AWS/SQS`
+`ApproximateNumberOfMessagesVisible`, `QueueName` = processor DLQ), but `describe-alarms` did not
+list it on 2026-12-22. Check the module state before relying on it.
+
+### Testing a data path
+
+Publish a harmless value under a test id, then read it back with the same query or dimensions the
+alarm uses. Never publish a value that fires the alarm unless you want the email.
+
+```
+aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten ^
+  --dimensions ContactId=alarmtest-<yyyymmddhhmm> --value 3 --unit Count --region eu-central-1
+aws cloudwatch list-metrics --namespace SDRPipeline --metric-name ProductsWritten --region eu-central-1
+```
+
+- `put-metric-data` takes `Key=Value`. `Name=X,Value=Y` stores two dimensions named `Name` and `Value`.
+  `get-metric-statistics`, `list-metrics` and alarm `Dimensions` do take `Name=X,Value=Y`.
+- `list-metrics` must show the series under `ContactId` (or `InstanceId`), not under `Name` and `Value`.
+- Datapoints appear after about a minute. Metrics Insights alarms: run the alarm's own query with
+  `get-metric-data` and read the datapoint.
+- The test series stays in `list-metrics` for 15 months and is matched by the `SCHEMA` alarms. Use a
+  test value that does not breach (`ProductsWritten` 3, `VisualizationFailed` 0, `OptDriftDetected` 0).
+- A live firing test (a breaching value, which sends the SNS email) has not been done for the
+  2026-12-22 changes. Do it once, with the owner's agreement, then reset.
+
+### Historical series (before 2026-12-22)
+
+`ProductsWritten`, `VisualizationFailed` (render job) and `OptDriftDetected` published before the fix
+sit under two malformed dimensions: `Name=ContactId` and `Value=<contact id>` (for `OptDriftDetected`,
+`Name=InstanceId` and `Value=<instance id>`). Query them with
+`--dimensions Name=Name,Value=ContactId Name=Value,Value=<id>` and confirm the shape with `list-metrics`.
+The `ContactId` series holds only datapoints from 2026-12-22 on. For a contact flown before that date,
+check both forms. `scripts/verify_pass.py` and the Step 3 query above use the `ContactId` form only.
 
 ## Operator workstation: MCP TLS behind the corporate proxy
 

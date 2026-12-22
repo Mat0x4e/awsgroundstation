@@ -121,6 +121,15 @@ def test_renderer_killed_after_png_still_uploads_png_and_fails_job(tmp_path):
     assert (out_dir / "false_color.png").exists()
 
 
+def test_metrics_publish_contactid_dimension_in_key_value_form(tmp_path):
+    """put-metric-data takes `ContactId=<id>`; `Name=ContactId,Value=<id>` stores dims Name/Value."""
+    _, calls, _ = _run(tmp_path, rc=137, part=True)
+    for metric in ("ProductsWritten", "VisualizationFailed"):
+        line = next(c for c in calls if "put-metric-data" in c and metric in c)
+        assert "--dimensions ContactId=cid" in line, line
+        assert "Name=" not in line and "Value=" not in line.replace("--value", ""), line
+
+
 def test_renderer_failure_with_no_products_uploads_nothing(tmp_path):
     proc, calls, _ = _run(tmp_path, rc=137, write=False)
 

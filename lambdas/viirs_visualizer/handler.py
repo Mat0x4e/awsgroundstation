@@ -98,7 +98,7 @@ phases:
       # actually uploaded.  Requires cloudwatch:PutMetricData (namespace
       # SDRPipeline) on the CodeBuild service role (iam.tf).
       - PRODUCT_COUNT=$(aws s3 ls "s3://${INPUT_BUCKET}/products/${CONTACT_DATE}/${CONTACT_ID}/" --recursive 2>/dev/null | wc -l | tr -d ' ')
-      - aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten --unit Count --value "${PRODUCT_COUNT}" --dimensions "Name=ContactId,Value=${CONTACT_ID}" || echo "WARNING:ProductsWritten metric publish failed (non-fatal)"
+      - aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten --unit Count --value "${PRODUCT_COUNT}" --dimensions "ContactId=${CONTACT_ID}" || echo "WARNING:ProductsWritten metric publish failed (non-fatal)"
       - echo "ProductsWritten metric published: contact_id=${CONTACT_ID} count=${PRODUCT_COUNT}"
       - echo "Visualization complete"
 """
@@ -163,7 +163,7 @@ phases:
       # actually uploaded.  Requires cloudwatch:PutMetricData (namespace
       # SDRPipeline) on the CodeBuild service role (iam.tf).
       - PRODUCT_COUNT=$(aws s3 ls "s3://${INPUT_BUCKET}/products/${CONTACT_DATE}/${CONTACT_ID}/" --recursive 2>/dev/null | wc -l | tr -d ' ')
-      - aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten --unit Count --value "${PRODUCT_COUNT}" --dimensions "Name=ContactId,Value=${CONTACT_ID}" || echo "WARNING:ProductsWritten metric publish failed (non-fatal)"
+      - aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten --unit Count --value "${PRODUCT_COUNT}" --dimensions "ContactId=${CONTACT_ID}" || echo "WARNING:ProductsWritten metric publish failed (non-fatal)"
       - echo "ProductsWritten metric published: contact_id=${CONTACT_ID} count=${PRODUCT_COUNT}"
       - echo "Visualization complete"
 """

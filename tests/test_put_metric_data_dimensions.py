@@ -33,11 +33,28 @@ def _files():
                 yield p
 
 
-def _commands(text: str):
-    """Yield (line_no, command_text) for each put-metric-data occurrence."""
+_READ_SIDE = re.compile(r"get-metric-statistics|list-metrics")
+
+
+def _commands(text: str, is_doc: bool = False):
+    """Yield (line_no, command_text) for each put-metric-data occurrence.
+
+    The window stops at the next put-metric-data or read-side command (those
+    legitimately use Name=,Value=). In docs, only real `aws cloudwatch
+    put-metric-data` commands count (prose may name the wrong form), and a
+    command shown right after an INCORRECT label is a deliberate counter-example.
+    """
     starts = [m.start() for m in re.finditer(r"put-metric-data", text)]
     for i, s in enumerate(starts):
         end = min(s + _WINDOW, starts[i + 1] if i + 1 < len(starts) else len(text))
+        read = _READ_SIDE.search(text, s, end)
+        if read:
+            end = read.start()
+        if is_doc:
+            if not text[max(0, s - 15):s].endswith("aws cloudwatch "):
+                continue
+            if "INCORRECT" in text[max(0, s - 120):s]:
+                continue
         yield text.count("\n", 0, s) + 1, text[s:end]
 
 
@@ -48,7 +65,7 @@ def _scan():
             text = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for line, cmd in _commands(text):
+        for line, cmd in _commands(text, is_doc=p.suffix == ".md"):
             found += 1
             if _BAD.search(cmd):
                 bad.append(f"{p.relative_to(_ROOT).as_posix()}:{line}")
@@ -71,3 +88,12 @@ def test_no_put_metric_data_uses_name_value_dimension_form():
 def test_bad_pattern_matches_old_form_and_not_fixed_form():
     assert _BAD.search('put-metric-data --dimensions "Name=ContactId,Value=${CONTACT_ID}"')
     assert not _BAD.search('put-metric-data --dimensions "ContactId=${CONTACT_ID}"')
+
+
+def test_doc_commands_only_flag_real_uncommented_bad_examples():
+    bad = 'run aws cloudwatch put-metric-data --dimensions "Name=A,Value=b"'
+    assert any(_BAD.search(c) for _, c in _commands(bad, is_doc=True))
+    labelled = "INCORRECT:\n" + bad
+    assert not list(_commands(labelled, is_doc=True))
+    prose = 'put-metric-data takes Key=Value, not Name=A,Value=b'
+    assert not list(_commands(prose, is_doc=True))

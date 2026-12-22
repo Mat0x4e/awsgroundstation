@@ -497,6 +497,10 @@ self._publish_products_written_metric(bucket, date, contact_id)  # always 0
 - aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten --unit Count --value "${PRODUCT_COUNT}" --dimensions "ContactId=${CONTACT_ID}" || echo "WARNING:ProductsWritten metric publish failed (non-fatal)"
 ```
 
+`put-metric-data --dimensions` takes `Key=Value`. Writing `Name=ContactId,Value=x` there (the
+`get-metric-statistics` form) stores two dimensions, `Name` and `Value`, and no query or alarm on
+`ContactId` matches them. Reads, `list-metrics` and alarm `Dimensions` use `Name=,Value=`.
+
 **IAM implication**: The buildspec runs under the CodeBuild service role, not the
 Lambda execution role.  If the metric emission is moved to the buildspec, add
 `cloudwatch:PutMetricData` (conditioned on `cloudwatch:namespace = SDRPipeline`) to

@@ -965,8 +965,11 @@ will be dark or empty; the thermal composite and the DNB are the meaningful prod
 - The opening-granule loss here is the sync mechanism, not the async one of #5/#6: a geolocation set-up
   failure on ephemeris/attitude for the first granule (diary gap 72.2 s). See "Opening-granule loss: two
   mechanisms" at the end of this file.
-- `ProductsWritten` (dimension `ContactId`): 3 at 02:16 UTC, after the upload (rechecked 2026-12-18; the
-  first query that returned nothing was a query error, not a missing metric).
+- `ProductsWritten`: 3 at 02:16 UTC, after the upload (rechecked 2026-12-18). The first query returned
+  nothing because it used `--dimensions Name=ContactId,Value=<id>`: the render job had published the
+  metric with the malformed dimensions `Name=ContactId` and `Value=<id>` (see "Metric dimension fix,
+  2026-12-22" at the end of this file). Querying `Name=Name,Value=ContactId Name=Value,Value=<id>`
+  returns the datapoints; the 2026-12-18 daily sum is 28 (several render runs that day). So the metric was never missing.
 - The published thermal GeoTIFF was re-rendered 2026-12-18 10:57 UTC with the swath-footprint mask (the
   first render held about 20 % interpolated cells outside the swath); `ProductsWritten` 3 again.
 - D8 gate for Step C (task 12.1): **met.** Step C needs its own plan, agreement and apply (second PR).
@@ -1040,3 +1043,45 @@ fix. Do not merge them.
   `fe684e97`).
 - Loss is partly inherent (70.8 s of the granule never received) and partly fixable (the 14 s received).
 - The async #5/#6 failures are not this mechanism: their diary gaps were 16.8 s and 16.0 s, below 30 s.
+
+## Metric dimension fix, 2026-12-22
+
+`put-metric-data --dimensions "Name=X,Value=Y"` stored two dimensions (`Name`=X and `Value`=Y) instead
+of X=Y. Affected: `ProductsWritten` and `VisualizationFailed` from the render job (namespace
+`SDRPipeline`, `ContactId`), and `OptDriftDetected` from the two SSM drift documents (`InstanceId`).
+Fix: PR #48, merge `5a38636`. Alarm design and the full table: [`OPERATOR_RUNBOOK.md`](OPERATOR_RUNBOOK.md)
+("Alarm inventory").
+
+**Where the old datapoints are.** Datapoints published before the fix sit under the malformed
+dimensions, not under `ContactId`. Query them with `--dimensions Name=Name,Value=ContactId
+Name=Value,Value=<id>`. Checked with `get-metric-statistics` on 2026-12-22 (daily `Sum`):
+
+| Contact | Datapoints under `Name=ContactId` / `Value=<id>` |
+|---------|---------------------------------------------------|
+| #5 `ba2c5446` | 18 on 2026-12-21 (reprocessing, PR #46) |
+| #6 `8fb38af8` | 18 on 2026-12-21 (reprocessing) |
+| #7 `dcef1518` | 25 on 2026-10-22 and 15 on 2026-10-23 (Batch re-renders), 18 on 2026-12-21 (reprocessing) |
+| #10 `16b87802` | 2026-12-14 to 2026-12-18: 16, 6, 9, 4, 9 (render runs; the daily sums mix several runs) |
+| #11 `b02cfe5a` | 28 on 2026-12-18 (daily sum of the render runs of that day) |
+
+Contacts #8 and #9 and the early contacts have no `ProductsWritten` series in the account. A query
+with `Name=ContactId,Value=<id>` returns nothing for any of these contacts: that is the query form,
+not a missing metric. Datapoints under the correct `ContactId` dimension start with the 2026-12-22 test.
+
+**Record, 2026-12-22 (applied after the owner agreed to the plan: 1 add, 4 change, 0 destroy).**
+- Alarms: `groundstation-noaa20-viirs-products-written-zero` is now a Metrics Insights `MIN` over
+  `SCHEMA(SDRPipeline, ContactId)`, period 3600. New alarm `groundstation-noaa20-viirs-render-failed`
+  (`MAX` of `VisualizationFailed`). The two SSM documents `groundstation-noaa20-opt-drift-check` and
+  `-sync-opt-drift-check` now publish `InstanceId=$INSTANCE_ID`; the `viirs_orchestrator` Lambda was updated. Re-plan: No changes.
+- Render image rebuilt from `main` `5a38636`: CodeBuild `f766e67e-6e41-477f-b2f1-1d8336ac2305`, ECR
+  `groundstation-noaa20-viirs-visualization` pushed 2026-12-22 12:50:20 UTC. Polar2Grid image build
+  `fa009f2e-4843-4a17-a1b4-d81cd3a86e79` pushed 12:51:03 UTC.
+- Data-path test, about 12:52 to 12:58 UTC, under the test ContactId `alarmtest-202612221252`:
+  `ProductsWritten=3`, `VisualizationFailed=0`, and `OptDriftDetected=0` for both instance ids. The
+  alarms' own queries and dimensions returned the datapoints. All four alarms stayed `OK`.
+- Live firing test, 2026-12-22 14:08:55Z, contact id `alarmtest-live-202612221408` (`ProductsWritten=0`,
+  `VisualizationFailed=1`): `viirs-products-written-zero` went OK to ALARM at 14:10:12Z, `viirs-render-failed` at
+  14:10:19Z, SNS action executed for both. PASSED. The two `OptDriftDetected` alarms were not fired live (period
+  86400 s); data path verified only. No OK actions exist, so the alarms returned to OK silently after about an hour.
+- Not covered by design: a render that dies before it publishes (missing data is not a breach), and
+  detection delay of up to about 60 minutes on the two render alarms.

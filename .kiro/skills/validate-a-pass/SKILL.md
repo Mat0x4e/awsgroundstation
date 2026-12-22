@@ -29,6 +29,15 @@ An empty prefix = visualization failed, even if the execution says SUCCEEDED.
 Completion evidence to confirm (not exit code):
 - `ProductsWritten` metric emitted with a NON-ZERO value, AFTER the upload (it is emitted from
   the render/aggregation job post-sync, not at Lambda dispatch -- a dispatch-time read is always 0).
+  Read it with the dimension `ContactId` (namespace `SDRPipeline`):
+  `aws cloudwatch get-metric-statistics --namespace SDRPipeline --metric-name ProductsWritten --dimensions Name=ContactId,Value=<contact> --statistics Sum --period 3600 --start-time <t0> --end-time <t1>`.
+  Reads, `list-metrics` and alarms use `Name=,Value=`; `put-metric-data` writes `--dimensions ContactId=<contact>`
+  (`Name=ContactId,Value=<contact>` there stores two wrong dimensions, `Name` and `Value`).
+  Datapoints before 2026-12-22 (also `VisualizationFailed`, and `OptDriftDetected` on `InstanceId`) were written
+  that wrong way and return nothing for the query above. Find them with
+  `aws cloudwatch list-metrics --namespace SDRPipeline --metric-name ProductsWritten`: the series has dimensions
+  `Name=ContactId` and `Value=<contact>`. Query it with both:
+  `--dimensions Name=Name,Value=ContactId Name=Value,Value=<contact>`.
 - The render job log shows `render_entrypoint.sh complete`.
 - Fresh object timestamps under `products/<date>/<contact>/`.
 - Render logs: log group `/aws/batch/groundstation-noaa20-render`.

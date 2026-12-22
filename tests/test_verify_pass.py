@@ -1045,3 +1045,60 @@ class TestNasaProducts:
         with patch("scripts.verify_pass._client", return_value=s3):
             status, detail = check_products_s3(_CONTACT_ID, _DATE_PATH)
         assert status == PASS and "9/9" in detail
+
+
+# ---------------------------------------------------------------------------
+# ProductsWritten dimension handling (ContactId, with historic malformed pair)
+# ---------------------------------------------------------------------------
+
+def _cw_mock_by_dimension(values: dict[tuple, float]) -> MagicMock:
+    """CloudWatch mock that answers get_metric_statistics per exact dimension set.
+
+    ``values`` maps a tuple of (Name, Value) pairs to the Maximum returned; any
+    other dimension set (including no dimensions at all) returns no datapoints,
+    as real CloudWatch does.
+    """
+    cw = MagicMock()
+
+    def _get_stats(**kwargs):
+        dims = tuple((d["Name"], d["Value"]) for d in kwargs.get("Dimensions", []))
+        v = values.get(dims)
+        return {"Datapoints": [{"Maximum": v}] if v else []}
+
+    cw.get_metric_statistics.side_effect = _get_stats
+    return cw
+
+
+class TestProductsWrittenDimensions:
+    _NEW_START = datetime(2026, 12, 23, 10, 0, tzinfo=timezone.utc)
+    _OLD_START = datetime(2026, 10, 17, 21, 0, tzinfo=timezone.utc)
+
+    def _run(self, cw, start):
+        with patch("scripts.verify_pass._client", return_value=cw):
+            return check_products_written(
+                _CONTACT_ID, start, start + timedelta(hours=2), "execution window"
+            )
+
+    def test_reads_contactid_dimension(self):
+        cw = _cw_mock_by_dimension({(("ContactId", _CONTACT_ID),): 9})
+        status, detail = self._run(cw, self._NEW_START)
+        assert status == PASS and "Max=9" in detail
+
+    def test_historic_contact_falls_back_to_name_dimension(self):
+        cw = _cw_mock_by_dimension({(("Name", "ContactId"),): 27})
+        status, detail = self._run(cw, self._OLD_START)
+        assert status == PASS and "Max=27" in detail
+
+    def test_historic_contact_falls_back_to_value_dimension(self):
+        cw = _cw_mock_by_dimension({(("Value", _CONTACT_ID),): 27})
+        status, detail = self._run(cw, self._OLD_START)
+        assert status == PASS and "Max=27" in detail
+
+    def test_new_contact_does_not_fall_back_to_malformed_pair(self):
+        cw = _cw_mock_by_dimension({(("Name", "ContactId"),): 27})
+        status, _ = self._run(cw, self._NEW_START)
+        assert status == FAIL
+
+    def test_no_data_anywhere_is_fail(self):
+        status, _ = self._run(_cw_mock_by_dimension({}), self._OLD_START)
+        assert status == FAIL

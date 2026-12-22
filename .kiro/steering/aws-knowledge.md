@@ -28,6 +28,8 @@ global AWS skills (`aws-iam`, `aws-observability`, `aws-containers`, `aws-server
 - **A guard test must be able to fail** (entry "Test Guards" below).
 - **Keep the test venv on the Lambda runtime** (entry below).
 - **PowerShell + bash: the SSO token is not inherited by `bash script.sh`** (entry below).
+- **put-metric-data uses `Key=Value` dimensions; an alarm that never fired is not proof it works**
+  (entries "CloudWatch put-metric-data" and "Alarms" below).
 
 ## Index of the moved entries
 
@@ -105,6 +107,75 @@ aws s3 cp scripts/aggregation_entrypoint.sh "s3://.../software/aggregation_entry
 loop -- first re-run the SAME command directly in PowerShell. If that works, the problem was the
 bash subshell's credential inheritance, not the session. The repo's `scripts/deploy_*.sh` helpers
 are fine on Linux/CI but on a Windows operator box prefer the direct PowerShell `aws` invocation.
+
+---
+## PowerShell (French locale) -- Decimals Print With a Comma; Run Long Test Scripts in Short Steps
+
+**Symptom 1**: a metric value of 3.0 prints as `3,0` in PowerShell output and looks like two values
+(3 and 0). **Symptom 2**: a long PowerShell script run through the agent tool stopped after its first
+line, with no error.
+
+**Rule**: on the French-locale operator box, PowerShell formats numbers with the current culture. Read
+`3,0` as the single value 3.0. To get a stable form, ask the CLI for JSON (`--output json`) or format
+with `[string]::Format([cultureinfo]::InvariantCulture, ...)`. Run multi-step tests (publish a datapoint,
+wait, query, compare) as separate short commands, one step per call, and check each result before the
+next; or write the logic to a script file and run it.
+
+---
+## CloudWatch put-metric-data -- `--dimensions` Shorthand Is `Key=Value`, Not `Name=,Value=`
+
+**Symptom**: a metric exists and is non-zero, but `get-metric-statistics` and the alarm with
+`Dimensions=[{Name=ContactId,Value=<id>}]` return no datapoint. `list-metrics` shows two dimensions on
+the series, `[Name]=ContactId` and `[Value]=<id>`, instead of one, `[ContactId]=<id>`. Alarms on that
+metric never fire.
+
+**Root cause**: `put-metric-data --dimensions` takes `Key=Value` pairs. `Name=X,Value=Y` is read as two
+dimensions named `Name` (value `X`) and `Value` (value `Y`). The read side differs:
+`get-metric-statistics`, `list-metrics` and alarm definitions DO use `Name=,Value=` for a dimension.
+
+❌ INCORRECT (stores two malformed dimensions):
+```bash
+aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten \
+  --value "$N" --dimensions "Name=ContactId,Value=${CONTACT_ID}"
+```
+✅ CORRECT (one dimension ContactId):
+```bash
+aws cloudwatch put-metric-data --namespace SDRPipeline --metric-name ProductsWritten \
+  --value "$N" --dimensions "ContactId=${CONTACT_ID}"
+# read side keeps Name=,Value=:
+aws cloudwatch get-metric-statistics ... --dimensions Name=ContactId,Value=<id>
+```
+
+**Historic malformed series** stay in CloudWatch for 15 months and do not match `SCHEMA(SDRPipeline,
+ContactId)`. Check the shape with `list-metrics`, then query with both dimensions:
+`--dimensions Name=Name,Value=ContactId Name=Value,Value=<id>`. Affected by the bug: `ProductsWritten`,
+`VisualizationFailed` (render job), `OptDriftDetected` (SSM drift documents, `InstanceId`) and the
+VIIRS visualizer Lambda. `SdrGranulesFailed` and the receiver readiness metrics were never affected.
+
+**Guard**: `tests/test_put_metric_data_dimensions.py` scans the repo for `put-metric-data` calls that use
+the `Name=...,Value=...` form.
+
+---
+## Alarms -- "Has Never Fired" Is Not Proof It Works (`notBreaching` + Mismatched Dimensions)
+
+**Symptom**: an alarm stays `OK` for months and nobody doubts it. In fact it could never fire.
+
+**Root cause**: with `treat_missing_data = notBreaching`, an alarm whose metric query matches no series
+is `OK`, the same state as a healthy one. A publisher that writes a different dimension set than the
+alarm reads (see the entry above) looks healthy forever. Here the zero-products alarm, the render
+`VisualizationFailed` series and both opt-drift alarms were in this state.
+
+❌ INCORRECT: treat a quiet alarm history as evidence the alarm works.
+✅ CORRECT: for every new or changed alarm,
+1. compare the dimensions in `aws cloudwatch list-metrics` for the real publisher with the dimensions
+   in `describe-alarms`;
+2. publish one harmless datapoint under a test id (for example `ProductsWritten=3` for
+   `ContactId=alarmtest-<timestamp>`) and check that the alarm's own query, with its own dimensions and
+   period, returns it;
+3. confirm the alarm state stays `OK` for a harmless value. A live firing test sends the SNS email, so
+   agree on it with the owner first.
+
+**Rule**: a quiet alarm proves nothing until its data path has been tested once end to end.
 
 ---
 

@@ -91,7 +91,7 @@ The artifacts were reader and renderer faults: fill codes for bow-tie deletion a
 ## Check another band before blaming the renderer
 A straight diagonal edge in the true colour image looked like an artifact. It was present in the raw reflectances and in the thermal band at the same swath position: a real cold cloud edge. The "True Color" product was in fact an I1/I2/I3 false colour; it is being relabelled and a real M-band true colour is in progress.
 
-## Three more cases where the tests passed and the product was wrong
+## Four more cases where the tests passed and the product was wrong
 
 Each case below has the same shape: every check ran green, and a check that did not exist would have caught the fault. The figures are examples (orders of magnitude), not a record of a pass.
 
@@ -117,6 +117,11 @@ Each case below has the same shape: every check ran green, and a check that did 
 - **Fix.** The gate checks every band (`gdal_translate -b N`). It is part of the Polar2Grid trial render script, not of the production path.
 - **Test that guards it.** A multi-band input where only one band is constant (`tests/test_p2g_render.py`).
 
+### Example: the alarm that could not fire
+- **Symptom.** No alarm ever fired for zero products written, for a failed visualization in the render job, or for optimizer drift. Each alarm showed `OK` in the console.
+- **Cause.** The metric publishers called `put-metric-data` with `Name=X,Value=Y`. That form belongs to the read side (`get-metric-statistics`, alarm dimensions). On the publish side the CLI wants `X=Y`, so it stored two dimensions, one called `Name` and one called `Value`. The series (`ProductsWritten` and `VisualizationFailed` with `SDRPipeline` and `ContactId`; `OptDriftDetected` with `InstanceId`) never matched the dimension set the alarms queried. The alarms treat missing data as not breaching, so a series that never matches reads as healthy. Every publish call succeeded, and the alarm states agreed with the unit tests.
+- **Fix.** Publishers use `X=Y`. The zero-products alarm is now a Metrics Insights query, `MIN` over `SCHEMA(SDRPipeline, ContactId)` with a period of 3600 seconds, so it covers every contact without naming one. A new alarm covers `MAX(VisualizationFailed)`.
+- **Tests that guard it.** `tests/test_put_metric_data_dimensions.py` scans the repository and fails on a `put-metric-data` call in the `Name=,Value=` form. A data-path test of the alarms publishes one harmless datapoint under a test id, then runs the alarm's own query with the alarm's own dimensions and checks that it returns the point. The alarm stays `OK`. A live test that makes an alarm fire has not been done.
 ## Status
 The first DDX contact delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. True colour is in progress.
 ## Sources in the repository

@@ -56,6 +56,9 @@ REGION = "eu-central-1"
 OUTPUT_BUCKET = "groundstation-noaa20-sdr-output-471112743408"
 STATE_MACHINE_NAME = "groundstation-noaa20-sdr-pipeline"
 CW_NAMESPACE = "SDRPipeline"
+# Before this date the render job published ProductsWritten with the malformed
+# dimension pair (Name=ContactId, Value=<id>); from it on, ContactId=<id>.
+METRIC_DIM_FIX_DATE = datetime(2026, 12, 22, tzinfo=timezone.utc)
 
 # Alarms in criticality order.  The first two are CRITICAL (their ALARM
 # state means the pipeline produced nothing); the third is informational.
@@ -298,6 +301,7 @@ def check_chunk_metrics(
 # ---------------------------------------------------------------------------
 
 def check_products_written(
+    contact_id: str,
     start_time: datetime,
     end_time: datetime,
     window_desc: str,
@@ -337,21 +341,35 @@ def check_products_written(
     """
     cw = _client("cloudwatch")
 
-    try:
+    def _max_for(dimensions: list[dict[str, str]]) -> int:
         resp = cw.get_metric_statistics(
             Namespace=CW_NAMESPACE,
             MetricName="ProductsWritten",
+            Dimensions=dimensions,
             StartTime=start_time,
             EndTime=end_time,
             Period=300,  # 5-min buckets; take max across all datapoints in the window
             Statistics=["Maximum"],
         )
+        return int(max((dp["Maximum"] for dp in resp.get("Datapoints", [])), default=0))
+
+    try:
+        # Correct dimension first (published since 2026-12-22).
+        max_val = _max_for([{"Name": "ContactId", "Value": contact_id}])
+        dim_note = "ContactId"
+        if max_val == 0 and start_time < METRIC_DIM_FIX_DATE:
+            # Historic datapoints were stored under a malformed pair (the CLI
+            # read-side shorthand used on the write side): two single-dimension
+            # metrics, [Name]=ContactId and [Value]=<id>.
+            max_val = max(
+                _max_for([{"Name": "Name", "Value": "ContactId"}]),
+                _max_for([{"Name": "Value", "Value": contact_id}]),
+            )
+            dim_note = "historic malformed dimensions"
     except ClientError as exc:
         return FAIL, f"CloudWatch query failed: {exc}"
 
-    dps = resp.get("Datapoints", [])
-    max_val = int(max((dp["Maximum"] for dp in dps), default=0))
-    detail = f"Max={max_val} ({window_desc})"
+    detail = f"Max={max_val} ({window_desc}; {dim_note})"
 
     if max_val == 0:
         return FAIL, f"{detail} — visualisation stage produced no products"
@@ -769,7 +787,9 @@ def run_checks(
     #
     # Compute both results independently first, then reconcile before recording.
     # S3 products are the authoritative truth; the CloudWatch metric is corroboration.
-    pw_status_raw, pw_detail_raw = check_products_written(metric_start, metric_end, window_desc)
+    pw_status_raw, pw_detail_raw = check_products_written(
+        contact_id, metric_start, metric_end, window_desc
+    )
     ps_status, ps_detail = check_products_s3(contact_id, date_path)
 
     # ── S3-truth-over-metric reconciliation ─────────────────────────────────

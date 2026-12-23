@@ -106,7 +106,9 @@ aws cloudwatch list-metrics --namespace SDRPipeline --metric-name ProductsWritte
   `OptDriftDetected` alarms were not fired live (period 86400 s would hold them in ALARM for up to a day);
   their data path was verified instead (publisher dimension equals alarm dimension).
 - Blind spots: none of these alarms has an OK action, so there is no recovery email. A fired hourly alarm
-  returns to OK silently about an hour after the datapoints leave the window. The drift alarms have a one-day period.
+  returns to OK silently, and measured recovery was about 3 h: in the live test both alarms fired at about 14:10Z and
+  were back to OK at 17:09Z (`describe-alarm-history`). Plan for a stale ALARM state after a real event, and do not
+  read "still in ALARM" as "still failing" within that window; check the datapoints. The drift alarms have a one-day period.
 
 ### Historical series (before 2026-12-22)
 

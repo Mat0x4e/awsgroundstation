@@ -1082,6 +1082,8 @@ not a missing metric. Datapoints under the correct `ContactId` dimension start w
 - Live firing test, 2026-12-22 14:08:55Z, contact id `alarmtest-live-202612221408` (`ProductsWritten=0`,
   `VisualizationFailed=1`): `viirs-products-written-zero` went OK to ALARM at 14:10:12Z, `viirs-render-failed` at
   14:10:19Z, SNS action executed for both. PASSED. The two `OptDriftDetected` alarms were not fired live (period
-  86400 s); data path verified only. No OK actions exist, so the alarms returned to OK silently after about an hour.
+  86400 s); data path verified only. No OK actions exist, so the alarms returned to OK silently: `viirs-products-written-zero` at 17:09:12Z and
+  `viirs-render-failed` at 17:09:19Z (about 3 h after they fired, read from `describe-alarm-history` on 2026-12-23;
+  an earlier note here said about an hour, which was an expectation, not a measurement).
 - Not covered by design: a render that dies before it publishes (missing data is not a breach), and
   detection delay of up to about 60 minutes on the two render alarms.

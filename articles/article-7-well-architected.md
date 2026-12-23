@@ -30,7 +30,7 @@ The review produced 18 findings across five pillar tables: operational excellenc
 
 The CodeBuild fan-out consumed about 490 build-minutes per contact (~$7-9), and in one rehearsal most of a 57-minute run was queue time against the concurrent-build limit. Batch on EC2 Spot removed that limit. The acceptance run (contact 7, 2026-10-17) processed 50 chunks with none failed on about 19 concurrent Spot instances. Compute is cheap on every option; the decision was about throughput and fitness for purpose, not money.
 
-Reliability changes kept deliberate tolerances. The 100% chunk-failure tolerance remains, because partial passes are useful; `ChunksSucceeded` and `ChunksFailed` make degradation visible. The visualization failure catch remains, made observable by `VisualizationFailed` and a notification.
+Reliability changes kept deliberate tolerances. The 100% chunk-failure tolerance remains, because partial passes are useful; `ChunksSucceeded` and `ChunksFailed` make degradation visible. The visualization failure catch remains, made observable by `VisualizationFailed` and a notification. The zero-products and render-failed alarms are Metrics Insights alarms over a per-contact dimension, checked by a data-path test and a live firing test. They have no OK action and detect with a delay of up to about 60 minutes. A render killed before it publishes raises no zero-products alarm, and the two drift alarms have a one-day period.
 
 ## Converge early, mutualize the rest
 

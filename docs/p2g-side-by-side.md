@@ -64,7 +64,10 @@ The script:
 3. Drops zero-byte `.tif` files left by a killed run before counting outputs.
 4. Converts each GeoTIFF to PNG with `gdal_translate`; retains GeoTIFF if ENABLE_GEOTIFF=true.
 5. Uploads to `products-p2g/` and emits `ProductsWritten` to CloudWatch AFTER the upload
-   (dispatch-vs-completion rule).
+   (dispatch-vs-completion rule). The metric call uses `ContactId=<id>` (since PR #48), the same series
+   per contact as the production render. The alarm `viirs-products-written-zero` takes the MIN over all
+   `ContactId` series, so a trial that writes 0 products fires it, and a trial that succeeds does not hide a
+   production zero.
 6. Fails loudly: exits non-zero if no non-empty file is produced for any requested product;
    also emits `VisualizationFailed` on any non-zero exit (via EXIT trap).
 7. Rejects bad products without uploading them (the other products are still uploaded):

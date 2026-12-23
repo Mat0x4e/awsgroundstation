@@ -1,6 +1,27 @@
 # monitoring.tf — CloudWatch alarms for the async SDR pipeline.
 # Mirrors the alarm style established in sync_pipeline/monitoring.tf.
 # Requirements: R3 (alarm parity) and R4 (observable swallowed viz failure).
+#
+# METRICS INSIGHTS ALARM PATTERN (see sdr_granules_failed below and
+# viirs_visualization/monitoring.tf for the VIIRS alarms):
+#   - A plain alarm without dimensions does not see metrics published with a
+#     ContactId dimension (CloudWatch does not aggregate across dimension
+#     values), so it would stay OK forever. Per-contact metrics in namespace
+#     SDRPipeline are alarmed with a Metrics Insights query over
+#     SCHEMA(SDRPipeline, ContactId) and MIN/MAX aggregation (MAX for failure
+#     counters such as SdrGranulesFailed > 0; MIN for "zero is bad" metrics).
+#   - Period 3600 s (sparse, once-per-contact metrics), notBreaching: no
+#     datapoint between passes is normal; a job that dies before publishing is
+#     not seen by this alarm and needs the independent signals listed there.
+#   - The dimensionless sdr-visualization-failed alarm watches the Step Functions
+#     log-filter metric and is unrelated to this pattern.
+#   - The opt_drift alarm (OptDriftDetected, InstanceId dimension, Maximum > 0,
+#     period 86400, alarm action only, notBreaching) is a plain dimensioned
+#     alarm: its dimension is known (the instance), so no Insights query is
+#     needed. The one-day period means detection within a day, not at once.
+#   - All alarm actions go to SNS groundstation-noaa20-demo-contact-notifications.
+#   - Data path tests: tests/test_aggregation_entrypoint.py (put-metric-data
+#     order and arguments); live firing test 2026-12-22 (docs/RUNBOOK.md).
 
 ###############################################################################
 # Task 4.1 — SDR State Machine execution failures (R3-AC1)

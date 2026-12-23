@@ -5,6 +5,35 @@
 # imagery — before it is silently missed by the ops team.
 #
 # Satisfies: architecture-refinement spec Task 2.3 (REL-4 acceptance 2.2)
+#
+# METRICS INSIGHTS ALARM PATTERN (summary; same pattern in sdr_pipeline
+# SdrGranulesFailed):
+#   - Why: the render scripts publish ProductsWritten and VisualizationFailed in
+#     namespace SDRPipeline with a ContactId dimension. A plain alarm (namespace
+#     + metric_name, no dimensions) only matches the dimensionless series;
+#     CloudWatch does not aggregate across dimension values, so it sees no
+#     datapoint and never leaves OK/INSUFFICIENT_DATA.
+#   - How: metric_query with a Metrics Insights expression over
+#     SCHEMA(SDRPipeline, ContactId), which spans all ContactId series.
+#     MIN(ProductsWritten) <= 0 catches a zero from ANY publisher (production or
+#     Polar2Grid trial). MAX(VisualizationFailed) > 0 catches a failure from ANY
+#     contact. Do not use SUM/AVG: they let a success hide a zero.
+#   - Period 3600 s, 1 evaluation: both metrics are sparse (one datapoint per
+#     render). Detection latency is up to ~60 min.
+#   - treat_missing_data = notBreaching: no datapoint is the normal state between
+#     passes. Consequence: a job that dies before publishing raises no
+#     ProductsWritten alarm (render-failed covers a trapped non-zero exit; a hard
+#     kill is covered by neither).
+#   - Alarms: groundstation-noaa20-viirs-products-written-zero and
+#     groundstation-noaa20-viirs-render-failed. Both notify the SNS topic
+#     groundstation-noaa20-demo-contact-notifications (alarm action only, no OK
+#     action).
+#   - Test of the data path: the alarm expression cannot be unit tested, so the
+#     publishers are (tests/test_render_entrypoint.py checks the put-metric-data
+#     calls, names and values) and the alarms were fired live 2026-12-22 (both
+#     hourly alarms fired and notified in about 80 s; see docs/RUNBOOK.md and
+#     docs/CONTACTS.md). Re-test after any change to the query, dimension or
+#     period by injecting a datapoint with put-metric-data.
 
 ###############################################################################
 # ProductsWritten == 0 — visualization produced no imagery in a contact window

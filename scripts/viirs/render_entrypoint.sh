@@ -73,6 +73,7 @@ on_exit() {
     set +e
     if [ "$rc" -ne 0 ]; then
         ts_log "ERROR" "render_entrypoint.sh exiting with code ${rc} -- emitting VisualizationFailed metric"
+        # put-metric-data --dimensions shorthand is Key=Value (not Name=,Value=).
         aws cloudwatch put-metric-data \
             --namespace SDRPipeline \
             --metric-name VisualizationFailed \
@@ -119,6 +120,7 @@ upload_products() {
     local count
     count=$(find "${OUT_DIR}" -type f | wc -l | tr -d ' ')
 
+    # put-metric-data --dimensions shorthand is Key=Value (not Name=,Value=).
     aws cloudwatch put-metric-data \
         --namespace SDRPipeline \
         --metric-name ProductsWritten \

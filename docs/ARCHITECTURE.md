@@ -126,6 +126,8 @@ data yet: no sync contact flown.
                 ProductsWritten==0, ReceiverReadyFailure, OptDriftDetected (/opt/scripts)
 ```
 
+**Alarm verification status.** The `ProductsWritten` zero alarm and the render `VisualizationFailed` alarm (both Metrics Insights alarms over `SCHEMA(SDRPipeline, ContactId)`, period 3600 s) were checked by a data-path test (publisher dimension equals alarm dimension) and by a live firing test on 2026-12-22. Both went to ALARM within about 80 s and the SNS action ran. The two `OptDriftDetected` alarms were verified by the data-path test only. They were not fired live because their period is 86400 s. None of these alarms has an OK action, so there is no recovery notification. The hourly alarms detect with a delay of up to about 60 min. A render killed before it publishes raises no zero alarm. Details: `OPERATOR_RUNBOOK.md`.
+
 > **Update 2026-11-26, status 2026-12-11.** The sync box above predates the DDX finding: a dataflow endpoint stream is DTLS, so the receiver runs the AWS dataflow endpoint application (DDX) on `eth1:55888`, which sends plain UDP to the listener on `127.0.0.1:50000`; the listener is a boot-time service and `receiver_arm` no longer arms by SSM: it tags the contact id, starts the instance and verifies readiness. A `FAILED` / `AWS_FAILED` contact runs the same state machine in evidence-only mode (no aggregation). Runtime scripts come from S3 with a manifest, no hand-installed prerequisites. The earlier wording (listener on `:55888`, SSM arm) is superseded by [`.kiro/specs/sync-receiver-ddx`](../.kiro/specs/sync-receiver-ddx/design.md) and the box is kept as history. **Implemented on branch `impl/sync-receiver-ddx`; cutover applied 2026-12-11 (receiver i-01c2d0e58332a7217), dry run pending** (the pre-DDX receiver was replaced; earlier state: not applied). The receiver data path is drawn in [`diagrams/out/sync-receiver-ddx.png`](diagrams/out/sync-receiver-ddx.png).
 
 Consequences:
@@ -332,7 +334,7 @@ against the products prefix, never the execution status.
   Drift is now **DETECTED** (OE-2): an SSM State Manager association
   (`infra/modules/sdr_pipeline/ssm_drift_check.tf`) runs a daily presence-and-non-empty
   check on these paths and emits an `OptDriftDetected` metric (namespace `SDRPipeline`,
-  dimension `InstanceId`) to CloudWatch; `monitoring.tf` alarms on it and routes to SNS.
+  dimension `InstanceId`) to CloudWatch; `monitoring.tf` alarms on it and routes to SNS. The alarm period is 86400 s, so drift shows at the next daily window.
   The same detection covers the sync receiver (namespace `SyncPipeline`; since the DDX rebuild it checks the `/opt/scripts` set, the listener units and the saved DDX stream, not `/opt/rt-stps`, which left the receiver on 2026-11-20), `infra/modules/sync_pipeline/ssm_drift_check.tf`). Full
   automated reconstruction from vendor tarballs remains **DEFERRED** — the CSPP/RT-STPS
   install is weeks of manual work; re-encoding it blind risks silent wrongness that only

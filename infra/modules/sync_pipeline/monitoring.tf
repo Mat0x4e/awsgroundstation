@@ -4,6 +4,18 @@
 # outright -- these alarms exist to surface that immediately via the shared
 # SNS topic (modules/security), and to auto-recover the instance where AWS
 # supports it.
+#
+# DIMENSIONS AND METRICS INSIGHTS (see viirs_visualization/monitoring.tf for the
+# full explanation): a plain alarm without dimensions does not see a metric
+# published with dimensions. Alarms here are either on dimensionless metrics
+# (SFN log-filter metrics: visualization_failed) or name their dimension
+# (InstanceId: opt_drift, readiness alarms). The render job's own per-contact
+# VisualizationFailed{ContactId} is alarmed in viirs_visualization with a Metrics
+# Insights query over SCHEMA(SDRPipeline, ContactId) (MIN/MAX, period 3600,
+# notBreaching). opt_drift: InstanceId dimension, Maximum > 0, period 86400,
+# alarm action only, notBreaching. All actions go to SNS
+# groundstation-noaa20-demo-contact-notifications. Live firing test of the
+# hourly alarms: 2026-12-22 (docs/RUNBOOK.md); the drift alarms were not fired.
 
 ###############################################################################
 # Receiver EC2 -- status check alarms

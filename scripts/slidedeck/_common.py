@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 EMU_PER_INCH = 914400
+log = logging.getLogger(__name__)
 
 _TEMPLATE_CT = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml"
 _PRESENTATION_CT = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
@@ -80,16 +82,19 @@ class RenderError(RuntimeError):
     pass
 
 
-def _powerpoint_pids() -> set[int]:
-    try:
-        out = subprocess.run(
-            ["tasklist", "/FI", "IMAGENAME eq POWERPNT.EXE", "/FO", "CSV", "/NH"],
-            capture_output=True, text=True, timeout=30,
-        ).stdout
-    except Exception:
+def _parse_tasklist_csv(raw: bytes | None) -> set[int]:
+    """PIDs of POWERPNT.EXE in ``tasklist /FO CSV /NH`` output.
+
+    The output is OEM-code-page text (cp850 on a French Windows) and the "no task" notice
+    contains accented bytes (0xFF, 0x83, 0x8A, 0x82). ``text=True`` decoded it with the locale
+    codec; under Python UTF-8 mode (PYTHONUTF8=1) that raised UnicodeDecodeError in the reader
+    thread and left ``stdout`` as None. Only the image name and the PID matter, and both are
+    ASCII, so the bytes are decoded as ASCII with replacement, whatever the code page.
+    """
+    if not raw:
         return set()
     pids = set()
-    for line in out.splitlines():
+    for line in raw.decode("ascii", errors="replace").splitlines():
         parts = [p.strip('"') for p in line.split('","')]
         if len(parts) > 1 and parts[0].strip('"').upper() == "POWERPNT.EXE":
             try:
@@ -98,6 +103,16 @@ def _powerpoint_pids() -> set[int]:
                 pass
     return pids
 
+
+def _powerpoint_pids() -> set[int]:
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq POWERPNT.EXE", "/FO", "CSV", "/NH"],
+            capture_output=True, timeout=30,
+        ).stdout
+    except Exception:
+        return set()
+    return _parse_tasklist_csv(out)
 
 @contextmanager
 def powerpoint_app():
@@ -121,8 +136,15 @@ def powerpoint_app():
         if app is not None:
             try:
                 app.Quit()
-            except Exception:
-                pass
+            except Exception as exc:
+                # Quit/close must never mask the caller's result or create a failure: log and
+                # carry on; the PID check below kills any survivor.
+                # Note: PowerPoint drops the RPC connection while Quit (or the last proxy
+                # release) is in flight, so COM raises and handles a first-chance SEH exception
+                # 0x80010108 (RPC_E_DISCONNECTED). Python sees no error, but faulthandler (on by
+                # default under pytest) prints it as "Windows fatal exception". It is benign:
+                # the process exits 0 and the tests check the real outcome.
+                log.warning("PowerPoint Quit failed (%s: %s)", type(exc).__name__, exc)
         app = None
         import gc
         import time
@@ -159,8 +181,8 @@ def export_pdf(pptx_path: str | os.PathLike, pdf_path: str | os.PathLike) -> Pat
             if pres is not None:
                 try:
                     pres.Close()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    log.warning("PowerPoint presentation Close failed (%s: %s)", type(exc).__name__, exc)
     if not pdf_path.exists():
         raise RenderError(f"PowerPoint produced no PDF for {pptx_path}")
     return pdf_path

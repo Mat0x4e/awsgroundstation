@@ -16,7 +16,7 @@
 #   - The dimensionless sdr-visualization-failed alarm watches the Step Functions
 #     log-filter metric and is unrelated to this pattern.
 #   - The opt_drift alarm (OptDriftDetected, InstanceId dimension, Maximum > 0,
-#     period 86400, alarm action only, notBreaching) is a plain dimensioned
+#     period 86400, alarm and OK action, notBreaching) is a plain dimensioned
 #     alarm: its dimension is known (the instance), so no Insights query is
 #     needed. The one-day period means detection within a day, not at once.
 #   - All alarm actions go to SNS groundstation-noaa20-demo-contact-notifications.
@@ -174,6 +174,7 @@ resource "aws_cloudwatch_metric_alarm" "opt_drift" {
   treat_missing_data = "notBreaching"
 
   alarm_actions = [var.sns_topic_arn]
+  ok_actions    = [var.sns_topic_arn]
 
   tags = merge(var.tags, {
     Name    = "${var.project_name}-aggregation-opt-drift"

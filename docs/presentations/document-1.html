@@ -512,7 +512,7 @@
   <h2 id="h-pre">Éléments attendus pour faire fonctionner le service</h2>
   <p class="key">Un compte, une région, un satellite onboardé, une configuration ; le digital twin permet de tout valider sans antenne.</p>
   <h3>Satellites publics accessibles</h3>
-  <p>AWS liste quatre satellites à diffusion publique : Aqua, SNPP, NOAA-20 (JPSS-1) et Terra. Aucune montée n'est possible vers eux. <span class="tag t-pub">[AWS]</span> État à la date du relevé :</p>
+  <p>Un satellite à diffusion publique (PBS, <i>public broadcast satellite</i>) est un satellite dont la voie de descente est ouverte au public et qu'AWS a configuré pour ses clients, avec des modèles de mission profile préconfigurés. AWS liste quatre PBS : Aqua, SNPP, NOAA-20 (JPSS-1) et Terra. Aucune montée n'est possible vers eux. <span class="tag t-pub">[AWS]</span> État à la date du relevé :</p>
   <table>
     <caption>Satellites publics, état au 16 décembre 2026</caption>
     <thead><tr><th scope="col">Satellite</th><th scope="col">État</th></tr></thead>
@@ -524,7 +524,20 @@
       <tr><th scope="row">NOAA-21</th><td>Absent de la liste AWS ; accessible après demande d'onboarding spécifique. <span class="tag t-prat">[retour d'expérience]</span></td></tr>
     </tbody>
   </table>
-  <h3>Procédure pour ajouter un satellite</h3>
+  <p><strong>Limites des satellites à diffusion publique.</strong></p>
+  <ul>
+    <li>Seule la descente de la voie publique est utilisable ; AWS écrit explicitement qu'il est impossible de monter vers ces satellites. <span class="tag t-pub">[AWS]</span></li>
+    <li>Une seule voie publique par satellite : pour NOAA-20 (JPSS-1), il s'agit de la voie HRD (7812 MHz, 30 MHz de large, polarisation RHCP). Les voies de commande, de télémétrie propre et SMD du satellite ne sont pas accessibles, même si certaines de leurs fréquences tombent dans les bandes d'émission et de réception AWS. <span class="tag t-pub">[AWS]</span></li>
+    <li>La liste des satellites et leurs paramètres de signal sont définis par AWS ; le client ne peut pas modifier les fréquences ni la configuration du signal côté AWS, seulement son propre mission profile. <span class="tag t-pub">[AWS]</span></li>
+    <li>La disponibilité effective dépend des antennes partagées ; à titre d'exemple, tous les passages géométriquement possibles ne se traduisent pas en contacts disponibles à la réservation. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Aqua n'est plus pris en charge depuis le 30 novembre 2024, en raison de la dégradation de la qualité des données. <span class="tag t-pub">[AWS]</span></li>
+    <li>NOAA a arrêté la livraison des données SNPP le 2 novembre 2026 après un préavis de 30 jours. Aucune date publique n'est connue pour la fin du programme JPSS Direct Broadcast de NOAA-20. <span class="tag t-nv">[non vérifié]</span> AWS ne garantit pas la durée d'une diffusion publique. <span class="tag t-pub">[tiers]</span> (NOAA NESDIS pour SNPP)</li>
+    <li>L'éphéméride par défaut provient de Space-Track ; une éphéméride personnalisée est possible sur demande à AWS (fonctionnalité en Preview). <span class="tag t-pub">[AWS]</span></li>
+    <li>La descente démodulée et décodée exige un ticket AWS Support pour définir la configuration. <span class="tag t-pub">[AWS]</span></li>
+    <li>La montée n'est activée qu'à la demande du client, qui paie la licence de spectre, et uniquement pour un satellite qu'il possède ou qu'il est autorisé à opérer — jamais pour un PBS. <span class="tag t-prat">[retour d'expérience]</span> (échange avec l'équipe AWS, non publié)</li>
+  </ul>
+  <p>Pour la procédure d'ajout, voir <a href="#prerequis-procedure">ci-dessous</a>. Pour un satellite onboardé par son opérateur, la montée est possible en bande S (voir <a href="#modes">modes d'interaction</a>).</p>
+  <h3 id="prerequis-procedure">Procédure pour ajouter un satellite</h3>
   <ol>
     <li>Vérifier que la géographie et les fréquences du satellite correspondent à celles des sites.</li>
     <li>Soumettre le questionnaire d'onboarding dans la console (mission, organisation, fréquences, lancement, orbite, usage du digital twin) ; des accords de confidentialité sont requis.</li>

@@ -85,11 +85,13 @@
 
 <section class="block" id="resume" aria-labelledby="h-resume">
   <h2 id="h-resume">Résumé</h2>
-  <p class="key">AWS Ground Station loue des antennes à la minute, pilotées par API, et livre les données directement dans un compte cloud. Sur un satellite public, il ne sert qu'à recevoir : l'émission vers un satellite public n'est pas possible.</p>
+  <p class="key">AWS Ground Station loue des antennes à la minute, pilotées par API, pour communiquer avec un satellite dans les deux sens : recevoir ses données (descente en bande S ou X), lui envoyer des commandes (montée en bande S) et suivre son passage. Les données sont livrées directement dans un compte cloud. <span class="tag t-pub">[AWS]</span> Pour un satellite à diffusion publique (PBS), seule la voie de descente publique est accessible ; la montée vers ce type de satellite est impossible. <span class="tag t-pub">[AWS]</span></p>
   <ul>
     <li>11 sites d'antennes, entre le sud de l'Amérique du Sud et la Scandinavie ; aucun site AWS en haute latitude polaire. <span class="tag t-pub">[AWS]</span></li>
-    <li>Deux chemins de données au choix : asynchrone (fichiers dans un stockage) ou synchrone (flux temps réel vers une machine virtuelle).</li>
+    <li>Plusieurs modes d'interaction : descente numérisée (étroite et large), descente démodulée et décodée, montée, écho de montée, suivi, télémétrie de contact. <span class="tag t-pub">[AWS]</span> Voir <a href="#modes">modes d'interaction</a>.</li>
+    <li>Deux chemins de livraison des données : asynchrone (fichiers dans S3) ou synchrone (flux en quasi temps réel vers une machine virtuelle, via l'application dataflow endpoint ou l'Agent AWS Ground Station). <span class="tag t-pub">[AWS]</span></li>
     <li>Le chemin synchrone avec l'application dataflow endpoint a été validé de bout en bout. <span class="tag t-prat">[retour d'expérience]</span> Voir <a href="#architecture-technique">architecture technique</a>.</li>
+    <li>Un satellite à diffusion publique (PBS) n'offre que sa voie de descente publique ; la montée y est impossible. <span class="tag t-pub">[AWS]</span> Voir <a href="#prerequis">satellites publics accessibles</a>.</li>
     <li>Ce document ne traite pas la chaîne de traitement d'image, hors périmètre. Le document 2 approfondit souveraineté, interfaces, sécurité et digital twin.</li>
   </ul>
   <p class="src">Sources : sections suivantes ; liste complète en <a href="#sources">fin de document</a>.</p>

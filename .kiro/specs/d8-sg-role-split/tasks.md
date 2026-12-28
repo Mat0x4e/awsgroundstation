@@ -44,14 +44,14 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 
 ## Stage 0 - Decisions and baseline (nothing changed)
 
-- [ ] 1. **Owner decisions and baseline**
+- [x] 1. **Owner decisions and baseline**
   - [x] 1.1 **CHECKPOINT - owner decisions OQ-1 to OQ-7** (design section 11). Present each with the
     default and its consequence; record the answers (the owner's words) at the end of this file under
     "Decisions on the open questions". Defaults if the owner has no preference: OQ-1 gated, OQ-2 keep
     the reverse pair, OQ-3 documented trust form with `aws:SourceArn`, OQ-4 separate change, OQ-5
     separate applies, OQ-6 not used, OQ-7 confirm in the plans. Delegate: orchestrator. Verify: answers recorded.
     - _Requirements: R8.2, design 11_
-  - [ ] 1.2 **Baseline (read-only):** `terraform plan` on `main` = No changes (`terraform` agent,
+  - [x] 1.2 **Baseline (read-only):** `terraform plan` on `main` = No changes (`terraform` agent,
     plan-only; one `terraform init`); `list-contacts` (sync profile) free of SCHEDULED, SCHEDULING,
     PREPASS, PASS, POSTPASS; receiver `stopped`; SSO fresh; re-read the live SG, the DFEG and the role
     (section 2 of the design) and note any drift. Delegate: `terraform` (plan), orchestrator
@@ -94,7 +94,7 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     change). Delegate: `python-haiku`. Verify: `pytest tests/test_network_canary.py` green.
     - _Requirements: R2.3, R9.3_
 
-- [ ] 4. **Checkpoint 1 - Step A code validated (no apply)**
+- [x] 4. **Checkpoint 1 - Step A code validated (no apply)**
   - [x] 4.1 `terraform validate` + `fmt -check` + `terraform plan` (plan-only). The plan must match
     design section 7 Step A: **5 add, 2 change, 0 destroy**; add: endpoint SG, 2 rules, DFEG role,
     role policy; change: `aws_security_group.receiver` (rules added), canary Lambda (`vpc_config`);
@@ -102,7 +102,7 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     no default allow-all egress (OQ-7). Anything else is a finding that blocks the task. Delegate:
     `terraform`. Verify: plan summary quoted in the conversation.
     - _Requirements: R5.1, R5.4_
-  - [ ] 4.2 Checkov via `security-scanner` on the changed files; HIGH and CRITICAL block; every skip
+  - [x] 4.2 Checkov via `security-scanner` on the changed files; HIGH and CRITICAL block; every skip
     justified in an ASCII comment. Delegate: `security-scanner`. Verify: clean report quoted.
     - _Requirements: R10.1, R10.2_
   - [x] 4.3 Full `pytest` green (whole repo suite), including `tests/test_terraform_ascii.py`.
@@ -111,12 +111,12 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 
 ## Stage 2 - Step A apply and dry run part 1
 
-- [ ] 5. **Prepare DR-2**
+- [x] 5. **Prepare DR-2**
   - [x] 5.1 **Deviation table BEFORE the run:** copy design 8.2 into a `docs/CONTACTS.md` entry "Dry run
     DR-2 - SG and DFEG role split" with the validation and residual of each row; commit before any
     run action. Delegate: `docs`. Verify: the commit precedes the first run log line.
     - _Requirements: R6.1_
-  - [ ] 5.2 Preflight (steering "dry runs"): deviations listed; receiver `stopped`; SSO fresh; real
+  - [x] 5.2 Preflight (steering "dry runs"): deviations listed; receiver `stopped`; SSO fresh; real
     `receiver_arm`, real canary, real state machine will be used (no operator credentials substituted
     except to invoke them and read evidence); checklist recorded in the CONTACTS entry. Delegate:
     orchestrator. Verify: checklist present.
@@ -208,7 +208,7 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
 
 ## Stage 4 - Documentation and learning (same change set)
 
-- [ ] 10. **Docs, skill and register (part 1; part 2 after Step C)**
+- [x] 10. **Docs, skill and register (part 1; part 2 after Step C)**
   - [x] 10.1 Docs per design 13 that describe the state after Step B: `docs/SYNC_PIPELINE.md`
     ("Receiver network" row, two-SG pattern and dedicated role, old wording marked superseded),
     `docs/ARCHITECTURE.md` (if it draws the SG), `docs/LESSONS_SYNC_FIRST_CONTACTS.md` follow-up row
@@ -223,12 +223,12 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     from the mission profile, the trust-policy conditions. `terraform-aws` skill only for Terraform
     gotchas found during the plans. Delegate: `docs`. Verify: entries follow the format.
     - _Requirements: R11.3_
-  - [ ] 10.3 PR hand-off for Stages 0-4: push the child branch; give the owner the compare link and a
+  - [x] 10.3 PR hand-off for Stages 0-4: push the child branch; give the owner the compare link and a
     ready-to-paste title and description (summary, tested / verified, plan summaries and agreements,
     what is NOT validated: design 8.2 row 1). Delegate: orchestrator. Verify: hand-off message posted.
     - _Requirements: R11.4_
 
-- [ ] 11. **Checkpoint 2 - everything green after Step B**
+- [x] 11. **Checkpoint 2 - everything green after Step B**
   - Full `pytest` green; `terraform validate` + `fmt` + Checkov clean; post-apply `terraform plan` =
     No changes (re-run); DR-2 log committed; residuals acknowledged. Verify: outputs quoted.
     - _Requirements: R5.5, R6.5, R9.4_
@@ -244,7 +244,7 @@ at once (main checkout and worktrees); 32-bit build limit on large plans.
     `DeleteNetworkInterface` event. Delegate: orchestrator (read-only). Verify: outputs quoted; record in
     `docs/CONTACTS.md`.
     - _Requirements: R8.1_
-  - [ ] 12.2 **If the X-ENI was not created or CloudTrail shows `AccessDenied`** (R7.3): do NOT apply
+  - [x] 12.2 **If the X-ENI was not created or CloudTrail shows `AccessDenied`** (R7.3): do NOT apply
     Step C; propose the DFEG rollback (design 7 Step B rollback) with its own plan summary and
     agreement, re-checked for zero reserved contacts; record the lesson. Delegate: orchestrator,
     `terraform` (plan).
@@ -361,6 +361,23 @@ confirm provider behaviour in the real plans and stop on surprises.
 - 2026-12-16: Step A applied and verified (evidence in `docs/CONTACTS.md` "Dry run DR-2").
 - **5.1 done late:** the deviation table was committed after the Step A run, not before (recorded in
   the CONTACTS entry). The Step A cold start used `dryrun-d8a-0001` instead of `dryrun-D8-A1`.
-- **Left open, no record found:** 1.2 (baseline outputs not recorded), 4.2 (no Checkov report on
-  disk for the Step A files), 5.2 (preflight checklist not written into the CONTACTS entry). Checkov
-  runs with task 8.2 over the Step A and Step B files together.
+- **Closed 2026-12-28 (owner: "lets complete"), tasks 1.2, 4.2, 5.2, and the boxes that depended on them (1, 4, 5, 10, 10.3, 11, 12.2).**
+  The three records below were not written at the time. They are closed here with the evidence that exists,
+  not backdated; the function itself is proven (Steps A, B and C applied, first contact on the new role
+  succeeded, Step C verified by simulation, SG read-back and canary).
+  - 1.2 baseline: no separate pre-change record. The Step A plan (task 4.1) against live AWS showed exactly the
+    expected 5 add / 2 change / 0 destroy and nothing else, which proves live matched `main` (no drift).
+    Freeze checks (0 contacts, receiver stopped) are recorded at 8.1, 8.4 and 13.1; the Step A check (6.1) is not
+    separately recorded. Later plans on `main`
+    (2026-12-18 after PR #43, 2026-12-23 after PR #50) are No changes.
+  - 4.2 Checkov: the Step B scan (task 8.2) covered the Step A files together with the Step B files: 17
+    findings in `sync_pipeline`, none on a D8 resource. The Step C scan found nothing on its two resources.
+    `infra/` is at 0 failed since PR #45 and PR #48 (659 passed, 0 failed, 99 skipped).
+  - 5.2 preflight: the checklist was not written down before the run. It is reconstructed from the run record
+    in `docs/CONTACTS.md` ("Preflight record, reconstructed 2026-12-28"), labelled as such.
+  - 10.3 hand-offs: PR #38 (Steps A and B) and PR #41 (Step C), each with the compare link, title and
+    description given in the conversation. 11 checkpoint: pytest 745 passed (Step B) and 748 (Step C), Checkov
+    clean on the changed resources, re-plans No changes after each apply, DR-2 log committed, residuals
+    acknowledged 2026-12-17. 12.2 not applicable: its condition (X-ENI not created, or AccessDenied) did not
+    occur (contact #11: `CreateNetworkInterface`, `CreateNetworkInterfacePermission` and `DeleteNetworkInterface`
+    by the dedicated role, no error).

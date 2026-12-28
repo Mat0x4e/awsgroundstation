@@ -63,6 +63,7 @@
       <li><a href="#resume">Résumé</a></li>
       <li><a href="#presentation">Présentation générale et AWS en clair</a></li>
       <li><a href="#fonctionnalites">Fonctionnalités, niveaux de service, couverture par latitude</a></li>
+      <li><a href="#modes">Modes d'interaction avec un satellite</a></li>
       <li><a href="#hybridation">Hybridation et cloud au pied des antennes</a></li>
       <li><a href="#usages-scientifique">Cas d'usage : scientifique</a></li>
       <li><a href="#usages-meteo">Cas d'usage : satellite météo européen</a></li>
@@ -129,6 +130,74 @@
     <li>Émission en bande S uniquement (2025 à 2110 MHz, jusqu'à 40 MHz, 20 à 50 dBW de PIRE), avec un mode « écho » pour vérifier ce qui est émis.</li>
     <li>Suivi automatique ou programmé.</li>
   </ul>
+  <h3 id="modes">Modes d'interaction avec un satellite</h3>
+  <p>Un contact combine des configs : suivi, descente, montée, écho, livraison, télémétrie. Chaque config est un nœud du flux de données entre l'antenne et votre compte AWS. <span class="tag t-pub">[AWS]</span></p>
+  <table>
+    <caption>Modes d'interaction avec un satellite <span class="tag t-pub">[AWS]</span></caption>
+    <thead>
+      <tr>
+        <th scope="col">Mode</th>
+        <th scope="col">Sens</th>
+        <th scope="col">Ce que fait AWS / ce que fait le client</th>
+        <th scope="col">Destination ou source</th>
+        <th scope="col">Prérequis et limites</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Descente numérisée, bande étroite (DigIF)</th>
+        <td>Descente</td>
+        <td>AWS numérise le signal (format VITA 49) ; le client démodule et décode.</td>
+        <td>S3 (fichiers pcap toutes les 30 s) ou EC2 (dataflow endpoint ou Agent)</td>
+        <td>Bande S 2200–2290 MHz ou X 7750–8500 MHz, ≤ 40 MHz, une polarisation à la fois</td>
+      </tr>
+      <tr>
+        <th scope="row">Descente numérisée, bande large</th>
+        <td>Descente</td>
+        <td>AWS numérise (format AWS « Class 2 ») ; le client traite avec son modem logiciel (SDR).</td>
+        <td>EC2 via l'Agent (Elastic IP) ou S3 géré par AWS</td>
+        <td>X 7750–8500 MHz, 50 à 400 MHz par chemin, 400 MHz agrégés par polarisation ; Agent obligatoire ; indisponible à Alaska et Punta Arenas</td>
+      </tr>
+      <tr>
+        <th scope="row">Descente démodulée et décodée</th>
+        <td>Descente</td>
+        <td>AWS démodule et décode selon les paramètres du client ; le client reçoit des trames.</td>
+        <td>EC2, dataflow endpoint</td>
+        <td>X jusqu'à 500 MHz ; ticket AWS Support requis pour définir la config</td>
+      </tr>
+      <tr>
+        <th scope="row">Montée</th>
+        <td>Montée</td>
+        <td>Le client module sur EC2 avec un modem logiciel ; AWS convertit, amplifie et émet.</td>
+        <td>Source : EC2 du client (dataflow endpoint ou Agent V2)</td>
+        <td>Bande S 2025–2110 MHz, ≤ 40 MHz, PIRE 20 à 50 dBW ; satellite onboardé et licencié par site ; impossible vers un PBS</td>
+      </tr>
+      <tr>
+        <th scope="row">Écho de montée</th>
+        <td>Contrôle de l'émission</td>
+        <td>AWS enregistre le signal réellement émis ; le client le compare à ses commandes.</td>
+        <td>EC2, dataflow endpoint</td>
+        <td>2025–2110 MHz, 2 MHz de large ; mêmes prérequis que la montée</td>
+      </tr>
+      <tr>
+        <th scope="row">Suivi (pointage)</th>
+        <td>Commande de l'antenne</td>
+        <td>AWS pointe selon l'éphéméride (suivi programmé) ou sur la force du signal (autotrack).</td>
+        <td>Éphéméride : Space-Track par défaut, ou personnalisée sur demande</td>
+        <td>Config obligatoire dans tout mission profile ; éphémérides personnalisées en Preview, sur demande à AWS</td>
+      </tr>
+      <tr>
+        <th scope="row">Télémétrie de contact</th>
+        <td>AWS vers client</td>
+        <td>AWS envoie des mesures d'antenne (pointage, signal, DAC/ADC) en quasi temps réel.</td>
+        <td>Amazon Kinesis Data Streams du client</td>
+        <td>Optionnelle ; tous les types reçus ou aucun ; absente du jumeau numérique</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>Les antennes dédiées (hors sites publics) offrent les mêmes API et d'autres capacités non publiées. <span class="tag t-pub">[AWS]</span> Le jumeau numérique teste le plan de contrôle sans livraison de données ni télémétrie. <span class="tag t-pub">[AWS]</span> Voir <a href="#prerequis">prérequis</a> et <a href="#architecture-technique">les deux chemins</a>.</p>
+  <p>Les exemples AWS de mission profile pour un satellite à diffusion publique couvrent quatre livraisons : S3 asynchrone, dataflow endpoint numérisé étroit, dataflow endpoint démodulé et décodé, et Agent bande large. <span class="tag t-pub">[AWS]</span></p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works.config.html">configs</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités des sites</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/telemetry.html">télémétrie</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/ephemeris.html">éphémérides</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/gs-agent-ug/overview.html">guide de l'Agent</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/examples.html">exemples PBS</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a>.</p>
   <h3>Niveaux de service : quatre axes</h3>
   <table>
     <caption>Les « niveaux de service » se lisent sur quatre axes indépendants <span class="tag t-pub">[AWS]</span></caption>
@@ -137,7 +206,7 @@
       <tr><th scope="row">Engagement</th><td>On-demand ou réservé</td><td>Sans engagement, ou tarif réduit contre un engagement mensuel.</td></tr>
       <tr><th scope="row">Largeur de bande</th><td>Étroite (≤ 40 MHz) ou large (&gt; 40 MHz)</td><td>Détermine le tarif à la minute.</td></tr>
       <tr><th scope="row">Sens</th><td>Descente seule, ou montée et descente</td><td>La montée existe uniquement en bande S, pour son propre satellite.</td></tr>
-      <tr><th scope="row">Mode de livraison</th><td>Asynchrone (numérisation brute) ou synchrone (démodulé et décodé)</td><td>Voir <a href="#architecture-technique">architecture technique</a>.</td></tr>
+      <tr><th scope="row">Mode de livraison</th><td>Asynchrone (numérisation brute vers S3) ou synchrone (flux temps réel, démodulé et décodé via dataflow endpoint, ou numérisé large via Agent)</td><td>Voir <a href="#modes">modes d'interaction</a> et <a href="#architecture-technique">architecture technique</a>.</td></tr>
     </tbody>
   </table>
   <div class="gloss" role="note"><strong class="t">AWS en clair : DigIF</strong> signifie « digital intermediate frequency » : le signal radio est simplement numérisé (échantillons) et transporté tel quel, sans démodulation. C'est au client de le démoduler dans le cloud.</div>
@@ -294,7 +363,7 @@
       <tr><th scope="row">Ce que reçoit le client</th><td>Échantillons radio numérisés, en fichiers pcap dans S3</td><td>Trames démodulées et décodées, en flux temps réel</td></tr>
       <tr><th scope="row">Machine à gérer</th><td>Non pendant la passe</td><td>Oui : une machine virtuelle prête avant le début de la passe</td></tr>
       <tr><th scope="row">Montée possible</th><td>Non</td><td>Oui</td></tr>
-      <tr><th scope="row">Source</th><td colspan="2"><span class="tag t-pub">[AWS]</span> <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a></td></tr>
+      <tr><th scope="row">Source</th><td colspan="2"><span class="tag t-pub">[AWS]</span> <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a>. Pour le détail des formats et des modes de livraison (dataflow endpoint, Agent), voir <a href="#modes">modes d'interaction</a>.</td></tr>
     </tbody>
   </table>
   <p><strong>Fonctionnement observé en synchrone</strong> <span class="tag t-prat">[retour d'expérience]</span> : l'événement PREPASS déclenche le démarrage et l'armement du récepteur environ 10 minutes avant le début de la visibilité ; il lui faut environ 90 secondes pour être prêt. Les paquets reçus portent tous le même type VITA 49 « données d'extension » ; des alarmes surveillent l'état de préparation. Le chemin synchrone avec dataflow endpoint a été validé de bout en bout. <span class="tag t-na">[notre architecture]</span></p>
@@ -312,6 +381,7 @@
       <tr><th scope="row">KMS</th><td>Clés de chiffrement.</td></tr>
       <tr><th scope="row">CloudWatch et SNS</th><td>Métriques, alarmes et notifications par message.</td></tr>
       <tr><th scope="row">CloudFormation</th><td>Description du déploiement sous forme de modèles ; AWS en fournit pour démarrer.</td></tr>
+      <tr><th scope="row">Kinesis Data Streams</th><td>Flux de données en continu ; reçoit les mesures de télémétrie de contact.</td></tr>
     </tbody>
   </table>
   <h3>Vision SI : qui échange quoi avec un tiers</h3>

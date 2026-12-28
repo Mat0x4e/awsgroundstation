@@ -873,6 +873,19 @@ No contact booked. Live-faithful dry run of the D8 change (rule: `.kiro/steering
 | 7 | Step C removes the ENI statements from the role the async path uses; no async contact is exercised | `simulate-principal-policy`: S3 `PutObject` on the reception bucket and KMS actions remain `allowed` | Low. The next async contact is the live proof |
 | 8 | Start state, principals, roles, Lambda, SSM, KMS, subnet, instance | Identical to live: `stopped` start, real `receiver_arm`, real roles | None |
 
+### Preflight record (task 5.2, reconstructed 2026-12-28)
+
+This checklist was not written down before the Step A run (task 5.2 was left open). It is reconstructed from
+the run record below and is labelled as such; nothing here is backdated.
+
+| Preflight item | What the record shows |
+|---|---|
+| Deviations listed with their validation | The table above (written after the Step A run, see the procedure note at the top of this entry) |
+| Receiver `stopped` at the start | Every cold start began from `stopped`: `dryrun-d8a-0001`, `dryrun-D8-A2` (script printed "start state: stopped"), `dryrun-D8-B1`, `dryrun-D8-C1` |
+| Credentials fresh | All runs used the `AWSAdminAccess-471112743408` profile; the first 7.3 attempt aborted on an expired token before any AWS call, then ran after a new login |
+| Real principals and triggers | Real `receiver_arm` Lambda, real network canary, real state machine started with `outcome = failed`; operator credentials only invoked them and read the evidence |
+| No contact reserved during changes | Freeze checks: 0 contacts on every profile before Step B (task 8.1, and again just before the apply) and Step C (task 13.1); the Step A check (task 6.1) is not separately recorded |
+
 ### Step A (tasks 6-7), 2026-12-16
 
 - **Agreement (6.1):** the owner answered "apply" to the Step A plan summary (5 add, 2 change, 0 destroy).

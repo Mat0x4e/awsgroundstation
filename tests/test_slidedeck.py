@@ -418,6 +418,85 @@ def test_qa_render_writes_pngs_and_leaves_no_powerpoint_process(good_deck, tmp_p
     assert _powerpoint_pids() <= before
 
 
+# tasklist output on a French Windows (OEM code page 850): the "no task" notice and a hit.
+_TASKLIST_NONE_FR = (b"Information\xff: aucune t\x83che en service ne correspond aux "
+                     b"crit\x8ares sp\x82cifi\x82s.\r\n")
+_TASKLIST_HIT = b'"POWERPNT.EXE","4242","Console","1","123\xff456 Ko"\r\n'
+
+
+def test_parse_tasklist_csv_handles_oem_bytes_and_none():
+    from scripts.slidedeck._common import _parse_tasklist_csv
+    assert _parse_tasklist_csv(_TASKLIST_NONE_FR) == set()
+    assert _parse_tasklist_csv(_TASKLIST_NONE_FR + _TASKLIST_HIT) == {4242}
+    assert _parse_tasklist_csv(None) == set()
+    assert _parse_tasklist_csv(b"") == set()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="tasklist is Windows-only")
+def test_powerpoint_pids_survives_utf8_mode():
+    """Python UTF-8 mode (PYTHONUTF8=1) must not break the PID probe on a non-UTF-8 console."""
+    code = ("from scripts.slidedeck._common import _powerpoint_pids; "
+            "print(type(_powerpoint_pids()).__name__)")
+    env = {**os.environ, "PYTHONUTF8": "1"}
+    r = subprocess.run([sys.executable, "-X", "utf8", "-c", code], capture_output=True,
+                       cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       env=env, timeout=120)
+    assert r.returncode == 0, r.stderr.decode("ascii", "replace")
+    assert r.stdout.strip() == b"set"
+    assert b"UnicodeDecodeError" not in r.stderr
+
+
+def _fake_powerpoint(monkeypatch, quit_exc):
+    """Patch DispatchEx with a fake app whose Quit raises ``quit_exc``; record kills."""
+    pytest.importorskip("win32com.client")
+    import win32com.client
+    from scripts.slidedeck import _common
+
+    class FakeApp:
+        DisplayAlerts = 1
+        quit_calls = 0
+
+        def Quit(self):
+            FakeApp.quit_calls += 1
+            raise quit_exc
+
+    # PowerPoint (pid 777) starts after the "before" probe and survives until taskkill.
+    probes = []
+    kills = []
+    monkeypatch.setattr(win32com.client, "DispatchEx", lambda progid: FakeApp())
+    monkeypatch.setattr(_common, "_powerpoint_pids",
+                        lambda: (probes.append(1), set() if len(probes) == 1 or kills else {777})[1])
+    monkeypatch.setattr(_common.subprocess, "run", lambda args, **kw: kills.append(args))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    return _common, FakeApp, kills
+
+
+def _rpc_disconnected():
+    import pywintypes
+    return pywintypes.com_error(-2147417848, "The object invoked has disconnected from its clients.",
+                                None, None)
+
+
+def test_powerpoint_app_exit_tolerates_rpc_disconnected(monkeypatch, caplog):
+    pytest.importorskip("pywintypes")
+    _common, FakeApp, kills = _fake_powerpoint(monkeypatch, _rpc_disconnected())
+    with caplog.at_level("WARNING", logger=_common.__name__):
+        with _common.powerpoint_app() as app:
+            assert isinstance(app, FakeApp)
+    assert FakeApp.quit_calls == 1
+    assert "PowerPoint Quit failed" in caplog.text and "com_error" in caplog.text
+    assert kills == [["taskkill", "/F", "/PID", "777"]]  # cleanup still ran after the COM fault
+
+
+def test_powerpoint_app_exit_fault_does_not_mask_body_error(monkeypatch):
+    pytest.importorskip("pywintypes")
+    _common, _, kills = _fake_powerpoint(monkeypatch, _rpc_disconnected())
+    with pytest.raises(ValueError, match="real failure"):
+        with _common.powerpoint_app():
+            raise ValueError("real failure")
+    assert kills == [["taskkill", "/F", "/PID", "777"]]
+
+
 # --------------------------------------------------------------------------- enriched template
 
 import copy  # noqa: E402

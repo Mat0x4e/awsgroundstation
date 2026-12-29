@@ -586,13 +586,16 @@
         <th scope="col">Définition</th>
       </tr>
     </thead>
-    <tbody>
+        <tbody>
       <tr><th scope="row">Agent AWS Ground Station</th><td>Logiciel sur EC2 qui reçoit la descente numérisée (jusqu'à 400 MHz) et, avec les groupes de dataflow endpoints V2, gère la montée. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">AHRPT (Advanced High Resolution Picture Transmission)</th><td>Voie de diffusion directe du satellite Metop en bande L (1 701 MHz) ; hors des plages de réception S et X des antennes publiques AWS. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">AIT (AMMOS Instrument Toolkit)</th><td>Logiciel NASA/JPL de commande d’engins spatiaux et d’instruments ; sa console web AIT-GUI a fait l’objet d’une faille GHSA notée 9,4 (CVSS 3.1) en août 2026. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">Alpha-5</th><td>Codage des numéros de satellite (NORAD ID) supérieurs à 99 999 dans un TLE. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">API (Application Programming Interface)</th><td>Interface de programmation ; ici, ce par quoi on réserve et configure les contacts AWS Ground Station. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">ATLAS Space Operations</th><td>Fournisseur de stations sol en tant que service (GSaaS) ; non étudié dans ce document. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">Autotrack</th><td>Mode de suivi de l'antenne sur la force du signal reçu, après un suivi programmé sur éphéméride. <span class="tag t-pub">[AWS]</span></td></tr>
-      <tr><th scope="row">Bande S / Bande X</th><td>Plages de fréquences radio : bande S, environ 2–4 GHz (réception 2200–2290 MHz, émission 2025–2110 MHz pour AWS Ground Station) ; bande X, 7750–8500 MHz en réception. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Bande étroite / Bande large</th><td>Largeur de signal ≤ 40 MHz (étroite) ou &gt; 40 MHz (large) ; détermine le tarif à la minute. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Bande S / Bande X</th><td>Plages de fréquences radio : bande S, environ 2–4 GHz (réception 2200–2290 MHz, émission 2025–2110 MHz pour AWS Ground Station) ; bande X, 7750–8500 MHz en réception. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">CADU (Channel Access Data Unit)</th><td>Trame de données CCSDS à longueur fixe, unité élémentaire de livraison d'un canal de communication spatial. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">CAPEX (Capital Expenditure)</th><td>Investissement initial en infrastructures, par opposition aux dépenses opérationnelles (OPEX) ; AWS Ground Station remplace le CAPEX d'une station sol par un tarif à la minute.</td></tr>
       <tr><th scope="row">CCSDS (Consultative Committee for Space Data Systems)</th><td>Comité international qui publie les normes de données spatiales (formats de trame, éphémérides, chiffrement de liaison, etc.). <span class="tag t-pub">[tiers]</span></td></tr>
@@ -602,8 +605,9 @@
       <tr><th scope="row">Contact</th><td>Réservation d'une antenne pour communiquer avec un satellite entre deux instants définis ; unité de facturation d'AWS Ground Station. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">CVE (Common Vulnerabilities and Exposures)</th><td>Identifiant standard d'une faille de sécurité informatique. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">CVSS (Common Vulnerability Scoring System)</th><td>Échelle de gravité des failles de sécurité (0 à 10). <span class="tag t-pub">[tiers]</span></td></tr>
-      <tr><th scope="row">Dataflow (flux de données)</th><td>Arête « source vers destination » dans un mission profile, décrivant comment les données circulent entre une config d'antenne et une config de livraison. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Dataflow endpoint (groupe)</th><td>Point réseau côté client qui reçoit ou envoie le flux synchrone ; réservé en entier pendant un contact. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Dataflow (flux de données)</th><td>Arête « source vers destination » dans un mission profile, décrivant comment les données circulent entre une config d'antenne et une config de livraison. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">DCD (Data Center Dynamics)</th><td>Publication en ligne spécialisée dans les centres de données et l’infrastructure cloud ; citée comme source pour le retrait d’Azure Orbital Ground Station. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">DDX (application dataflow endpoint)</th><td>Application réseau sur EC2 qui échange les flux avec les antennes AWS en descente et en montée ; livrée après l'onboarding. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">DigIF (Digital Intermediate Frequency)</th><td>Signal numérisé transporté sans démodulation (format VITA 49) ; le client reçoit des échantillons radio et les démodule lui-même. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Digital twin (jumeau numérique)</th><td>Copie virtuelle des sites AWS Ground Station pour tester le plan de contrôle sans antenne réelle ; ne livre aucune donnée ni télémétrie. <span class="tag t-pub">[AWS]</span></td></tr>
@@ -633,8 +637,8 @@
       <tr><th scope="row">NORAD ID</th><td>Numéro de catalogue d'un satellite dans le registre du commandement spatial américain (USSPACECOM / Space-Track). <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">NVD (National Vulnerability Database)</th><td>Base de données américaine des failles de sécurité informatique. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">OEM (Orbit Ephemeris Message)</th><td>Format CCSDS d'éphéméride, plus précis que le TLE ; accepté par l'API d'éphémérides personnalisées d'AWS. <span class="tag t-pub">[tiers]</span></td></tr>
-      <tr><th scope="row">On-demand / réservé</th><td>Modes de réservation AWS Ground Station : sans engagement à la minute (on-demand) ou à tarif réduit avec engagement mensuel (réservé). <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Onboarding</th><td>Procédure d'enregistrement d'un satellite dans AWS Ground Station : questionnaire, validation, licences, accords de confidentialité. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">On-demand / réservé</th><td>Modes de réservation AWS Ground Station : sans engagement à la minute (on-demand) ou à tarif réduit avec engagement mensuel (réservé). <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">PBS (Public Broadcast Satellite, satellite à diffusion publique)</th><td>Satellite dont la voie de descente est ouverte au public et qu'AWS a configuré pour ses clients ; la montée vers ce type de satellite est impossible. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">PIRE / EIRP (Puissance Isotrope Rayonnée Équivalente)</th><td>Puissance apparente d'une antenne directive, exprimée en dBW ; AWS Ground Station cible 20 à 50 dBW en montée. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">POSTPASS</th><td>Événement EventBridge émis après la fin d'un contact. <span class="tag t-pub">[AWS]</span></td></tr>
@@ -644,8 +648,8 @@
       <tr><th scope="row">RHCP / LHCP</th><td>Polarisation circulaire droite (Right-Hand Circular Polarization) ou gauche (Left-Hand) ; les antennes AWS supportent l'une ou l'autre à la fois, selon la config. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">RT-STPS (Real-Time Software Telemetry Processing System)</th><td>Logiciel NASA de traitement des trames CCSDS en temps réel ; mentionné dans les exemples AWS Ground Station. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">S3 (Simple Storage Service)</th><td>Stockage d'objets AWS quasi illimité, accessible par API ; destination des données de descente en mode asynchrone. <span class="tag t-pub">[AWS]</span></td></tr>
-      <tr><th scope="row">SDR (Software Defined Radio)</th><td>Modem logiciel réalisant la modulation et la démodulation par calcul, sans matériel dédié ; à fournir par le client pour la montée et la bande large. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">SDLS (Space Data Link Security)</th><td>Norme CCSDS 355.1-B-1 de chiffrement de la liaison de données spatiale ; aucune mention dans la documentation AWS consultée. <span class="tag t-nv">[non vérifié]</span></td></tr>
+      <tr><th scope="row">SDR (Software Defined Radio)</th><td>Modem logiciel réalisant la modulation et la démodulation par calcul, sans matériel dédié ; à fournir par le client pour la montée et la bande large. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">SGP4 (Simplified General Perturbations 4)</th><td>Modèle de propagation d'orbite utilisé avec les TLE pour calculer la position d'un satellite à un instant donné.</td></tr>
       <tr><th scope="row">SLA (Service Level Agreement)</th><td>Accord de niveau de service ; pour AWS Ground Station, il porte sur la disponibilité de l'API (99,9 % mensuel), pas sur la réussite d'un contact. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">SLE (Space Link Extension)</th><td>Protocole CCSDS de livraison des données de stations sol vers un centre de contrôle ; non fourni par AWS, disponible chez certains partenaires GSaaS. <span class="tag t-pub">[tiers]</span></td></tr>

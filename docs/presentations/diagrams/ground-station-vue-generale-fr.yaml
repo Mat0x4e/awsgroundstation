@@ -1,0 +1,147 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+  # Vue générale d'AWS Ground Station (FR). Sources vérifiées : RESEARCH.md section 16.
+  # Render (repo root) :
+  #   awsdac docs/presentations/diagrams/ground-station-vue-generale-fr.yaml -o docs/presentations/assets/ground-station-vue-generale-fr.png -f
+  # Conception : labels courts sur les liaisons RF satellite ; pas de légende sur les flèches
+  # de livraison (détail dans la figcaption HTML). La montée vers un PBS (impossible) est
+  # expliquée dans la légende HTML plutôt qu'en tirets sur le schéma.
+
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - Body
+
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Vue générale : AWS Ground Station"
+      Align: center
+
+    Body:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - SatCol
+        - AWSCloud
+
+    SatCol:
+      Type: AWS::Diagram::VerticalStack
+      Children:
+        - CustomerSat
+        - PBSSat
+
+    CustomerSat:
+      Type: AWS::Diagram::Resource
+      Preset: "Satellite"
+      Title: "Satellite du client"
+      Align: center
+
+    PBSSat:
+      Type: AWS::Diagram::Resource
+      Preset: "Satellite"
+      Title: "Satellite public (PBS)"
+      Align: center
+
+    AWSCloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: horizontal
+      Align: center
+      Children:
+        - GroundStation
+        - CustomerRegion
+
+    GroundStation:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "11 sites AWS Ground Station"
+      Align: center
+
+    CustomerRegion:
+      Type: AWS::Region
+      Title: "Compte du client"
+      Direction: vertical
+      Children:
+        - S3Async
+        - EC2Sync
+        - KinesisTelem
+
+    S3Async:
+      Type: AWS::S3::Bucket
+      Title: "S3"
+      Align: center
+
+    EC2Sync:
+      Type: AWS::EC2::Instance
+      Title: "EC2"
+      Align: center
+
+    KinesisTelem:
+      Type: AWS::Kinesis::Stream
+      Title: "Kinesis"
+      Align: center
+
+  Links:
+    # 1. Descente — satellite du client → sites AWS (bande S ou X)
+    #    TargetLeft place l'étiquette au bord gauche de GroundStation (côté W)
+    - Source: CustomerSat
+      SourcePosition: E
+      Target: GroundStation
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        TargetLeft:
+          Title: "Descente (S/X)"
+
+    # 2. Montée + écho — GroundStation → satellite du client (bande S uniquement)
+    #    Port NW→N ; TargetLeft (côté droit à l'arrivée depuis NW) reste dans le canvas
+    - Source: GroundStation
+      SourcePosition: NW
+      Target: CustomerSat
+      TargetPosition: N
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        TargetLeft:
+          Title: "Montée + écho (S)"
+
+    # 3. Descente PBS — voie HRD bande X (montée impossible, voir légende HTML)
+    #    SourceLeft place l'étiquette au coin NE du PBS, loin du nœud GroundStation
+    - Source: PBSSat
+      SourcePosition: NE
+      Target: GroundStation
+      TargetPosition: SW
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceLeft:
+          Title: "Descente HRD (X)"
+
+    # 4. Voie asynchrone — données DigIF/démod. déposées en fichiers dans S3
+    - Source: GroundStation
+      SourcePosition: NE
+      Target: S3Async
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    # 5. Voie synchrone — flux DTLS vers EC2 (DDX ou Agent)
+    - Source: GroundStation
+      SourcePosition: E
+      Target: EC2Sync
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+
+    # 6. Télémétrie de contact — vers Kinesis Data Streams du client
+    - Source: GroundStation
+      SourcePosition: SE
+      Target: KinesisTelem
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open

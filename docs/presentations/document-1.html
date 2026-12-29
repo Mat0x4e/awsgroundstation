@@ -63,6 +63,7 @@
       <li><a href="#resume">Résumé</a></li>
       <li><a href="#presentation">Présentation générale et AWS en clair</a></li>
       <li><a href="#fonctionnalites">Fonctionnalités, niveaux de service, couverture par latitude</a></li>
+      <li><a href="#modes">Modes d'interaction avec un satellite</a></li>
       <li><a href="#hybridation">Hybridation et cloud au pied des antennes</a></li>
       <li><a href="#usages-scientifique">Cas d'usage : scientifique</a></li>
       <li><a href="#usages-meteo">Cas d'usage : satellite météo européen</a></li>
@@ -76,6 +77,7 @@
       <li><a href="#roadmap">Roadmap et vision</a></li>
       <li><a href="#prerequis">Éléments attendus : satellites publics, digital twin</a></li>
       <li><a href="#securite-actualite">Actualités CVE et attaques</a></li>
+      <li><a href="#glossaire">Glossaire</a></li>
       <li><a href="#sources">Sources</a></li>
     </ol>
   </nav>
@@ -85,15 +87,23 @@
 
 <section class="block" id="resume" aria-labelledby="h-resume">
   <h2 id="h-resume">Résumé</h2>
-  <p class="key">AWS Ground Station loue des antennes à la minute, pilotées par API, et livre les données directement dans un compte cloud. Sur un satellite public, il ne sert qu'à recevoir : l'émission vers un satellite public n'est pas possible.</p>
+  <p class="key">AWS Ground Station loue des antennes à la minute, pilotées par API, pour communiquer avec un satellite dans les deux sens : recevoir ses données (descente en bande S ou X), lui envoyer des commandes (montée en bande S) et suivre son passage. Les données sont livrées directement dans un compte cloud. <span class="tag t-pub">[AWS]</span> Pour un satellite à diffusion publique (PBS), seule la voie de descente publique est accessible ; la montée vers ce type de satellite est impossible. <span class="tag t-pub">[AWS]</span></p>
   <ul>
     <li>11 sites d'antennes, entre le sud de l'Amérique du Sud et la Scandinavie ; aucun site AWS en haute latitude polaire. <span class="tag t-pub">[AWS]</span></li>
-    <li>Deux chemins de données au choix : asynchrone (fichiers dans un stockage) ou synchrone (flux temps réel vers une machine virtuelle).</li>
+    <li>Plusieurs modes d'interaction : descente numérisée (étroite et large), descente démodulée et décodée, montée, écho de montée, suivi, télémétrie de contact. <span class="tag t-pub">[AWS]</span> Voir <a href="#modes">modes d'interaction</a>.</li>
+    <li>Deux chemins de livraison des données : asynchrone (fichiers dans S3) ou synchrone (flux en quasi temps réel vers une machine virtuelle, via l'application dataflow endpoint ou l'Agent AWS Ground Station). <span class="tag t-pub">[AWS]</span></li>
     <li>Le chemin synchrone avec l'application dataflow endpoint a été validé de bout en bout. <span class="tag t-prat">[retour d'expérience]</span> Voir <a href="#architecture-technique">architecture technique</a>.</li>
+    <li>Voir <a href="#prerequis">Satellites publics accessibles (PBS)</a>. <span class="tag t-pub">[AWS]</span></li>
     <li>Ce document ne traite pas la chaîne de traitement d'image, hors périmètre. Le document 2 approfondit souveraineté, interfaces, sécurité et digital twin.</li>
   </ul>
   <p class="src">Sources : sections suivantes ; liste complète en <a href="#sources">fin de document</a>.</p>
 </section>
+
+<figure>
+  <img src="assets/ground-station-vue-generale-fr.png"
+       alt="Vue générale d'AWS Ground Station : satellite du client à gauche (descente en bandes S et X, montée et écho en bande S), satellite public PBS en dessous (descente HRD bande X uniquement, montée impossible), 11 sites d'antennes AWS Ground Station au centre du nuage AWS, compte du client à droite avec trois destinations de livraison — S3 pour la voie asynchrone, EC2 avec DDX ou Agent pour la voie synchrone, Kinesis pour la télémétrie de contact.">
+  <figcaption>Figure 1 : Vue générale d'AWS Ground Station — liaison satellite–antenne et chemins de livraison. Légende — flèches sans étiquette : S3 (voie asynchrone, fichiers DigIF/pcap) ; EC2 avec DDX ou Agent (voie synchrone, flux DTLS) ; Kinesis (télémétrie de contact). La montée vers un satellite public (PBS) est impossible : seule la descente de la voie publique HRD est accessible. <span class="tag t-pub">[AWS]</span> Rendu awsdac v0.23.</figcaption>
+</figure>
 
 <section class="block" id="presentation" aria-labelledby="h-presentation">
   <h2 id="h-presentation">Présentation générale et AWS en clair</h2>
@@ -127,6 +137,74 @@
     <li>Émission en bande S uniquement (2025 à 2110 MHz, jusqu'à 40 MHz, 20 à 50 dBW de PIRE), avec un mode « écho » pour vérifier ce qui est émis.</li>
     <li>Suivi automatique ou programmé.</li>
   </ul>
+  <h3 id="modes">Modes d'interaction avec un satellite</h3>
+  <p>Un contact combine des configs : suivi, descente, montée, écho, livraison, télémétrie. Chaque config est un nœud du flux de données entre l'antenne et votre compte AWS. <span class="tag t-pub">[AWS]</span></p>
+  <table>
+    <caption>Modes d'interaction avec un satellite <span class="tag t-pub">[AWS]</span></caption>
+    <thead>
+      <tr>
+        <th scope="col">Mode</th>
+        <th scope="col">Sens</th>
+        <th scope="col">Ce que fait AWS / ce que fait le client</th>
+        <th scope="col">Destination ou source</th>
+        <th scope="col">Prérequis et limites</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Descente numérisée, bande étroite (DigIF)</th>
+        <td>Descente</td>
+        <td>AWS numérise le signal (format VITA 49) ; le client démodule et décode.</td>
+        <td>S3 (fichiers pcap toutes les 30 s) ou EC2 (dataflow endpoint ou Agent)</td>
+        <td>Bande S 2200–2290 MHz ou X 7750–8500 MHz, ≤ 40 MHz, une polarisation à la fois</td>
+      </tr>
+      <tr>
+        <th scope="row">Descente numérisée, bande large</th>
+        <td>Descente</td>
+        <td>AWS numérise (format AWS « Class 2 ») ; le client traite avec son modem logiciel (SDR).</td>
+        <td>EC2 via l'Agent (Elastic IP) ou S3 géré par AWS</td>
+        <td>X 7750–8500 MHz, 50 à 400 MHz par chemin, 400 MHz agrégés par polarisation ; Agent obligatoire ; indisponible à Alaska et Punta Arenas</td>
+      </tr>
+      <tr>
+        <th scope="row">Descente démodulée et décodée</th>
+        <td>Descente</td>
+        <td>AWS démodule et décode selon les paramètres du client ; le client reçoit des trames.</td>
+        <td>EC2, dataflow endpoint</td>
+        <td>X jusqu'à 500 MHz ; ticket AWS Support requis pour définir la config</td>
+      </tr>
+      <tr>
+        <th scope="row">Montée</th>
+        <td>Montée</td>
+        <td>Le client module sur EC2 avec un modem logiciel ; AWS convertit, amplifie et émet.</td>
+        <td>Source : EC2 du client (dataflow endpoint ou Agent V2)</td>
+        <td>Bande S 2025–2110 MHz, ≤ 40 MHz, PIRE 20 à 50 dBW ; satellite onboardé et licencié par site ; impossible vers un PBS</td>
+      </tr>
+      <tr>
+        <th scope="row">Écho de montée</th>
+        <td>Contrôle de l'émission</td>
+        <td>AWS enregistre le signal réellement émis ; le client le compare à ses commandes.</td>
+        <td>EC2, dataflow endpoint</td>
+        <td>2025–2110 MHz, 2 MHz de large ; mêmes prérequis que la montée</td>
+      </tr>
+      <tr>
+        <th scope="row">Suivi (pointage)</th>
+        <td>Commande de l'antenne</td>
+        <td>AWS pointe selon l'éphéméride (suivi programmé) ou sur la force du signal (autotrack).</td>
+        <td>Éphéméride : Space-Track par défaut, ou personnalisée sur demande</td>
+        <td>Config obligatoire dans tout mission profile ; éphémérides personnalisées en Preview, sur demande à AWS</td>
+      </tr>
+      <tr>
+        <th scope="row">Télémétrie de contact</th>
+        <td>AWS vers client</td>
+        <td>AWS envoie des mesures d'antenne (pointage, signal, DAC/ADC) en quasi temps réel.</td>
+        <td>Amazon Kinesis Data Streams du client</td>
+        <td>Optionnelle ; tous les types reçus ou aucun ; absente du jumeau numérique</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>Les antennes dédiées (hors sites publics) offrent les mêmes API et d'autres capacités non publiées. <span class="tag t-pub">[AWS]</span> Le jumeau numérique teste le plan de contrôle sans livraison de données ni télémétrie. <span class="tag t-pub">[AWS]</span> Voir <a href="#prerequis">prérequis</a> et <a href="#architecture-technique">les deux chemins</a>.</p>
+  <p>Les exemples AWS de mission profile pour un satellite à diffusion publique couvrent quatre livraisons : S3 asynchrone, dataflow endpoint numérisé étroit, dataflow endpoint démodulé et décodé, et Agent bande large. <span class="tag t-pub">[AWS]</span></p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works.config.html">configs</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités des sites</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/telemetry.html">télémétrie</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/ephemeris.html">éphémérides</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/gs-agent-ug/overview.html">guide de l'Agent</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/examples.html">exemples PBS</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a>.</p>
   <h3>Niveaux de service : quatre axes</h3>
   <table>
     <caption>Les « niveaux de service » se lisent sur quatre axes indépendants <span class="tag t-pub">[AWS]</span></caption>
@@ -135,7 +213,7 @@
       <tr><th scope="row">Engagement</th><td>On-demand ou réservé</td><td>Sans engagement, ou tarif réduit contre un engagement mensuel.</td></tr>
       <tr><th scope="row">Largeur de bande</th><td>Étroite (≤ 40 MHz) ou large (&gt; 40 MHz)</td><td>Détermine le tarif à la minute.</td></tr>
       <tr><th scope="row">Sens</th><td>Descente seule, ou montée et descente</td><td>La montée existe uniquement en bande S, pour son propre satellite.</td></tr>
-      <tr><th scope="row">Mode de livraison</th><td>Asynchrone (numérisation brute) ou synchrone (démodulé et décodé)</td><td>Voir <a href="#architecture-technique">architecture technique</a>.</td></tr>
+      <tr><th scope="row">Mode de livraison</th><td>Asynchrone (numérisation brute vers S3) ou synchrone (flux temps réel, démodulé et décodé via dataflow endpoint, ou numérisé large via Agent)</td><td>Voir <a href="#modes">modes d'interaction</a> et <a href="#architecture-technique">architecture technique</a>.</td></tr>
     </tbody>
   </table>
   <div class="gloss" role="note"><strong class="t">AWS en clair : DigIF</strong> signifie « digital intermediate frequency » : le signal radio est simplement numérisé (échantillons) et transporté tel quel, sans démodulation. C'est au client de le démoduler dans le cloud.</div>
@@ -292,7 +370,7 @@
       <tr><th scope="row">Ce que reçoit le client</th><td>Échantillons radio numérisés, en fichiers pcap dans S3</td><td>Trames démodulées et décodées, en flux temps réel</td></tr>
       <tr><th scope="row">Machine à gérer</th><td>Non pendant la passe</td><td>Oui : une machine virtuelle prête avant le début de la passe</td></tr>
       <tr><th scope="row">Montée possible</th><td>Non</td><td>Oui</td></tr>
-      <tr><th scope="row">Source</th><td colspan="2"><span class="tag t-pub">[AWS]</span> <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a></td></tr>
+      <tr><th scope="row">Source</th><td colspan="2"><span class="tag t-pub">[AWS]</span> <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">guide AWS</a>. Pour le détail des formats et des modes de livraison (dataflow endpoint, Agent), voir <a href="#modes">modes d'interaction</a>.</td></tr>
     </tbody>
   </table>
   <p><strong>Fonctionnement observé en synchrone</strong> <span class="tag t-prat">[retour d'expérience]</span> : l'événement PREPASS déclenche le démarrage et l'armement du récepteur environ 10 minutes avant le début de la visibilité ; il lui faut environ 90 secondes pour être prêt. Les paquets reçus portent tous le même type VITA 49 « données d'extension » ; des alarmes surveillent l'état de préparation. Le chemin synchrone avec dataflow endpoint a été validé de bout en bout. <span class="tag t-na">[notre architecture]</span></p>
@@ -310,6 +388,7 @@
       <tr><th scope="row">KMS</th><td>Clés de chiffrement.</td></tr>
       <tr><th scope="row">CloudWatch et SNS</th><td>Métriques, alarmes et notifications par message.</td></tr>
       <tr><th scope="row">CloudFormation</th><td>Description du déploiement sous forme de modèles ; AWS en fournit pour démarrer.</td></tr>
+      <tr><th scope="row">Kinesis Data Streams</th><td>Flux de données en continu ; reçoit les mesures de télémétrie de contact.</td></tr>
     </tbody>
   </table>
   <h3>Vision SI : qui échange quoi avec un tiers</h3>
@@ -440,7 +519,7 @@
   <h2 id="h-pre">Éléments attendus pour faire fonctionner le service</h2>
   <p class="key">Un compte, une région, un satellite onboardé, une configuration ; le digital twin permet de tout valider sans antenne.</p>
   <h3>Satellites publics accessibles</h3>
-  <p>AWS liste quatre satellites à diffusion publique : Aqua, SNPP, NOAA-20 (JPSS-1) et Terra. Aucune montée n'est possible vers eux. <span class="tag t-pub">[AWS]</span> État à la date du relevé :</p>
+  <p>Un satellite à diffusion publique (PBS, <i>public broadcast satellite</i>) est un satellite dont la voie de descente est ouverte au public et qu'AWS a configuré pour ses clients, avec des modèles de mission profile préconfigurés. AWS liste quatre PBS : Aqua, SNPP, NOAA-20 (JPSS-1) et Terra. Aucune montée n'est possible vers eux. <span class="tag t-pub">[AWS]</span> État à la date du relevé :</p>
   <table>
     <caption>Satellites publics, état au 16 décembre 2026</caption>
     <thead><tr><th scope="col">Satellite</th><th scope="col">État</th></tr></thead>
@@ -452,7 +531,20 @@
       <tr><th scope="row">NOAA-21</th><td>Absent de la liste AWS ; accessible après demande d'onboarding spécifique. <span class="tag t-prat">[retour d'expérience]</span></td></tr>
     </tbody>
   </table>
-  <h3>Procédure pour ajouter un satellite</h3>
+  <p><strong>Limites des satellites à diffusion publique.</strong></p>
+  <ul>
+    <li>Seule la descente de la voie publique est utilisable ; AWS écrit explicitement qu'il est impossible de monter vers ces satellites. <span class="tag t-pub">[AWS]</span></li>
+    <li>Une seule voie publique par satellite : pour NOAA-20 (JPSS-1), il s'agit de la voie HRD (7812 MHz, 30 MHz de large, polarisation RHCP). Les voies de commande, de télémétrie propre et SMD du satellite ne sont pas accessibles, même si certaines de leurs fréquences tombent dans les bandes d'émission et de réception AWS. <span class="tag t-pub">[AWS]</span></li>
+    <li>La liste des satellites et leurs paramètres de signal sont définis par AWS ; le client ne peut pas modifier les fréquences ni la configuration du signal côté AWS, seulement son propre mission profile. <span class="tag t-pub">[AWS]</span></li>
+    <li>La disponibilité effective dépend des antennes partagées ; à titre d'exemple, tous les passages géométriquement possibles ne se traduisent pas en contacts disponibles à la réservation. <span class="tag t-prat">[retour d'expérience]</span></li>
+    <li>Aqua n'est plus pris en charge depuis le 30 novembre 2024, en raison de la dégradation de la qualité des données. <span class="tag t-pub">[AWS]</span></li>
+    <li>NOAA a arrêté la livraison des données SNPP le 2 novembre 2026 après un préavis de 30 jours. Aucune date publique n'est connue pour la fin du programme JPSS Direct Broadcast de NOAA-20. <span class="tag t-nv">[non vérifié]</span> AWS ne garantit pas la durée d'une diffusion publique. <span class="tag t-pub">[tiers]</span> (NOAA NESDIS pour SNPP)</li>
+    <li>L'éphéméride par défaut provient de Space-Track ; une éphéméride personnalisée est possible sur demande à AWS (fonctionnalité en Preview). <span class="tag t-pub">[AWS]</span></li>
+    <li>La descente démodulée et décodée exige un ticket AWS Support pour définir la configuration. <span class="tag t-pub">[AWS]</span></li>
+    <li>La montée n'est activée qu'à la demande du client, qui paie la licence de spectre, et uniquement pour un satellite qu'il possède ou qu'il est autorisé à opérer — jamais pour un PBS. <span class="tag t-prat">[retour d'expérience]</span> (échange avec l'équipe AWS, non publié)</li>
+  </ul>
+  <p>Pour la procédure d'ajout, voir <a href="#prerequis-procedure">ci-dessous</a>. Pour un satellite onboardé par son opérateur, la montée est possible en bande S (voir <a href="#modes">modes d'interaction</a>).</p>
+  <h3 id="prerequis-procedure">Procédure pour ajouter un satellite</h3>
   <ol>
     <li>Vérifier que la géographie et les fréquences du satellite correspondent à celles des sites.</li>
     <li>Soumettre le questionnaire d'onboarding dans la console (mission, organisation, fréquences, lancement, orbite, usage du digital twin) ; des accords de confidentialité sont requis.</li>
@@ -483,15 +575,104 @@
   <p class="src">Sources : <a href="https://thehackernews.com/2026/08/nasa-ait-gui-flaws-could-let.html">The Hacker News, AIT-GUI</a> ; <a href="https://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2025-59534">NVD, CVE-2025-59534</a> ; <a href="https://thehackernews.com/2022/05/eu-blames-russia-for-cyberattack-on-ka.html">The Hacker News, KA-SAT</a> ; <a href="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4443075/nsa-and-asds-acsc-release-joint-guidance-on-leo-satcom-system-risks-and-mitigat/">NSA</a>.</p>
 </section>
 
+<section class="block" id="glossaire" aria-labelledby="h-gloss">
+  <h2 id="h-gloss">Glossaire</h2>
+  <p>Termes et acronymes utilisés dans ce document. Les termes propres à AWS portent <span class="tag t-pub">[AWS]</span> ; les normes et organismes tiers portent <span class="tag t-pub">[tiers]</span>. Les définitions générales du domaine sont reformulées sans étiquette.</p>
+  <table>
+    <caption>Glossaire alphabétique</caption>
+    <thead>
+      <tr>
+        <th scope="col">Terme / Acronyme</th>
+        <th scope="col">Définition</th>
+      </tr>
+    </thead>
+        <tbody>
+      <tr><th scope="row">Agent AWS Ground Station</th><td>Logiciel sur EC2 qui reçoit la descente numérisée (jusqu'à 400 MHz) et, avec les groupes de dataflow endpoints V2, gère la montée. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">AHRPT (Advanced High Resolution Picture Transmission)</th><td>Voie de diffusion directe du satellite Metop en bande L (1 701 MHz) ; hors des plages de réception S et X des antennes publiques AWS. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">AIT (AMMOS Instrument Toolkit)</th><td>Logiciel NASA/JPL de commande d’engins spatiaux et d’instruments ; sa console web AIT-GUI a fait l’objet d’une faille GHSA notée 9,4 (CVSS 3.1) en août 2026. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">Alpha-5</th><td>Codage des numéros de satellite (NORAD ID) supérieurs à 99 999 dans un TLE. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">API (Application Programming Interface)</th><td>Interface de programmation ; ici, ce par quoi on réserve et configure les contacts AWS Ground Station. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">ATLAS Space Operations</th><td>Fournisseur de stations sol en tant que service (GSaaS) ; non étudié dans ce document. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">Autotrack</th><td>Mode de suivi de l'antenne sur la force du signal reçu, après un suivi programmé sur éphéméride. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Bande étroite / Bande large</th><td>Largeur de signal ≤ 40 MHz (étroite) ou &gt; 40 MHz (large) ; détermine le tarif à la minute. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Bande S / Bande X</th><td>Plages de fréquences radio : bande S, environ 2–4 GHz (réception 2200–2290 MHz, émission 2025–2110 MHz pour AWS Ground Station) ; bande X, 7750–8500 MHz en réception. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">CADU (Channel Access Data Unit)</th><td>Trame de données CCSDS à longueur fixe, unité élémentaire de livraison d'un canal de communication spatial. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">CAPEX (Capital Expenditure)</th><td>Investissement initial en infrastructures, par opposition aux dépenses opérationnelles (OPEX) ; AWS Ground Station remplace le CAPEX d'une station sol par un tarif à la minute.</td></tr>
+      <tr><th scope="row">CCSDS (Consultative Committee for Space Data Systems)</th><td>Comité international qui publie les normes de données spatiales (formats de trame, éphémérides, chiffrement de liaison, etc.). <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">CloudFormation</th><td>Service AWS de description de l'infrastructure sous forme de modèles ; AWS en fournit pour démarrer avec Ground Station. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">CloudWatch</th><td>Service AWS de métriques, alarmes et logs ; émet des métriques de contact dans la région du site. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Config</th><td>Paramètres d'une fonction de l'antenne ou d'une destination des données (suivi, descente, montée, écho, S3, endpoint, télémétrie) au sein d'un mission profile. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Contact</th><td>Réservation d'une antenne pour communiquer avec un satellite entre deux instants définis ; unité de facturation d'AWS Ground Station. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">CVE (Common Vulnerabilities and Exposures)</th><td>Identifiant standard d'une faille de sécurité informatique. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">CVSS (Common Vulnerability Scoring System)</th><td>Échelle de gravité des failles de sécurité (0 à 10). <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">Dataflow endpoint (groupe)</th><td>Point réseau côté client qui reçoit ou envoie le flux synchrone ; réservé en entier pendant un contact. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Dataflow (flux de données)</th><td>Arête « source vers destination » dans un mission profile, décrivant comment les données circulent entre une config d'antenne et une config de livraison. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">DCD (Data Center Dynamics)</th><td>Publication en ligne spécialisée dans les centres de données et l’infrastructure cloud ; citée comme source pour le retrait d’Azure Orbital Ground Station. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">DDX (application dataflow endpoint)</th><td>Application réseau sur EC2 qui échange les flux avec les antennes AWS en descente et en montée ; livrée après l'onboarding. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">DigIF (Digital Intermediate Frequency)</th><td>Signal numérisé transporté sans démodulation (format VITA 49) ; le client reçoit des échantillons radio et les démodule lui-même. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Digital twin (jumeau numérique)</th><td>Copie virtuelle des sites AWS Ground Station pour tester le plan de contrôle sans antenne réelle ; ne livre aucune donnée ni télémétrie. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">DTLS (Datagram TLS)</th><td>TLS pour datagrammes UDP ; sécurise le flux synchrone entre les antennes AWS et l'instance EC2 du client. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">EC2 (Elastic Compute Cloud)</th><td>Machine virtuelle AWS louée à la demande ; héberge le récepteur en mode synchrone. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Elastic IP</th><td>Adresse IP publique fixe attachée à une instance EC2 ; utilisée par l'Agent pour identifier le point de livraison. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">ENI (Elastic Network Interface)</th><td>Interface réseau virtuelle ; AWS en crée dans le VPC du client pour le flux synchrone. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Éphéméride</th><td>Données décrivant la position et la vitesse d'un satellite dans le temps, utilisées pour pointer l'antenne. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">EventBridge</th><td>Bus d'événements AWS ; déclenche des actions automatiques sur les événements de contact (PREPASS, PASS, POSTPASS). <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">FCC (Federal Communications Commission)</th><td>Régulateur américain des fréquences radio et des communications ; le client obtient ses licences FCC pour la montée. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">FEC (Forward Error Correction)</th><td>Correction d'erreurs par redondance, appliquée par l'Agent AWS Ground Station sur la bande large. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">GEO (orbite géostationnaire)</th><td>Orbite à environ 35 786 km d'altitude ; le satellite reste fixe par rapport au sol. Non supportée par les sites publics AWS. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">GHSA (GitHub Security Advisory)</th><td>Avis de sécurité publié sur la plateforme GitHub. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">GSaaS (Ground Station as a Service)</th><td>Fournisseur d'antennes tiers (KSAT, Skynopy, etc.) qui intègre AWS Ground Station à son réseau. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">HRD (High Rate Data)</th><td>Voie de diffusion directe publique de NOAA-20 (JPSS-1) en bande X, à 7812 MHz, 30 MHz de large ; seule voie accessible sur ce satellite via AWS Ground Station. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">IAM (Identity and Access Management)</th><td>Gestion des droits AWS ; contrôle qui peut appeler quelle API. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">IPOPP (International Polar Orbiter Processing Package)</th><td>Logiciel NASA de traitement des produits géophysiques à partir des données Level 0 ; mentionné dans les exemples AWS comme outil recommandé. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">JPSS (Joint Polar Satellite System)</th><td>Programme de satellites polaires d'observation météorologique de la NOAA ; JPSS-1 est le nom technique de NOAA-20. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">KMS (Key Management Service)</th><td>Service AWS de gestion des clés de chiffrement ; l'Agent peut chiffrer les données reçues avec une clé du client. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Lambda</th><td>Service AWS d'exécution de code sans serveur, déclenché par un événement (par exemple un événement de contact). <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">LEO (Low Earth Orbit)</th><td>Orbite basse, généralement 200 à 2 000 km d'altitude. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Masque de site (ou masque d'élévation)</th><td>Ensemble de directions angulaires (souvent près de l'horizon) où l'antenne ne peut pas recevoir ou émettre ; il existe un masque de descente et un masque de montée distincts. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">MEO (Medium Earth Orbit)</th><td>Orbite moyenne, entre LEO et GEO (environ 2 000 à 35 000 km). <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Mission profile</th><td>Configuration complète d'un type de contact : config de suivi, flux de données et télémétrie optionnelle ; décrit comment se déroulera chaque contact de ce type. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">NGSO (Non-Geostationary Orbit)</th><td>Toute orbite qui n'est pas géostationnaire (inclut LEO et MEO). <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">NOAA (National Oceanic and Atmospheric Administration)</th><td>Agence fédérale américaine gérant notamment les satellites météorologiques polaires SNPP, NOAA-20 et NOAA-21. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">NORAD ID</th><td>Numéro de catalogue d'un satellite dans le registre du commandement spatial américain (USSPACECOM / Space-Track). <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">NVD (National Vulnerability Database)</th><td>Base de données américaine des failles de sécurité informatique. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">OEM (Orbit Ephemeris Message)</th><td>Format CCSDS d'éphéméride, plus précis que le TLE ; accepté par l'API d'éphémérides personnalisées d'AWS. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">Onboarding</th><td>Procédure d'enregistrement d'un satellite dans AWS Ground Station : questionnaire, validation, licences, accords de confidentialité. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">On-demand / réservé</th><td>Modes de réservation AWS Ground Station : sans engagement à la minute (on-demand) ou à tarif réduit avec engagement mensuel (réservé). <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">PBS (Public Broadcast Satellite, satellite à diffusion publique)</th><td>Satellite dont la voie de descente est ouverte au public et qu'AWS a configuré pour ses clients ; la montée vers ce type de satellite est impossible. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">PIRE / EIRP (Puissance Isotrope Rayonnée Équivalente)</th><td>Puissance apparente d'une antenne directive, exprimée en dBW ; AWS Ground Station cible 20 à 50 dBW en montée. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">POSTPASS</th><td>Événement EventBridge émis après la fin d'un contact. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">PREPASS</th><td>Événement EventBridge émis avant le début d'un contact ; déclenche typiquement le démarrage du récepteur. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">QPSK (Quadrature Phase Shift Keying)</th><td>Modulation de phase à quatre états ; utilisée par les satellites JPSS pour la voie HRD. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">RF (Radiofréquence)</th><td>Signal électromagnétique dans les fréquences radio ; reçu ou émis par l'antenne, puis numérisé par AWS.</td></tr>
+      <tr><th scope="row">RHCP / LHCP</th><td>Polarisation circulaire droite (Right-Hand Circular Polarization) ou gauche (Left-Hand) ; les antennes AWS supportent l'une ou l'autre à la fois, selon la config. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">RT-STPS (Real-Time Software Telemetry Processing System)</th><td>Logiciel NASA de traitement des trames CCSDS en temps réel ; mentionné dans les exemples AWS Ground Station. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">S3 (Simple Storage Service)</th><td>Stockage d'objets AWS quasi illimité, accessible par API ; destination des données de descente en mode asynchrone. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">SDLS (Space Data Link Security)</th><td>Norme CCSDS 355.1-B-1 de chiffrement de la liaison de données spatiale ; aucune mention dans la documentation AWS consultée. <span class="tag t-nv">[non vérifié]</span></td></tr>
+      <tr><th scope="row">SDR (Software Defined Radio)</th><td>Modem logiciel réalisant la modulation et la démodulation par calcul, sans matériel dédié ; à fournir par le client pour la montée et la bande large. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">SGP4 (Simplified General Perturbations 4)</th><td>Modèle de propagation d'orbite utilisé avec les TLE pour calculer la position d'un satellite à un instant donné.</td></tr>
+      <tr><th scope="row">SLA (Service Level Agreement)</th><td>Accord de niveau de service ; pour AWS Ground Station, il porte sur la disponibilité de l'API (99,9 % mensuel), pas sur la réussite d'un contact. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">SLE (Space Link Extension)</th><td>Protocole CCSDS de livraison des données de stations sol vers un centre de contrôle ; non fourni par AWS, disponible chez certains partenaires GSaaS. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">SNPP / S-NPP (Suomi National Polar-orbiting Partnership)</th><td>Satellite polaire de la NOAA, l'un des quatre PBS AWS ; sa livraison de données a cessé en novembre 2026. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">Space-Track</th><td>Catalogue orbital du commandement spatial américain (USSPACECOM) ; source des TLE par défaut pour AWS Ground Station. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">Step Functions</th><td>Service AWS d'orchestration d'étapes enchaînées avec reprise sur erreur. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">TLE (Two-Line Element)</th><td>Format compact décrivant l'orbite d'un satellite en deux lignes normalisées ; source par défaut pour AWS Ground Station via Space-Track. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">UIT / ITU (Union Internationale des Télécommunications)</th><td>Organisation des Nations Unies qui coordonne les fréquences radio ; le client fait ses déclarations UIT pour la montée. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">VITA 49</th><td>Standard de transport de signaux radio numérisés (échantillons et métadonnées) sur réseau IP, utilisé pour la descente numérisée étroite, la montée et l'écho. <span class="tag t-pub">[tiers]</span></td></tr>
+      <tr><th scope="row">VPC (Virtual Private Cloud)</th><td>Réseau privé virtuel isolé dans une région AWS ; contient l'instance EC2 réceptrice et les ENI du dataflow endpoint. <span class="tag t-pub">[AWS]</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
 <section class="block" id="sources" aria-labelledby="h-src">
   <h2 id="h-src">Sources</h2>
   <p>Pages consultées le 16 décembre 2026. Lors d'une vérification automatisée des 43 liens (décembre 2026), 38 ont répondu (2xx/3xx) et 5 ont renvoyé une erreur 403 — vraisemblablement un blocage côté serveur plutôt qu'un lien mort (The Hacker News ×2, Dark Reading, Data Center Dynamics, NSA). Contenu reformulé pour respecter les licences des sources. Les faits <span class="tag t-prat">[retour d'expérience]</span> ont été constatés en conditions réelles ; les faits <span class="tag t-na">[notre architecture]</span> décrivent les choix de conception de notre mise en œuvre ; aucun identifiant de compte, d'instance, de contact ou de stockage, ni adresse réseau n'apparaît ici.</p>
   <h3>AWS</h3>
   <ul>
     <li><a href="https://aws.amazon.com/ground-station/">Page produit</a>, <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a>, <a href="https://aws.amazon.com/ground-station/sla/">SLA</a></li>
-    <li>Guide utilisateur : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">sites</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dedicated-antennas.html">antennes dédiées</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.billing.html">facturation</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/examples.pbs-dataflow-endpoint-demod-decode.html">exemple demod/decode</a></li>
+    <li>Guide utilisateur : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html">sites</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dedicated-antennas.html">antennes dédiées</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html">onboarding</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html">synchrone / asynchrone</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works.config.html">configs</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works-mission-profile.html">mission profiles</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/contacts.billing.html">facturation</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/telemetry.html">télémétrie de contact</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/ephemeris.html">éphémérides</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/providing-custom-ephemeris-data.html">éphémérides personnalisées</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.site-masks.html">masques de site</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html">digital twin</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/examples.html">exemples PBS</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/examples.pbs-dataflow-endpoint-demod-decode.html">exemple demod/decode</a>, <a href="https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html">historique</a>. Pages vérifiées le 28 décembre 2026.</li>
     <li><a href="https://docs.aws.amazon.com/ground-station/latest/gs-agent-ug/overview.html">Guide de l'Agent</a></li>
-    <li>Billets : <a href="https://aws.amazon.com/blogs/publicsector/virtualizing-satellite-ground-segment-aws/">virtualisation du segment sol</a>, <a href="https://aws.amazon.com/blogs/publicsector/aws-expands-ground-station-as-a-service-partner-program-with-ksat/">programme GSaaS et KSAT</a>, <a href="https://aws.amazon.com/blogs/publicsector/extending-operational-ground-networks-for-in-orbit-satellites/">Skynopy et EnduroSat</a>, <a href="https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/">observation de la Terre</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2024/08/digital-twin-available-aws-ground-station/">digital twin (2024)</a>, <a href="https://aws.amazon.com/solutions/case-studies/university-of-sydney-aws-case-study/">Université de Sydney</a></li>
+    <li>Billets : <a href="https://aws.amazon.com/blogs/publicsector/virtualizing-satellite-ground-segment-aws/">virtualisation du segment sol</a>, <a href="https://aws.amazon.com/blogs/publicsector/aws-expands-ground-station-as-a-service-partner-program-with-ksat/">programme GSaaS et KSAT</a>, <a href="https://aws.amazon.com/blogs/publicsector/extending-operational-ground-networks-for-in-orbit-satellites/">Skynopy et EnduroSat</a>, <a href="https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/">observation de la Terre</a>, <a href="https://aws.amazon.com/blogs/publicsector/using-customer-provided-ephemerides-with-aws-ground-station/">éphémérides personnalisées</a>, <a href="https://aws.amazon.com/about-aws/whats-new/2024/08/digital-twin-available-aws-ground-station/">digital twin (2024)</a>, <a href="https://aws.amazon.com/solutions/case-studies/university-of-sydney-aws-case-study/">Université de Sydney</a></li>
   </ul>
   <h3>Hors AWS</h3>
   <ul>

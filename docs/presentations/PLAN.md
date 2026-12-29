@@ -63,7 +63,7 @@ Titre de travail : « AWS Ground Station : présentation générale du service �
 Sous-blocs (id de section en `code`). Format de chaque ligne de description : (a) puces d'exigence couvertes, (b) diapos v16, (c) sources dépôt, (d) contenu nouveau / recherche.
 
 ### 1.0 `resume` Résumé et mode d'emploi
-- Message clé : ce que le service fait, pour qui, et ce qu'il ne fait pas (pas d'uplink sur satellite public).
+- Message clé : ce que le service fait (antennes à la minute, bidirectionnel en bande S/X, plusieurs modes d'interaction), pour qui, et la limite PBS (pas d'uplink vers un satellite à diffusion publique ; l'uplink est possible pour un satellite onboardé par son opérateur).
 - (a) Présentation générale, public. (b) 2, 52. (c) `README.md`, `SKILL.md`. (d) Rédiger à la fin.
 
 ### 1.1 `presentation` Présentation générale et AWS en clair

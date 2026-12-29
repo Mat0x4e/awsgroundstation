@@ -298,3 +298,180 @@ AWS : `docs.aws.amazon.com/ground-station/latest/ug/` (locations, capabilities, 
 Hors AWS : communiqués Amazon et KSAT (juillet 2025), annonce Amazon Leo (13 novembre 2025), NOAA NESDIS (S-NPP), EUMETSAT et WMO OSCAR (Meteosat, Metop), CCSDS (SDLS), DCD et Microsoft Learn (Azure Orbital), The Hacker News, Dark Reading, NSA (sécurité LEO SATCOM).
 
 Contenu reformulé pour respecter les licences des sources.
+
+## 16. Modes d'interaction, PBS (2026-12-28)
+
+Pages AWS lues le 2026-12-28 (sauf mention contraire). Le billet sur les éphémérides personnalisées (A16) est daté « December 2026, reviewed and updated » ; accès 2026-12-28. La colonne Accès vaut 2026-12-28 partout dans cette section sauf indication contraire. `what-is-aws-ground-station.html` échoue à l'extraction ; la variante `what-is.html` (A3) fonctionne.
+
+### Tableau de référence des URLs (A1-A25)
+
+| Code | URL |
+|---|---|
+| A1 | https://aws.amazon.com/ground-station/ |
+| A2 | https://aws.amazon.com/ground-station/faqs/ |
+| A3 | https://docs.aws.amazon.com/ground-station/latest/ug/what-is.html |
+| A4 | https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works.html |
+| A5 | https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works.config.html |
+| A6 | https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works-mission-profile.html |
+| A7 | https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works.dataflow-endpoint-group.html |
+| A8 | https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html |
+| A9 | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html |
+| A10 | https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step2.html |
+| A11 | https://docs.aws.amazon.com/ground-station/latest/gs-agent-ug/overview.html |
+| A12 | https://docs.aws.amazon.com/ground-station/latest/ug/telemetry.html |
+| A13 | https://docs.aws.amazon.com/ground-station/latest/ug/getting-started.step1.html |
+| A14 | https://docs.aws.amazon.com/ground-station/latest/ug/examples.html (et sous-pages pbs-to-s3, pbs-data-dataflow-endpoint, pbs-dataflow-endpoint-demod-decode, pbs-agent) |
+| A15 | https://docs.aws.amazon.com/ground-station/latest/ug/ephemeris.html (et default-ephemeris-data.html, providing-custom-ephemeris-data.html) |
+| A16 | https://aws.amazon.com/blogs/publicsector/using-customer-provided-ephemerides-with-aws-ground-station/ |
+| A17 | https://docs.aws.amazon.com/cli/latest/reference/groundstation/create-config.html |
+| A18 | https://docs.aws.amazon.com/ground-station/latest/ug/locations.site-masks.html |
+| A19 | https://docs.aws.amazon.com/ground-station/latest/ug/aws-ground-station-antenna-locations.html |
+| A20 | https://docs.aws.amazon.com/ground-station/latest/ug/dedicated-antennas.html |
+| A21 | https://docs.aws.amazon.com/ground-station/latest/ug/digital-twin.html |
+| A22 | https://docs.aws.amazon.com/ground-station/latest/ug/monitoring.metrics.html |
+| A23 | https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html |
+| A24 | https://docs.aws.amazon.com/ground-station/latest/ug/doc-history.html |
+| A25 | https://aws.amazon.com/blogs/publicsector/earth-observation-using-aws-ground-station/ |
+
+### Structure générale (mission profile, configs, contacts)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.1 | Un contact exige trois choses : satellite onboardé sur un ou plusieurs sites, éphéméride valide, mission profile valide. [AWS] | A4 | 2026-12-28 |
+| 16.2 | Un mission profile contient : un tracking config obligatoire ; un ou plusieurs dataflows sous forme d'arêtes source → destination (`dataflowEdges`) ; un telemetry sink config optionnel. [AWS] | A6 | 2026-12-28 |
+| 16.3 | Le service distingue trois familles de configs : suivi (tracking), flux de données (dataflow), télémétrie. [AWS] | A5 | 2026-12-28 |
+| 16.4 | La commande `create-config` accepte exactement huit types : `antennaDownlinkConfig`, `trackingConfig`, `dataflowEndpointConfig`, `antennaDownlinkDemodDecodeConfig`, `antennaUplinkConfig`, `uplinkEchoConfig`, `s3RecordingConfig`, `telemetrySinkConfig`. [AWS] | A17 | 2026-12-28 |
+| 16.5 | Rôle de chaque type dans un dataflow : `AntennaDownlinkConfig`, `AntennaDownlinkDemodDecodeConfig` et `UplinkEchoConfig` sont des sources ; `S3RecordingConfig` et `AntennaUplinkConfig` sont des destinations ; `DataflowEndpointConfig` est source et/ou destination. [AWS] | A5 | 2026-12-28 |
+| 16.6 | Le guide utilisateur annonce une communication bidirectionnelle et sept cas d'usage : descente, montée, écho de montée, SDR/FEP, TT&C, livraison inter-régions, jumeau numérique. [AWS] | A3 | 2026-12-28 |
+| 16.7 | Chaque ligne du tableau des capacités correspond à un chemin de communication indépendant ; plusieurs lignes identiques existent pour les chemins concurrents. [AWS] | A8 | 2026-12-28 |
+
+### Mode 1 : descente numérisée bande étroite (DigIF, `antenna-downlink`, ≤ 40 MHz)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.8 | Descente. AWS numérise la fréquence intermédiaire sans démoduler ; le client démodule et décode lui-même. [AWS] | A5 ; A3 ; A10 | 2026-12-28 |
+| 16.9 | Format du signal : VITA 49 « Signal Data/IP » pour les largeurs ≤ 40 MHz. [AWS] | A9 | 2026-12-28 |
+| 16.10 | Fréquences : bande S 2200-2290 MHz jusqu'à 40 MHz ; bande X 7750-8500 MHz jusqu'à 40 MHz. Une seule polarisation à la fois (RHCP ou LHCP). [AWS] | A8 | 2026-12-28 |
+| 16.11 | Destination asynchrone vers S3 : fichiers pcap toutes les 30 s ; le seau doit avoir un nom commençant par `aws-groundstation` ; la livraison S3 ne sert qu'à la descente. [AWS] | A10 ; A5 | 2026-12-28 |
+| 16.12 | Destination synchrone : EC2 via dataflow endpoint (application DDX) ou via l'Agent. [AWS] | A10 ; A5 ; A7 | 2026-12-28 |
+
+### Mode 2 : descente numérisée bande large (`antenna-downlink`, > 40 MHz)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.13 | Bande X 7750-8500 MHz, 50 à 400 MHz par chemin ; cinq chemins RHCP et cinq chemins LHCP, agrégat ≤ 400 MHz par polarisation et par site, fréquences sans recouvrement. L'Agent est obligatoire. Non disponible à Alaska 1 et Punta Arenas 1. [AWS] | A8 | 2026-12-28 |
+| 16.14 | La FAQ cite neuf sites wideband : Hawaï, Ohio, Oregon, Le Cap, Irlande, Stockholm, Singapour, Dubbo, Bahreïn, ce qui recoupe l'absence d'Alaska et Punta Arenas. La FAQ mentionne aussi FEC et chiffrement par clé KMS client. [AWS] | A2 | 2026-12-28 |
+| 16.15 | Format du signal : paquets « AWS Ground Station Class 2 ». [AWS] | A9 | 2026-12-28 |
+| 16.16 | Livraison : vers EC2 par l'Agent (Elastic IP) ou vers S3 (service géré par AWS). [AWS] | A2 ; A11 | 2026-12-28 |
+| 16.17 | Écart de documentation : le guide de l'Agent dit « jusqu'à 400 MHz, y compris ≤ 40 MHz et > 40 MHz » (A11) ; la page EC2 dit « de 40 à 400 MHz » (A23). Retenir « jusqu'à 400 MHz ». [AWS ; écart interne] | A11 ; A23 | 2026-12-28 |
+
+### Mode 3 : descente démodulée et décodée (`antenna-downlink-demod-decode`)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.18 | AWS numérise, démodule et décode selon les paramètres du client, fournis en deux JSON : `demodulationConfig` et `decodeConfig`. [AWS] | A5 ; A17 | 2026-12-28 |
+| 16.19 | L'exemple PBS utilise : modulation QPSK, décodeur Viterbi 171/133 de taux 1/2, NRZ-M, sortie « UncodedFramesEgress ». [AWS] | A14 | 2026-12-28 |
+| 16.20 | Format résultant : « Demodulated/Decoded Data/IP ». Fréquences : bande X 7750-8500 MHz, jusqu'à 500 MHz, RHCP ou LHCP. [AWS] | A9 ; A8 | 2026-12-28 |
+| 16.21 | AWS demande d'ouvrir un ticket AWS Support pour aider à définir la config et le mission profile de ce type de contact. [AWS] | A5 | 2026-12-28 |
+| 16.22 | Destination : dataflow endpoint sur EC2 ; les données sont lisibles sur le port UDP 50000 de la boucle locale de l'instance. [AWS] | A14 | 2026-12-28 |
+| 16.23 | La liste des modulations et codages pris en charge n'est pas publiée dans les pages lues. [non vérifié] | A3 | 2026-12-28 |
+
+### Mode 4 : montée (`antenna-uplink`)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.24 | Le client module sur EC2 avec son SDR ; le flux doit être en VITA 49 « Signal Data/IP ». AWS convertit le signal numérisé en signal analogique et l'émet vers le satellite. [AWS] | A5 ; A9 ; A3 ; A23 | 2026-12-28 |
+| 16.25 | Fréquences : bande S 2025-2110 MHz uniquement, jusqu'à 40 MHz, une seule polarisation à la fois. PIRE cible 20-50 dBW. Si la largeur est omise, AWS provisionne avec 15 MHz. Un indicateur `transmitDisabled` existe. [AWS] | A8 ; A17 | 2026-12-28 |
+| 16.26 | Source des commandes : instance EC2 du client via dataflow endpoint ; avec les groupes V2, l'Agent gère aussi la montée. Date de disponibilité de la montée via l'Agent : [non vérifié] (non indiquée dans l'historique de la documentation). [AWS] | A5 ; A7 ; A24 | 2026-12-28 |
+| 16.27 | Prérequis : satellite onboardé et licences obligatoires. Le client dépose ses demandes UIT et FCC ; AWS obtient la licence de la station sol avec estimation de coût par site approuvée par le client. Délais indicatifs non contractuels : Irlande 45 j, États-Unis 3 m+, Suède 3 m+, Chili et Afrique du Sud 3-6 m, Singapour et Bahreïn 6 m+, Australie 9 m+. [AWS] | A2 ; A13 | 2026-12-28 |
+| 16.28 | Limites du masque de site de montée : masque distinct du masque de descente, communiqué sous NDA. `ListContacts` ne tient pas compte du masque de montée. Tout le contact est facturé même si la montée est indisponible sur une partie. Le masque de montée peut être nettement plus haut que le masque de descente. Des masques propres au client peuvent être configurés au cas par cas. [AWS] | A18 | 2026-12-28 |
+
+### Mode 5 : écho de montée (`uplinkEchoConfig`)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.29 | Une antenne colocalisée enregistre le signal réellement émis et renvoie ce flux au dataflow endpoint du client pour comparaison avec ses commandes. [AWS] | A5 ; A3 | 2026-12-28 |
+| 16.30 | La config est une source de dataflow ; elle contient l'ARN d'une config de montée dont elle reprend les paramètres. Format : VITA 49 « Signal Data/IP ». Fréquences : 2025-2110 MHz, 2 MHz de large. Mêmes prérequis et limites que la montée. [AWS] | A5 ; A17 ; A8 | 2026-12-28 |
+
+### Mode 6 : suivi et pointage (`trackingConfig`)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.31 | Config obligatoire dans tout mission profile. Un seul paramètre : `autotrack` = `REQUIRED`, `PREFERRED` ou `REMOVED`. Sans autotrack, AWS pointe d'après l'éphéméride (suivi programmé). Avec autotrack, suivi programmé jusqu'à détection du signal attendu, puis suivi sur la force du signal. Suivi automatique et programmé pris en charge à tous les sites. [AWS] | A5 ; A8 | 2026-12-28 |
+| 16.32 | Tous les exemples AWS de mission profile PBS utilisent `autotrack = PREFERRED`. [AWS] | A14 | 2026-12-28 |
+
+### Éphémérides (transverse)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.33 | Par défaut, AWS utilise les TLE publics de Space-Track associés au NORAD ID. Un satellite sans NORAD ID doit fournir une éphéméride propre. [AWS] | A15 | 2026-12-28 |
+| 16.34 | L'API d'éphémérides personnalisées (formats OEM, TLE, azimut-élévation) remplace la valeur par défaut. Elle est en « Preview » ; accès sur demande par ticket AWS Support. [AWS] | A15 | 2026-12-28 |
+| 16.35 | Le billet A16 demande d'écrire à aws-groundstation@amazon.com (NORAD ID, identifiant de compte, régions) et indique un accès fourni au cas par cas. La documentation A15 cite un ticket Support : les deux canaux sont à citer. [AWS] | A15 ; A16 | 2026-12-28 |
+| 16.36 | Une éphéméride personnalisée est possible pour un PBS (le billet A16 utilise JPSS-1 comme exemple). Aucune restriction PBS n'est mentionnée dans les pages lues. Les règles d'acceptation détaillées n'ont pas été lues : [non vérifié]. [AWS] | A15 ; A16 | 2026-12-28 |
+| 16.37 | Une éphéméride personnalisée change l'éphéméride de tous les contacts non encore exécutés ; les contacts déjà planifiés gardent l'ancienne. Elle est traitée comme « Individualized Usage Data » par AWS. [AWS] | A16 ; A15 | 2026-12-28 |
+
+### Mode 7 : télémétrie de contact (`telemetrySinkConfig`)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.38 | Optionnelle, activée par `telemetrySinkConfigArn` dans le mission profile. AWS envoie des mesures de l'antenne. Destination : flux Amazon Kinesis Data Streams du client, dans le même compte et la même région que celle où l'on planifie les contacts. Seul `KINESIS_DATA_STREAM` existe comme type de puits. [AWS] | A6 ; A5 ; A12 ; A17 | 2026-12-28 |
+| 16.39 | Types disponibles : `POINTING`, `TRACKING`, `ANTENNA_DOWNLINK_ADC`, `ANTENNA_DOWNLINK_ADC_SPECTRUM`, `ANTENNA_UPLINK_DAC`, `ANTENNA_UPLINK_AMPLIFICATION`, `UPLINK_ECHO_ADC`, `UPLINK_ECHO_ADC_SPECTRUM`. Fonctionnement tout ou rien : on reçoit tous les types ou aucun. Les six types d'uplink et d'écho ont été documentés le 23 décembre 2026. [AWS] | A12 ; A24 | 2026-12-28 |
+| 16.40 | Disponible dans toutes les régions où le service existe ; le jumeau numérique ne livre pas de télémétrie. Pour les antennes dédiées, les types et champs peuvent différer. [AWS] | A12 ; A21 | 2026-12-28 |
+| 16.41 | Les métriques CloudWatch sont distinctes de la télémétrie : émises dans la région du site du contact (pas la région de planification), agrégées à la seconde, non en quasi temps réel. La page A4 emploie encore une formulation plus ancienne qui associe télémétrie et CloudWatch : pour le schéma, retenir Kinesis pour la télémétrie et CloudWatch pour les métriques, deux flux séparés. [AWS] | A22 ; A4 | 2026-12-28 |
+
+### Modes de livraison (destinations côté client)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.42 | S3 (asynchrone) : descente seule, fichiers pcap toutes les 30 s, rôle IAM de confiance `groundstation.amazonaws.com`. Depuis le 11 septembre 2025, plus de configuration spéciale pour livrer dans une autre région. [AWS] | A10 ; A5 ; A24 | 2026-12-28 |
+| 16.43 | Dataflow endpoint / DDX (synchrone) : application réseau sur EC2, montée et descente, AWS crée des ENI dans le VPC du client, image machine livrée en privé après l'onboarding. [AWS] | A7 ; A23 | 2026-12-28 |
+| 16.44 | Agent AWS Ground Station (synchrone) : RPM sur EC2, descente DigIF étroite et large (jusqu'à 400 MHz), livraison vers Elastic IP, FEC et chiffrement par clé KMS client. [AWS] | A11 ; A23 | 2026-12-28 |
+| 16.45 | Deux versions de groupes de points de terminaison : `DataflowEndpointGroup` (d'origine) supporte montée et descente avec `DataflowEndpoint`, ou descente avec un point de terminaison Agent ; `DataflowEndpointGroupV2` (recommandé pour tout nouvel usage) supporte montée et descente avec l'Agent. Les deux types de points de terminaison ne se mélangent pas dans un même groupe d'origine. Ne pas écrire que le DDX est obsolète. [AWS] | A7 | 2026-12-28 |
+| 16.46 | Un groupe est réservé en entier pendant un contact ; pour deux contacts simultanés, il faut deux groupes. [AWS] | A7 | 2026-12-28 |
+| 16.47 | Écart interne : la page A7 parle de « descente numérique de moins de 50 MHz » alors que la frontière tarifaire et la page des capacités indiquent 40 MHz. Écrire « environ 40 MHz » sans citer 50. [AWS ; écart interne] | A7 ; A8 | 2026-12-28 |
+
+### Jumeau numérique et antennes dédiées
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.48 | Le jumeau numérique teste planification, vérification des configs et gestion d'erreur, sans capacité d'antenne ni licence de spectre ; il ne gère ni livraison de données ni télémétrie. Il émet les mêmes événements EventBridge et les mêmes réponses d'API qu'en production. C'est un environnement d'essai du plan de contrôle, pas un mode d'interaction avec un satellite. [AWS] | A21 | 2026-12-28 |
+| 16.49 | Les antennes dédiées sont des systèmes sur mesure gérés par AWS, avec des capacités non limitées à celles des sites publics, les mêmes API et les mêmes flux de travail. Lieux et capacités non publiés ; contact via AWS Support. Se rattachent à n'importe quelle région AWS existante. [AWS] | A20 | 2026-12-28 |
+| 16.50 | Orbites prises en charge selon la FAQ : LEO, NGSO et MEO ; un billet cite LEO et MEO. [AWS] | A2 ; A25 | 2026-12-28 |
+
+### Satellites à diffusion publique (PBS)
+
+| # | Fait | Source | Accès |
+|---|---|---|---|
+| 16.51 | Définition AWS : satellites ou chemins de communication qui offrent une voie de descente publiquement accessible ; tout client peut demander l'onboarding pour descendre ces données. [AWS] | A13 | 2026-12-28 |
+| 16.52 | Liste AWS des PBS : Aqua, SNPP, JPSS-1/NOAA-20, Terra. [AWS] | A13 | 2026-12-28 |
+| 16.53 | Limite explicite, citation AWS (24 mots) : « You will not be able to uplink to these satellites. You will only be able to use the publicly accessible downlink communication paths. » [AWS] | A13 | 2026-12-28 |
+| 16.54 | JPSS-1 a quatre chemins : commande (montée, ~2067,27 MHz, 2-128 kbps), télémétrie (descente, 2247,5 MHz), SMD (descente, ~26,7 GHz, hors plage des récepteurs AWS), HRD (descente, 7812 MHz, 30 MHz de large, RHCP, 15 Mbps). Seul le chemin HRD est accessible au public. Les voies de commande et de télémétrie sont dans les capacités AWS mais non publiques. AWS écrit que les valeurs des exemples sont « notional ». [AWS] | A14 | 2026-12-28 |
+| 16.55 | La fréquence de commande de JPSS-1 (~2067 MHz) se situe dans la bande d'émission d'AWS (S 2025-2110 MHz) : le blocage est l'accès (voie non publique), pas la fréquence. [AWS] pour la fréquence ; [déduction] pour l'enchaînement | A14 ; A8 | 2026-12-28 |
+| 16.56 | Onboarding PBS : sur demande via le questionnaire d'onboarding de la console, site par site. Une fois approuvé, le satellite est « immédiatement utilisable ». Des modèles CloudFormation préconfigurés existent. Un billet indique un onboarding par courriel à aws-groundstation@amazon.com (compte, NORAD ID). [AWS] | A13 ; A14 ; A25 | 2026-12-28 |
+| 16.57 | Quatre exemples de mission profile PBS dans la documentation : (1) S3 asynchrone, DigIF, 30 MHz, polarisation droite, 7812 MHz (modèle `AquaSnppJpss-1TerraDigIfS3DataDelivery.yml`) ; (2) dataflow endpoint étroit / DigIF (modèle `AquaSnppJpssTerraDigIF.yml`) ; (3) dataflow endpoint démodulé et décodé, pour Aqua, SNPP, JPSS-1 (modèle `AquaSnppJpss.yml`) ; (4) Agent bande large (modèle `DirectBroadcastSatelliteWbDigIfEc2DataDelivery.yml`). [AWS] | A14 | 2026-12-28 |
+| 16.58 | Dans l'exemple Agent, la config déclare 100 MHz pour un signal HRD de 30 MHz afin de passer par la voie correcte de l'Agent. C'est un contournement spécifique à l'exemple, à ne pas interpréter comme une caractéristique du signal HRD. [AWS] | A14 | 2026-12-28 |
+| 16.59 | Aqua n'est plus pris en charge depuis le 30 novembre 2024 (dégradation de la qualité des données, planning imprévisible) ; la page d'onboarding le liste encore (voir aussi 2.2). [AWS] | A25 ; A13 | 2026-12-28 |
+| 16.60 | Éphéméride PBS gérée par AWS (Space-Track). Une éphéméride personnalisée est possible sur demande (voir 16.33-16.37). [AWS] | A15 ; A16 | 2026-12-28 |
+| 16.61 | Retour de l'équipe AWS : la montée n'est activée que sur demande du client, qui paie la licence de spectre, et uniquement pour un satellite qu'il possède ou qu'il est autorisé à opérer ; impossible pour les PBS. Fait de projet, non publié ; la page A13 couvre seulement « pas de montée vers un PBS ». [retour d'expérience] (échange avec l'équipe AWS, non publié) | `docs/SATELLITES_PBS_AND_UPLINK.md` lignes 38-44 | 2026-12-28 |
+| 16.62 | Horizon du programme SNPP : NOAA a donné un préavis de 30 jours le 2026-10-01, avec arrêt de la livraison de données SNPP (HRD Direct Broadcast compris) au 2026-11-02. Aucune date publique d'arrêt pour NOAA-20 : [non vérifié]. AWS ne s'engage pas sur la durée d'une diffusion publique. [tiers] (préavis NOAA via la liste de diffusion CSPP) pour SNPP ; [non vérifié] pour NOAA-20 | `docs/CONTACTS.md` lignes 3-20 | 2026-12-28 |
+| 16.63 | Le chemin HRD de 30 MHz est facturé en bande étroite (seuil ≤ 40 MHz). [retour d'expérience] | `SKILL.md` lignes 46-49 | 2026-12-28 |
+
+### Comment AWS présente le service (citations ≤ 25 mots)
+
+| # | Citation | Source | Accès |
+|---|---|---|---|
+| 16.64 | « AWS Ground Station is a fully managed service that lets you control satellite communications, process data, and scale your operations ». [AWS] | A1 | 2026-12-28 |
+| 16.65 | « AWS Ground Station is a fully managed service that enables customers to easily command, control, and downlink data from satellites. » (20 mots) [AWS] | A2 | 2026-12-28 |
+| 16.66 | « You can schedule an AWS Ground Station antenna on a per-minute basis and pay for the time you use. » (20 mots) [AWS] | A2 | 2026-12-28 |
+| 16.67 | « AWS Ground Station allows you to communicate with your satellites bi-directionally and supports the following use cases: » (17 mots). Le service est présenté comme bidirectionnel. [AWS] | A3 | 2026-12-28 |
+| 16.68 | Montée : « Send data and commands to your satellites, that receive S-band frequencies ». (12 mots) [AWS] | A3 | 2026-12-28 |
+| 16.69 | PBS : « You will not be able to uplink to these satellites. » (10 mots) [AWS] | A13 | 2026-12-28 |
+
+### Observations et corrections à traiter (constatées lors de la lecture du 2026-12-28)
+
+| # | Observation | Localisation |
+|---|---|---|
+| 16.70 | La table « Les deux chemins » et la table « Quatre axes » du document ne mentionnent pas l'Agent comme mode de livraison. | document-1.html |
+| 16.71 | La page A4 emploie encore une formulation selon laquelle la télémétrie va vers CloudWatch. Pour le schéma, retenir Kinesis pour la télémétrie et CloudWatch pour les métriques, deux flux séparés. [AWS] | Schéma à produire |
+| 16.72 | `docs/UPLINK_AWS_VS_KSAT.md` ligne 344 (et `.html` ligne 863) : « AWS emits no uplink-side CloudWatch metric or telemetry (only pointing …) ». Depuis le 23 décembre 2026, AWS documente les types `ANTENNA_UPLINK_DAC`, `ANTENNA_UPLINK_AMPLIFICATION`, `UPLINK_ECHO_ADC`, `UPLINK_ECHO_ADC_SPECTRUM` (A12, A24). Cet énoncé est périmé. Hors périmètre document 1 ; à signaler à l'auteur. | `docs/UPLINK_AWS_VS_KSAT.md` |
+| 16.73 | Dans document-2.html ligne 433, le retour de l'équipe AWS Ground Station est étiqueté `[AWS]`. Or la définition de l'étiquette exige un fait public avec lien. Recommandation : remplacer par `[retour d'expérience]` avec la mention « (échange avec l'équipe AWS, non publié) ». | document-2.html ligne 433 |

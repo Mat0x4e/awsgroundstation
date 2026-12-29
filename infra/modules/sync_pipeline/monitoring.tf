@@ -13,7 +13,7 @@
 # VisualizationFailed{ContactId} is alarmed in viirs_visualization with a Metrics
 # Insights query over SCHEMA(SDRPipeline, ContactId) (MIN/MAX, period 3600,
 # notBreaching). opt_drift: InstanceId dimension, Maximum > 0, period 86400,
-# alarm action only, notBreaching. All actions go to SNS
+# alarm and OK action, notBreaching. All actions go to SNS
 # groundstation-noaa20-demo-contact-notifications. Live firing test of the
 # hourly alarms: 2026-12-22 (docs/RUNBOOK.md); the drift alarms were not fired.
 
@@ -205,6 +205,7 @@ resource "aws_cloudwatch_metric_alarm" "opt_drift" {
   treat_missing_data = "notBreaching"
 
   alarm_actions = [var.sns_topic_arn]
+  ok_actions    = [var.sns_topic_arn]
 
   tags = merge(var.tags, {
     Name    = "${var.project_name}-sync-receiver-opt-drift"

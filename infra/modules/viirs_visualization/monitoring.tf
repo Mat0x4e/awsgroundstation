@@ -18,16 +18,19 @@
 #     MIN(ProductsWritten) <= 0 catches a zero from ANY publisher (production or
 #     Polar2Grid trial). MAX(VisualizationFailed) > 0 catches a failure from ANY
 #     contact. Do not use SUM/AVG: they let a success hide a zero.
-#   - Period 3600 s, 1 evaluation: both metrics are sparse (one datapoint per
-#     render). Detection latency is up to ~60 min.
+#   - Period 300 s, 1 evaluation: both metrics are sparse (one datapoint per
+#     render). Detection latency is about 5 min. (Was 3600: with 1 evaluation
+#     period one real datapoint stays in the evaluation range and the alarm took
+#     about 3 h to return to OK, with a silent window for a second failure;
+#     see .agents/tasks/alarms/findings.md Q3. Confirm by live injection.)
 #   - treat_missing_data = notBreaching: no datapoint is the normal state between
 #     passes. Consequence: a job that dies before publishing raises no
 #     ProductsWritten alarm (render-failed covers a trapped non-zero exit; a hard
 #     kill is covered by neither).
 #   - Alarms: groundstation-noaa20-viirs-products-written-zero and
 #     groundstation-noaa20-viirs-render-failed. Both notify the SNS topic
-#     groundstation-noaa20-demo-contact-notifications (alarm action only, no OK
-#     action).
+#     groundstation-noaa20-demo-contact-notifications (alarm action and OK
+#     action, same topic).
 #   - Test of the data path: the alarm expression cannot be unit tested, so the
 #     publishers are (tests/test_render_entrypoint.py checks the put-metric-data
 #     calls, names and values) and the alarms were fired live 2026-12-22 (both
@@ -72,11 +75,12 @@
 #   trial publisher and scope the query; do not switch to SUM (SUM would hide a
 #   production zero behind a trial success).
 #
-# PERIOD: 3600 s, 1 evaluation. A render can take up to ~15 min, but the metric
-#   is published ONCE, after the upload, so a datapoint lands in a single bucket
-#   regardless of render length; 3600 s also follows the sparse-metric rule in
-#   aws-knowledge.md (a short period can let an adjacent empty bucket win).
-#   Detection latency is up to ~60 min.
+# PERIOD: 300 s, 1 evaluation. The metric is published ONCE, after the upload,
+#   so a datapoint lands in a single bucket regardless of render length. With
+#   1 evaluation period a real datapoint in the evaluation range beats the
+#   missing-data fill, so the adjacent-empty-bucket concern of the sparse-metric
+#   rule does not apply. Detection latency is about 5 min; ALARM -> OK is
+#   expected about 25-30 min after the datapoint (to be confirmed live).
 #
 # treat_missing_data = "notBreaching": a missing datapoint means no render
 #   published in the period (normal between passes). Consequence: a render job
@@ -88,7 +92,7 @@
 
 resource "aws_cloudwatch_metric_alarm" "products_written_zero" {
   alarm_name        = "${var.project_name}-viirs-products-written-zero"
-  alarm_description = "A VIIRS render (production or Polar2Grid trial) published ProductsWritten = 0 in the last hour - imagery generation produced nothing (REL-4)"
+  alarm_description = "A VIIRS render (production or Polar2Grid trial) published ProductsWritten = 0 in the evaluation window - imagery generation produced nothing (REL-4)"
 
   comparison_operator = "LessThanOrEqualToThreshold"
   evaluation_periods  = 1
@@ -99,11 +103,12 @@ resource "aws_cloudwatch_metric_alarm" "products_written_zero" {
     id          = "q1"
     label       = "ProductsWrittenMin"
     expression  = "SELECT MIN(ProductsWritten) FROM SCHEMA(SDRPipeline, ContactId)"
-    period      = 3600
+    period      = 300
     return_data = true
   }
 
   alarm_actions = [var.sns_topic_arn]
+  ok_actions    = [var.sns_topic_arn]
 
   tags = merge(var.tags, {
     Name    = "${var.project_name}-viirs-products-written-zero"
@@ -117,7 +122,7 @@ resource "aws_cloudwatch_metric_alarm" "products_written_zero" {
 # alarms in sdr_pipeline and sync_pipeline watch a different series (the SFN
 # log metric filter, no dimensions) and cannot see this one. They still work
 # for the Step Functions catch path and are kept unchanged. This alarm covers
-# the render-job-side signal. Same Metrics Insights pattern, period 3600 (sparse
+# the render-job-side signal. Same Metrics Insights pattern, period 300 (sparse
 # metric), notBreaching: no datapoint = no render failed.
 resource "aws_cloudwatch_metric_alarm" "render_failed" {
   alarm_name        = "${var.project_name}-viirs-render-failed"
@@ -132,11 +137,12 @@ resource "aws_cloudwatch_metric_alarm" "render_failed" {
     id          = "q1"
     label       = "VisualizationFailedMax"
     expression  = "SELECT MAX(VisualizationFailed) FROM SCHEMA(SDRPipeline, ContactId)"
-    period      = 3600
+    period      = 300
     return_data = true
   }
 
   alarm_actions = [var.sns_topic_arn]
+  ok_actions    = [var.sns_topic_arn]
 
   tags = merge(var.tags, {
     Name    = "${var.project_name}-viirs-render-failed"

@@ -858,10 +858,14 @@ Doppler-aware</td>
 <td>13</td>
 <td>Proof of what was radiated</td>
 <td>-</td>
-<td><strong>Uplink echo</strong> only: IQ of the actual radiated signal
+<td><strong>Uplink echo</strong>: IQ of the actual radiated signal
 returned to your agent; your modem demodulates it and compares CLTUs.
-AWS emits no uplink-side CloudWatch metric or telemetry (only pointing
-and tracking telemetry, and downlink demod metrics)</td>
+Since Dec 2026, AWS also delivers uplink-side contact telemetry to Kinesis via <code>TelemetrySinkConfig</code>:
+<code>ANTENNA_UPLINK_DAC</code> (converter power), <code>ANTENNA_UPLINK_AMPLIFICATION</code> (amplifier state),
+<code>UPLINK_ECHO_ADC</code> and <code>UPLINK_ECHO_ADC_SPECTRUM</code>
+(<a href="https://docs.aws.amazon.com/ground-station/latest/ug/telemetry.html">telemetry</a>).
+CloudWatch contact metrics cover pointing and downlink only
+(<a href="https://docs.aws.amazon.com/ground-station/latest/ug/monitoring.metrics.html">metrics</a>).</td>
 <td>KSAT monitoring and M&amp;C APIs; with SLE F-CLTU, per-CLTU
 radiation notifications <code>[RFI]</code></td>
 </tr>
@@ -1201,8 +1205,10 @@ antenna does on a gap or zero samples is not documented
 <tr>
 <td>AWS uplink verification</td>
 <td><strong>Resolved</strong></td>
-<td>Uplink echo is the only documented means. CloudWatch metrics and
-telemetry cover pointing, tracking and downlink demodulation only</td>
+<td>Uplink echo returns the radiated IQ for in-modem comparison. Since Dec 2026, <code>TelemetrySinkConfig</code> (Kinesis) also delivers
+<code>ANTENNA_UPLINK_DAC</code>, <code>ANTENNA_UPLINK_AMPLIFICATION</code>, <code>UPLINK_ECHO_ADC</code> and <code>UPLINK_ECHO_ADC_SPECTRUM</code>
+(<a href="https://docs.aws.amazon.com/ground-station/latest/ug/telemetry.html">telemetry</a>).
+CloudWatch metrics cover pointing, tracking and downlink demodulation only</td>
 </tr>
 <tr>
 <td>AWS licensing lead time</td>

@@ -93,11 +93,17 @@
     <li>Plusieurs modes d'interaction : descente numérisée (étroite et large), descente démodulée et décodée, montée, écho de montée, suivi, télémétrie de contact. <span class="tag t-pub">[AWS]</span> Voir <a href="#modes">modes d'interaction</a>.</li>
     <li>Deux chemins de livraison des données : asynchrone (fichiers dans S3) ou synchrone (flux en quasi temps réel vers une machine virtuelle, via l'application dataflow endpoint ou l'Agent AWS Ground Station). <span class="tag t-pub">[AWS]</span></li>
     <li>Le chemin synchrone avec l'application dataflow endpoint a été validé de bout en bout. <span class="tag t-prat">[retour d'expérience]</span> Voir <a href="#architecture-technique">architecture technique</a>.</li>
-    <li>Un satellite à diffusion publique (PBS) n'offre que sa voie de descente publique ; la montée y est impossible. <span class="tag t-pub">[AWS]</span> Voir <a href="#prerequis">satellites publics accessibles</a>.</li>
+    <li>Voir <a href="#prerequis">Satellites publics accessibles (PBS)</a>. <span class="tag t-pub">[AWS]</span></li>
     <li>Ce document ne traite pas la chaîne de traitement d'image, hors périmètre. Le document 2 approfondit souveraineté, interfaces, sécurité et digital twin.</li>
   </ul>
   <p class="src">Sources : sections suivantes ; liste complète en <a href="#sources">fin de document</a>.</p>
 </section>
+
+<figure>
+  <img src="assets/ground-station-vue-generale-fr.png"
+       alt="Vue générale d'AWS Ground Station : satellite du client à gauche (descente en bandes S et X, montée et écho en bande S), satellite public PBS en dessous (descente HRD bande X uniquement, montée impossible), 11 sites d'antennes AWS Ground Station au centre du nuage AWS, compte du client à droite avec trois destinations de livraison — S3 pour la voie asynchrone, EC2 avec DDX ou Agent pour la voie synchrone, Kinesis pour la télémétrie de contact.">
+  <figcaption>Figure 1 : Vue générale d'AWS Ground Station — liaison satellite–antenne et chemins de livraison. Légende — flèches sans étiquette : S3 (voie asynchrone, fichiers DigIF/pcap) ; EC2 avec DDX ou Agent (voie synchrone, flux DTLS) ; Kinesis (télémétrie de contact). La montée vers un satellite public (PBS) est impossible : seule la descente de la voie publique HRD est accessible. <span class="tag t-pub">[AWS]</span> Rendu awsdac v0.23.</figcaption>
+</figure>
 
 <section class="block" id="presentation" aria-labelledby="h-presentation">
   <h2 id="h-presentation">Présentation générale et AWS en clair</h2>

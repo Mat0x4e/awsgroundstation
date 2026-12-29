@@ -5,9 +5,6 @@ Diagram:
   # Vue générale d'AWS Ground Station (FR). Sources vérifiées : RESEARCH.md section 16.
   # Render (repo root) :
   #   awsdac docs/presentations/diagrams/ground-station-vue-generale-fr.yaml -o docs/presentations/assets/ground-station-vue-generale-fr.png -f
-  # Conception : labels courts sur les liaisons RF satellite ; pas de légende sur les flèches
-  # de livraison (détail dans la figcaption HTML). La montée vers un PBS (impossible) est
-  # expliquée dans la légende HTML plutôt qu'en tirets sur le schéma.
 
   Resources:
     Canvas:
@@ -43,7 +40,7 @@ Diagram:
     PBSSat:
       Type: AWS::Diagram::Resource
       Preset: "Satellite"
-      Title: "Satellite public (PBS)"
+      Title: "Satellite public (PBS) — montée impossible"
       Align: center
 
     AWSCloud:
@@ -87,7 +84,6 @@ Diagram:
 
   Links:
     # 1. Descente — satellite du client → sites AWS (bande S ou X)
-    #    TargetLeft place l'étiquette au bord gauche de GroundStation (côté W)
     - Source: CustomerSat
       SourcePosition: E
       Target: GroundStation
@@ -99,7 +95,6 @@ Diagram:
           Title: "Descente (S/X)"
 
     # 2. Montée + écho — GroundStation → satellite du client (bande S uniquement)
-    #    Port NW→N ; TargetLeft (côté droit à l'arrivée depuis NW) reste dans le canvas
     - Source: GroundStation
       SourcePosition: NW
       Target: CustomerSat
@@ -110,8 +105,7 @@ Diagram:
         TargetLeft:
           Title: "Montée + écho (S)"
 
-    # 3. Descente PBS — voie HRD bande X (montée impossible, voir légende HTML)
-    #    SourceLeft place l'étiquette au coin NE du PBS, loin du nœud GroundStation
+    # 3. Descente PBS — voie HRD bande X
     - Source: PBSSat
       SourcePosition: NE
       Target: GroundStation
@@ -122,26 +116,44 @@ Diagram:
         SourceLeft:
           Title: "Descente HRD (X)"
 
-    # 4. Voie asynchrone — données DigIF/démod. déposées en fichiers dans S3
+    # 4. Montée impossible (PBS) — liaison inexistante, en tirets (restriction visible dans le titre du nœud)
+    - Source: GroundStation
+      SourcePosition: W
+      Target: PBSSat
+      TargetPosition: E
+      LineStyle: dashed
+      TargetArrowHead:
+        Type: Open
+
+    # 5. Voie asynchrone — données DigIF déposées en fichiers dans S3
     - Source: GroundStation
       SourcePosition: NE
       Target: S3Async
       TargetPosition: W
       TargetArrowHead:
         Type: Open
+      Labels:
+        TargetLeft:
+          Title: "Asynchrone (DigIF, fichiers)"
 
-    # 5. Voie synchrone — flux DTLS vers EC2 (DDX ou Agent)
+    # 6. Voie synchrone — flux DTLS vers EC2 (DDX ou Agent)
     - Source: GroundStation
       SourcePosition: E
       Target: EC2Sync
       TargetPosition: W
       TargetArrowHead:
         Type: Open
+      Labels:
+        TargetLeft:
+          Title: "Synchrone (flux DTLS)"
 
-    # 6. Télémétrie de contact — vers Kinesis Data Streams du client
+    # 7. Télémétrie de contact — vers Kinesis Data Streams du client
     - Source: GroundStation
       SourcePosition: SE
       Target: KinesisTelem
       TargetPosition: W
       TargetArrowHead:
         Type: Open
+      Labels:
+        TargetRight:
+          Title: "Télémétrie de contact"

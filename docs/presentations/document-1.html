@@ -101,8 +101,8 @@
 
 <figure>
   <img src="assets/ground-station-vue-generale-fr.png"
-       alt="Vue générale d'AWS Ground Station : satellite du client à gauche (descente en bandes S et X, montée et écho en bande S), satellite public PBS en dessous (descente HRD bande X uniquement, montée impossible), 11 sites d'antennes AWS Ground Station au centre du nuage AWS, compte du client à droite avec trois destinations de livraison — S3 pour la voie asynchrone, EC2 avec DDX ou Agent pour la voie synchrone, Kinesis pour la télémétrie de contact.">
-  <figcaption>Figure 1 : Vue générale d'AWS Ground Station — liaison satellite–antenne et chemins de livraison. Légende — flèches sans étiquette : S3 (voie asynchrone, fichiers DigIF/pcap) ; EC2 avec DDX ou Agent (voie synchrone, flux DTLS) ; Kinesis (télémétrie de contact). La montée vers un satellite public (PBS) est impossible : seule la descente de la voie publique HRD est accessible. <span class="tag t-pub">[AWS]</span> Rendu awsdac v0.23.</figcaption>
+       alt="Vue générale d'AWS Ground Station : satellite du client à gauche, liaisons « Descente (S/X) » et « Montée + écho (S) » vers les antennes ; satellite public PBS en dessous, titre « montée impossible » et flèche en tirets depuis l'antenne vers le PBS ; 11 sites d'antennes AWS Ground Station au centre du nuage AWS ; compte du client à droite — flèche « Asynchrone (DigIF, fichiers) » vers S3, « Synchrone (flux DTLS) » vers EC2, « Télémétrie de contact » vers Kinesis.">
+  <figcaption>Figure 1 : Vue générale d'AWS Ground Station — liaisons satellite–antenne et chemins de livraison vers le compte client. La voie asynchrone dépose des fichiers DigIF/pcap dans S3 (toutes les 30 s) ; la voie synchrone achemine un flux DTLS vers EC2 via DDX ou Agent. Voir le <a href="#modes">tableau des modes</a> pour le détail des configurations de contact. <span class="tag t-pub">[AWS]</span> Rendu awsdac v0.23.</figcaption>
 </figure>
 
 <section class="block" id="presentation" aria-labelledby="h-presentation">

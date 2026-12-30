@@ -18,11 +18,14 @@
 #     MIN(ProductsWritten) <= 0 catches a zero from ANY publisher (production or
 #     Polar2Grid trial). MAX(VisualizationFailed) > 0 catches a failure from ANY
 #     contact. Do not use SUM/AVG: they let a success hide a zero.
-#   - Period 300 s, 1 evaluation: both metrics are sparse (one datapoint per
-#     render). Detection latency is about 5 min. (Was 3600: with 1 evaluation
-#     period one real datapoint stays in the evaluation range and the alarm took
-#     about 3 h to return to OK, with a silent window for a second failure;
-#     see .agents/tasks/alarms/findings.md Q3. Confirm by live injection.)
+#   - Period 300 s, 1 evaluation (same Metrics Insights query as before): both
+#     metrics are sparse (one datapoint per render). Detection takes about
+#     1 min. The alarm recovers to OK about 15-25 min after the last zero
+#     datapoint. (Was period 3600: detection up to 60 min and about 3 h to
+#     return to OK, with a silent window for a second failure; see
+#     .agents/tasks/alarms/findings.md Q3.) Both alarms have an OK action.
+#     A second zero while the alarm is already red raises no new notification:
+#     SNS fires on state change only (OK -> ALARM), not on every datapoint.
 #   - treat_missing_data = notBreaching: no datapoint is the normal state between
 #     passes. Consequence: a job that dies before publishing raises no
 #     ProductsWritten alarm (render-failed covers a trapped non-zero exit; a hard
@@ -79,8 +82,9 @@
 #   so a datapoint lands in a single bucket regardless of render length. With
 #   1 evaluation period a real datapoint in the evaluation range beats the
 #   missing-data fill, so the adjacent-empty-bucket concern of the sparse-metric
-#   rule does not apply. Detection latency is about 5 min; ALARM -> OK is
-#   expected about 25-30 min after the datapoint (to be confirmed live).
+#   rule does not apply. Detection takes about 1 min; ALARM -> OK follows about
+#   15-25 min after the last zero. A second zero while the alarm is red sends
+#   no new notification (state change only).
 #
 # treat_missing_data = "notBreaching": a missing datapoint means no render
 #   published in the period (normal between passes). Consequence: a render job

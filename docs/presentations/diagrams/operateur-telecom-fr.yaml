@@ -1,0 +1,115 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+  # Opérateur telecom (type Starlink) : ce que Ground Station couvre et ne couvre pas.
+  # awsdac docs/presentations/diagrams/operateur-telecom-fr.yaml -o docs/presentations/assets/operateur-telecom-fr.png -f
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - Body
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Constellation internet : ce que Ground Station couvre et ne couvre pas"
+      Align: center
+    Body:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Users
+        - Sat
+        - Ground
+    Users:
+      Type: AWS::Diagram::VerticalStack
+      Children:
+        - Terminal
+        - Gateway
+    Terminal:
+      Type: AWS::Diagram::Resource
+      Preset: "Client"
+      Title: "Terminaux utilisateurs (hors Ground Station)"
+      Align: center
+    Gateway:
+      Type: AWS::Diagram::Resource
+      Preset: "Corporate data center"
+      Title: "Passerelles Internet, bandes Ka/Ku/V (hors Ground Station)"
+      Align: center
+    Sat:
+      Type: AWS::Diagram::Resource
+      Preset: "Satellite"
+      Title: "Satellite"
+      Align: center
+    Ground:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: horizontal
+      Children:
+        - GS
+        - Acct
+    GS:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Ground Station (S, X)"
+      Align: center
+    Acct:
+      Type: AWS::Region
+      Title: "Compte de l'opérateur"
+      Direction: vertical
+      Children:
+        - EC2
+        - S3
+    EC2:
+      Type: AWS::EC2::Instance
+      Title: "Supervision et commande (TT&C)"
+      Align: center
+    S3:
+      Type: AWS::S3::Bucket
+      Title: "Télémétrie et données de charge utile"
+      Align: center
+  Links:
+    - Source: Terminal
+      SourcePosition: E
+      Target: Sat
+      TargetPosition: W
+      LineStyle: dashed
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "Trafic client (hors AWS)"
+    - Source: Gateway
+      SourcePosition: E
+      Target: Sat
+      TargetPosition: SW
+      LineStyle: dashed
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "Raccordement"
+    - Source: Sat
+      SourcePosition: E
+      Target: GS
+      TargetPosition: W
+      SourceArrowHead:
+        Type: Open
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "TM S/X, TC S"
+    - Source: GS
+      SourcePosition: E
+      Target: EC2
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+    - Source: GS
+      SourcePosition: SE
+      Target: S3
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+

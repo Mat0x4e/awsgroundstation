@@ -1,0 +1,92 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+  # Cas public : EnduroSat Balkan-1 via Skynopy (hybride GSaaS).
+  # awsdac docs/presentations/diagrams/cas-endurosat-fr.yaml -o docs/presentations/assets/cas-endurosat-fr.png -f
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - Body
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Cas public : EnduroSat (Balkan-1) via Skynopy, réseau hybride"
+      Align: center
+    Body:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Sat
+        - Antennas
+        - Cloud
+    Sat:
+      Type: AWS::Diagram::Resource
+      Preset: "Satellite"
+      Title: "Satellite Balkan-1 (EnduroSat)"
+      Align: center
+    Antennas:
+      Type: AWS::Diagram::VerticalStack
+      Children:
+        - Skynopy
+        - GS
+    Skynopy:
+      Type: AWS::Diagram::Resource
+      Preset: "Corporate data center"
+      Title: "Réseau d'antennes Skynopy (partenaire GSaaS)"
+      Align: center
+    GS:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Sites AWS Ground Station"
+      Align: center
+    Cloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: vertical
+      Children:
+        - Twin
+        - Ops
+    Twin:
+      Type: AWS::S3::Bucket
+      Title: "Bac à sable : digital twin (essais sans satellite)"
+      Align: center
+    Ops:
+      Type: AWS::EC2::Instance
+      Title: "Exploitation opérationnelle (moins de 45 jours après le bac à sable)"
+      Align: center
+  Links:
+    - Source: Sat
+      SourcePosition: E
+      Target: Skynopy
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+    - Source: Sat
+      SourcePosition: E
+      Target: GS
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+    - Source: Skynopy
+      SourcePosition: E
+      Target: Ops
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+    - Source: GS
+      SourcePosition: E
+      Target: Ops
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+    - Source: GS
+      SourcePosition: E
+      Target: Twin
+      TargetPosition: W
+      LineStyle: dashed
+      TargetArrowHead:
+        Type: Open
+
+

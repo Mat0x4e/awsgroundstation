@@ -1,0 +1,118 @@
+﻿Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+  # Chaine logicielle et standards, de l'antenne au produit.
+  # awsdac docs/presentations/diagrams/logiciels-standards-fr.yaml -o docs/presentations/assets/logiciels-standards-fr.png -f
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - Body
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Chaine logicielle et standards, de l'antenne au produit"
+      Align: center
+    Body:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Sat
+        - GS
+        - Cloud
+    Sat:
+      Type: AWS::Diagram::Resource
+      Preset: "Satellite"
+      Title: "Satellite (trames CCSDS)"
+      Align: center
+    GS:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Antenne AWS"
+      Align: center
+    Cloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: horizontal
+      Children:
+        - Acct
+        - Third
+    Acct:
+      Type: AWS::Region
+      Title: "Fourni par AWS"
+      Direction: vertical
+      Children:
+        - Agent
+        - DDX
+        - Modem
+    Agent:
+      Type: AWS::EC2::Instance
+      Title: "Agent AWS Ground Station (numerise, 40 a 400 MHz)"
+      Align: center
+    DDX:
+      Type: AWS::EC2::Instance
+      Title: "Application dataflow endpoint DDX (demodule/decode)"
+      Align: center
+    Modem:
+      Type: AWS::EC2::Instance
+      Title: "Modem logiciel SDR (AWS ou Marketplace)"
+      Align: center
+    Third:
+      Type: AWS::Region
+      Title: "Tiers ou libre"
+      Direction: vertical
+      Children:
+        - RTSTPS
+        - IPOPP
+    RTSTPS:
+      Type: AWS::EC2::Instance
+      Title: "RT-STPS : trames vers niveau 0 (NASA)"
+      Align: center
+    IPOPP:
+      Type: AWS::EC2::Instance
+      Title: "IPOPP : niveau 0 vers produits (NASA)"
+      Align: center
+  Links:
+    - Source: Sat
+      SourcePosition: E
+      Target: GS
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "RF (S, X)"
+    - Source: GS
+      SourcePosition: E
+      Target: Agent
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        TargetLeft:
+          Title: "VITA 49 ou Class 2"
+    - Source: GS
+      SourcePosition: E
+      Target: DDX
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        TargetLeft:
+          Title: "Extension VITA 49, DTLS"
+    - Source: DDX
+      SourcePosition: E
+      Target: RTSTPS
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "CADU CCSDS"
+    - Source: RTSTPS
+      SourcePosition: S
+      Target: IPOPP
+      TargetPosition: N
+      TargetArrowHead:
+        Type: Open

@@ -1097,6 +1097,40 @@ not a missing metric. Datapoints under the correct `ContactId` dimension start w
   14:10:19Z, SNS action executed for both. PASSED. The two `OptDriftDetected` alarms were not fired live (period
   86400 s); data path verified only. No OK actions exist, so the alarms returned to OK silently: `viirs-products-written-zero` at 17:09:12Z and
   `viirs-render-failed` at 17:09:19Z (about 3 h after they fired, read from `describe-alarm-history` on 2026-12-23;
-  an earlier note here said about an hour, which was an expectation, not a measurement).
+  an earlier note here said about an hour, which was an expectation, not a measurement). Recovery at period
+  3600 was about 3 h -- this is the **old behaviour before the period change**.
 - Not covered by design: a render that dies before it publishes (missing data is not a breach), and
   detection delay of up to about 60 minutes on the two render alarms.
+
+## Alarm hardening, 2026-12-29
+
+Applied from branch `chore/alarm-ok-actions` (plan 0 add / 6 change / 0 destroy; re-plan: No changes):
+- OK actions added to 4 alarms: `viirs-products-written-zero`, `viirs-render-failed`,
+  `aggregation-opt-drift`, `sync-receiver-opt-drift`.
+- Both hourly alarms (`viirs-products-written-zero`, `viirs-render-failed`): period 3600 -> 300, same
+  Metrics Insights query.
+- Both SSM drift-check documents: IMDSv2 token added, empty-value guard (`exit 1` if `INSTANCE_ID` or
+  `REGION` empty), `InstanceId=$INSTANCE_ID` (was broken: empty string since 2026-12-11).
+
+**Live firing test 2, 2026-12-29** (contact id `alarmtest-live2-202612291521`):
+- Zero #1 at 15:21:53Z: `viirs-products-written-zero` ALARM at 15:22:33Z (40 s), `viirs-render-failed` ALARM
+  at 15:23:01Z (68 s). SNS action executed on both.
+- Zero #2 at 15:31:25Z (T0+10 min, while both alarms still in ALARM): no new notification (second event
+  inside the red window; alarms act on state transitions, not repeats).
+- Recovery to OK: OK actions executed at 15:47:01Z (`products-written-zero`) and 15:47:33Z
+  (`render-failed`) -- about 25 min after zero #1 and about 16 min after zero #2 reset the evaluation
+  window. OK emails received.
+- Zero #3 published hours later (after full recovery): both alarms went to ALARM again in about 1 min,
+  SNS action executed; self-recovered about 25 min later with OK emails.
+
+**Drift check (sync receiver), 2026-12-29** (cold start `dryrun-alarms-drift1`, ~15:23Z):
+- State Manager association ran by itself at 15:24:28Z. Command `fb209ef4-03a7-4432-b173-0b8ac2625046`
+  status `Success`, output "Receiver scripts, units and saved stream intact -- no drift".
+  `OptDriftDetected` datapoint 0.0 at 15:24Z, `sync-receiver-opt-drift` alarm OK.
+- First successful run. The previous six runs (2026-12-11 to 2026-12-18) all Failed: the SSM document
+  called IMDS without an IMDSv2 token, so `INSTANCE_ID` and `REGION` were empty, and the CloudWatch
+  endpoint was invalid. Association showed `Success` with an empty `ResourceCountByStatus`; no metric was
+  ever published; no alarm fired. See `.kiro/steering/aws-knowledge.md` ("SSM Documents on Instances
+  With IMDSv2 Required").
+- Not yet proven: the aggregation instance's drift check (instance was not started for this test; no
+  command invocation history). Prove at its next cold start or by an explicit start.

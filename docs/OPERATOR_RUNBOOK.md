@@ -50,14 +50,14 @@ once after any change to a publisher or a dimension (see "Testing a data path" b
 
 | Alarm | Namespace / metric | Dimensions | Fires when | Detection delay | Known blind spots |
 |---|---|---|---|---|---|
-| `project-viirs-products-written-zero` | `SDRPipeline` / `ProductsWritten` | Metrics Insights `MIN` over `SCHEMA(SDRPipeline, ContactId)` | any `ContactId` series is `<= 0` in the hour | up to ~60 min (period 3600) | A render that dies before publishing raises nothing (missing data). A Polar2Grid trial that writes 0 also fires. MIN keeps a trial success from hiding a production zero |
-| `project-viirs-render-failed` | `SDRPipeline` / `VisualizationFailed` (render-job EXIT trap) | `MAX` over `SCHEMA(SDRPipeline, ContactId)` | any series `> 0` in the hour | up to ~60 min | Only trapped non-zero exits. A SIGKILL or OOM kill publishes nothing |
+| `project-viirs-products-written-zero` | `SDRPipeline` / `ProductsWritten` | Metrics Insights `MIN` over `SCHEMA(SDRPipeline, ContactId)` | any `ContactId` series is `<= 0` in the period | up to ~5 min (period 300) | A render that dies before publishing raises nothing (missing data). A Polar2Grid trial that writes 0 also fires. MIN keeps a trial success from hiding a production zero. **OK action** fires on ALARM→OK. |
+| `project-viirs-render-failed` | `SDRPipeline` / `VisualizationFailed` (render-job EXIT trap) | `MAX` over `SCHEMA(SDRPipeline, ContactId)` | any series `> 0` in the period | up to ~5 min (period 300) | Only trapped non-zero exits. A SIGKILL or OOM kill publishes nothing. **OK action** fires on ALARM→OK. |
 | `project-sdr-granules-failed` | `SDRPipeline` / `SdrGranulesFailed` | `MAX` over `SCHEMA(SDRPipeline, ContactId)` | any series `> 0` in the hour | up to ~60 min | No datapoint if aggregation dies before it publishes (missing data is not a breach) |
 | `project-sdr-chunks-all-failed` | `SDRPipeline` / `ChunksFailed`, `ChunksSucceeded` (Step Functions log-filter metrics) | none; math `IF(m1 > 0 AND m2 == 0, 1, 0)` | every chunk of a fan-out failed | up to ~60 min (period 3600) | Partial chunk failures do not fire (by design, see `sdr-granules-failed`) |
 | `project-sdr-visualization-failed` | `SDRPipeline` / `VisualizationFailed` (log-filter on state `NotifyVisualizationFailed`) | none | the SFN visualization catch path ran, `Sum > 0` | ~5 min | Does not see the render-job `VisualizationFailed` series (that has a `ContactId` dimension); `viirs-render-failed` covers it |
 | `project-sync-visualization-failed` | `SyncPipeline` / `VisualizationFailed` (log-filter) | none | the sync visualization catch path ran | ~5 min | Same as above, for the sync state machine |
-| `project-aggregation-opt-drift` | `SDRPipeline` / `OptDriftDetected` | `InstanceId` = aggregation instance | `/opt/rt-stps` or `/opt/SDR_4_1` missing or empty, `Maximum > 0` | up to 24 h (period 86400) | A stopped instance runs no check, so no data and no alarm |
-| `project-sync-receiver-opt-drift` | `SyncPipeline` / `OptDriftDetected` | `InstanceId` = receiver | receiver files, units or DDX stream differ from the provisioned state | up to 24 h | Same as above |
+| `project-aggregation-opt-drift` | `SDRPipeline` / `OptDriftDetected` | `InstanceId` = aggregation instance | `/opt/rt-stps` or `/opt/SDR_4_1` missing or empty, `Maximum > 0` | up to 24 h (period 86400) | A stopped instance runs no check, so no data and no alarm. **OK action** fires on ALARM→OK. |
+| `project-sync-receiver-opt-drift` | `SyncPipeline` / `OptDriftDetected` | `InstanceId` = receiver | receiver files, units or DDX stream differ from the provisioned state | up to 24 h | Same as above. **OK action** fires on ALARM→OK. |
 | `project-sync-receiver-ready-failure` | `SyncPipeline` / `ReceiverReadyFailure` | `InstanceId` = receiver | PREPASS readiness verify failed | ~5 min | No PREPASS, no datapoint. A readiness check that never runs raises nothing |
 | `project-sync-ddx-ready-failure` | `SyncPipeline` / `DdxReadyFailure` | `InstanceId` = receiver | DDX not ready in PREPASS | ~5 min | Same as above |
 | `project-sync-listener-ready-failure` | `SyncPipeline` / `ListenerReadyFailure` | `InstanceId` = receiver | listener not ready in PREPASS | ~5 min | Same as above |
@@ -104,11 +104,37 @@ aws cloudwatch list-metrics --namespace SDRPipeline --metric-name ProductsWritte
   went OK to ALARM at 14:10:12Z and `viirs-render-failed` at 14:10:19Z (about 80 s). `describe-alarm-history`
   shows the SNS action executed for both (topic `groundstation-noaa20-demo-contact-notifications`). The two
   `OptDriftDetected` alarms were not fired live (period 86400 s would hold them in ALARM for up to a day);
-  their data path was verified instead (publisher dimension equals alarm dimension).
-- Blind spots: none of these alarms has an OK action, so there is no recovery email. A fired hourly alarm
-  returns to OK silently, and measured recovery was about 3 h: in the live test both alarms fired at about 14:10Z and
-  were back to OK at 17:09Z (`describe-alarm-history`). Plan for a stale ALARM state after a real event, and do not
-  read "still in ALARM" as "still failing" within that window; check the datapoints. The drift alarms have a one-day period.
+  their data path was verified instead (publisher dimension equals alarm dimension). No OK actions existed at
+  that time, so the alarms returned to OK silently: `viirs-products-written-zero` at 17:09:12Z and
+  `viirs-render-failed` at 17:09:19Z (about 3 h after firing -- this is the **old behaviour at period 3600**).
+- Live firing test 2, done 2026-12-29 (period 300, OK actions applied). Contact id
+  `alarmtest-live2-202612291521`. Zero #1 published at 15:21:53Z; `viirs-products-written-zero` went to ALARM
+  at 15:22:33Z (40 s), `viirs-render-failed` at 15:23:01Z (68 s), SNS action executed on both. Zero #2
+  published at 15:31:25Z (T0+10 min, while both alarms still in ALARM): no new notification (second event
+  inside the red window; alarms act on state transitions, not on repeated breaches). Recovery to OK at
+  ~15:47Z: OK actions executed at 15:47:01Z (`products-written-zero`) and 15:47:33Z (`render-failed`), about
+  25 min after zero #1 and about 16 min after zero #2 reset the evaluation window. OK emails received. Zero
+  #3 published hours later (after full recovery): both alarms went to ALARM again in about 1 min, SNS action
+  executed; they then self-recovered in about 25 min with OK emails. **This is the measured behaviour at
+  period 300 with OK actions.**
+- Drift check (sync receiver, cold start `dryrun-alarms-drift1`, 2026-12-29 ~15:23Z): State Manager
+  association ran by itself at 15:24:28Z, command `fb209ef4-03a7-4432-b173-0b8ac2625046` status Success,
+  output "Receiver scripts, units and saved stream intact -- no drift", `OptDriftDetected` datapoint 0.0 at
+  15:24Z, `sync-receiver-opt-drift` alarm OK. First successful run; the previous six runs (2026-12-11 to
+  2026-12-18) all Failed because the SSM document called IMDS without an IMDSv2 token -- `INSTANCE_ID` and
+  `REGION` were empty, the publish endpoint was invalid, and the association showed Success while the metric
+  was never written. See the "SSM Documents on Instances With IMDSv2 Required" entry in
+  `.kiro/steering/aws-knowledge.md`.
+- Proof procedure for a drift check (aggregation instance, not yet proven live): start the instance, wait
+  for the State Manager association to run (up to 24 h, or trigger manually), confirm a
+  `list-command-invocations --instance-id <id>` entry with `Status: Success` and the expected output text,
+  then confirm a `OptDriftDetected=0` datapoint in CloudWatch at the same time. `describe-association-executions
+  Status: Success` alone is insufficient -- a stopped instance contributes an empty execution with no invocation.
+- Blind spots: a fired alarm with period 300 and OK actions recovers with an email in about 25 min. A second
+  event inside the red window raises no second notification (by design). The drift alarms have a 24-hour
+  period: an OK there is not time-sensitive. A render killed before it publishes raises no zero alarm. The
+  aggregation drift check has NOT been proven end-to-end on a live cold start (instance was not started for
+  the 2026-12-29 test); prove it at its next start or by an explicit start.
 
 ### Historical series (before 2026-12-22)
 

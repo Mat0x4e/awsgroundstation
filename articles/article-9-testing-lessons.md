@@ -120,8 +120,44 @@ Each case below has the same shape: every check ran green, and a check that did 
 ### Example: the alarm that could not fire
 - **Symptom.** No alarm ever fired for zero products written, for a failed visualization in the render job, or for optimizer drift. Each alarm showed `OK` in the console.
 - **Cause.** The metric publishers called `put-metric-data` with `Name=X,Value=Y`. That form belongs to the read side (`get-metric-statistics`, alarm dimensions). On the publish side the CLI wants `X=Y`, so it stored two dimensions, one called `Name` and one called `Value`. The series (`ProductsWritten` and `VisualizationFailed` with `SDRPipeline` and `ContactId`; `OptDriftDetected` with `InstanceId`) never matched the dimension set the alarms queried. The alarms treat missing data as not breaching, so a series that never matches reads as healthy. Every publish call succeeded, and the alarm states agreed with the unit tests.
-- **Fix.** Publishers use `X=Y`. The zero-products alarm is now a Metrics Insights query, `MIN` over `SCHEMA(SDRPipeline, ContactId)` with a period of 3600 seconds, so it covers every contact without naming one. A new alarm covers `MAX(VisualizationFailed)`.
-- **Tests that guard it.** `tests/test_put_metric_data_dimensions.py` scans the repository and fails on a `put-metric-data` call in the `Name=,Value=` form. A data-path test of the alarms publishes one harmless datapoint under a test id, then runs the alarm's own query with the alarm's own dimensions and checks that it returns the point. The alarm stays `OK`. A live firing test also covers the two hourly alarms: publishing `ProductsWritten=0` and `VisualizationFailed=1` under a test id moved both alarms from `OK` to `ALARM` in about 80 seconds and ran the SNS action. The two `OptDriftDetected` alarms were checked by the data-path test only, because their one-day period would hold them in `ALARM` for up to a day. None of these alarms has an OK action.
+- **Fix.** Publishers use `X=Y`. The zero-products alarm is now a Metrics Insights query, `MIN` over `SCHEMA(SDRPipeline, ContactId)` with a period of 300 seconds, so it covers every contact without naming one. A new alarm covers `MAX(VisualizationFailed)`. Both alarms carry OK actions, so the owner receives a recovery email when the system returns to normal.
+- **Tests that guard it.** `tests/test_put_metric_data_dimensions.py` scans the repository and fails on a `put-metric-data` call in the `Name=,Value=` form. A data-path test of the alarms publishes one harmless datapoint under a test id, then runs the alarm's own query with the alarm's own dimensions and checks that it returns the point. The alarm stays `OK`. Two live firing tests confirm end-to-end behaviour: the first (2026-12-22) confirmed ALARM in about 80 s; the second (2026-12-29, period 300) confirmed ALARM in under 1 min, no second notification for a repeat event inside the red window, and recovery emails from the OK actions in about 25 min.
+
+### Example: the check that printed success and failed on its next line
+
+- **Symptom.** An SSM drift-check document ran six times over a week (2026-12-11 to 2026-12-18) and
+  `describe-association-executions` showed `Success` every time. The `OptDriftDetected` metric had no
+  datapoints for any of those dates. The alarm stayed `OK`. The check was doing nothing.
+- **Cause.** The receiver instance uses IMDSv2 (`http_tokens = required`). The document called IMDS
+  with a plain `curl` and no token, which returned a 401 and an empty body. The script used the empty
+  string as `INSTANCE_ID` and `REGION` without checking them, so the CloudWatch endpoint became
+  `https://monitoring..amazonaws.com` (empty region in the URL). The `put-metric-data` call failed with
+  `Invalid endpoint`. The script then printed its own success message -- the check was of its own logic,
+  not of whether the publish had succeeded. The document's exit code was 0, the association recorded
+  `Success`, and nothing was written to CloudWatch. No alarm fired because the alarm's
+  `treat_missing_data = notBreaching` treats an absent metric as healthy.
+- **What "Association Success" means here.** State Manager records a successful execution when it has
+  dispatched the command and the SSM agent reported success. If the instance is stopped, the execution
+  shows `Success` with an empty `ResourceCountByStatus` -- zero targets reached. The only evidence
+  that the check actually ran and published is a `list-command-invocations` entry with `Status: Success`
+  AND a CloudWatch datapoint at the same time. Both are required.
+- **Fix.** The SSM document was updated with a two-step IMDSv2 token fetch (PUT to
+  `/latest/api/token`, then GET with `X-aws-ec2-metadata-token:`), immediate empty-value guards on
+  `INSTANCE_ID` and `REGION` that exit non-zero, and an explicit check of the `put-metric-data` exit
+  code. First successful run: 2026-12-29, command `fb209ef4-...`, output "Receiver scripts, units and
+  saved stream intact -- no drift", datapoint 0.0 in CloudWatch at 15:24Z.
+- **Evaluation-range lesson (observed in the same test session).** After a zero `ProductsWritten` was
+  published, the alarm fired in about 40 s (period 300). A second zero published 10 minutes later, while
+  the alarm was already in ALARM, produced no second SNS email. CloudWatch alarms act on state
+  transitions, not on repeated breaches; the alarm was already in the right state. Recovery happened
+  about 25 min after the first zero and about 16 min after the second, with an OK email from the new OK
+  action. "Still in ALARM" does not mean "still failing" within that window -- check the datapoints.
+- **Test that guards the IMDSv2 fix.** The SSM document is rendered from a Terraform template
+  (`*.tftpl`); a render test (`tests/test_ssm_drift_check_render.py`) confirms the token fetch and the
+  empty-value guards are present and have the correct form.
+
+[retour d'expérience] Ces deux cas ont été découverts lors d'un test de tir en conditions réelles le 2026-12-29 : le document SSM avait échoué silencieusement pendant six exécutions consécutives sans qu'aucune alarme ne se déclenche, précisément parce que le check ne pouvait pas publier la métrique qu'il était censé surveiller.
+
 ## Status
 The first DDX contact delivered a full pass after reprocessing from the stored RDR. The imagery fixes are merged. True colour is in progress.
 ## Sources in the repository

@@ -11,9 +11,11 @@
 # (SFN log-filter metrics: visualization_failed) or name their dimension
 # (InstanceId: opt_drift, readiness alarms). The render job's own per-contact
 # VisualizationFailed{ContactId} is alarmed in viirs_visualization with a Metrics
-# Insights query over SCHEMA(SDRPipeline, ContactId) (MIN/MAX, period 3600,
+# Insights query over SCHEMA(SDRPipeline, ContactId) (MIN/MAX, period 300,
 # notBreaching). opt_drift: InstanceId dimension, Maximum > 0, period 86400,
-# alarm and OK action, notBreaching. All actions go to SNS
+# alarm and OK action, notBreaching. The drift check now works: the SSM document
+# gets an IMDSv2 token, refuses to publish on an empty instance-id or region,
+# and publishes InstanceId=$INSTANCE_ID. All actions go to SNS
 # groundstation-noaa20-demo-contact-notifications. Live firing test of the
 # hourly alarms: 2026-12-22 (docs/RUNBOOK.md); the drift alarms were not fired.
 
@@ -182,7 +184,9 @@ resource "aws_cloudwatch_metric_alarm" "sync_pipeline_execution_timeouts" {
 # a receiver script, systemd unit or the saved DDX stream drifted (see ssm_drift_check.tf).
 #
 # The receiver is normally stopped between passes. treat_missing_data=notBreaching
-# means no data during stopped periods is not treated as drift.
+# means no data during stopped periods is not treated as drift. Period 86400,
+# Maximum, alarm and OK action. The check uses an IMDSv2 token, an empty-value
+# guard and InstanceId=$INSTANCE_ID.
 ###############################################################################
 
 # 2026-12-21 (fix/metric-dimensions): dimensions already correct (InstanceId). The bug was in the SSM document, which published Name=InstanceId,Value=<id> (two dimensions named Name and Value); it now publishes InstanceId=<id>. notBreaching kept: a stopped instance runs no check, so missing data is not drift (consequence: drift on an instance that never runs the check is not seen).

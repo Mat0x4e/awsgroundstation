@@ -19,6 +19,9 @@
 #     period 86400, alarm and OK action, notBreaching) is a plain dimensioned
 #     alarm: its dimension is known (the instance), so no Insights query is
 #     needed. The one-day period means detection within a day, not at once.
+#     The check behind it now works: the SSM document gets an IMDSv2 token,
+#     refuses to publish on an empty instance-id or region, and publishes
+#     InstanceId=$INSTANCE_ID (matching this alarm's dimension).
 #   - All alarm actions go to SNS groundstation-noaa20-demo-contact-notifications.
 #   - Data path tests: tests/test_aggregation_entrypoint.py (put-metric-data
 #     order and arguments); live firing test 2026-12-22 (docs/RUNBOOK.md).
@@ -148,7 +151,9 @@ resource "aws_cloudwatch_metric_alarm" "visualization_failed" {
 # OptDriftDetected=1 when any critical path (/opt/rt-stps, /opt/rt-stps/bin/batch.sh,
 # /opt/SDR_4_1) is absent or empty, and OptDriftDetected=0 when all paths are intact.
 #
-# This alarm fires when the metric exceeds zero within a 24-hour evaluation window.
+# This alarm fires when the metric exceeds zero within a 24-hour evaluation window
+# (period 86400, Maximum, notBreaching, alarm and OK action). The check uses an
+# IMDSv2 token, an empty-value guard and InstanceId=$INSTANCE_ID.
 # treat_missing_data=notBreaching: the instance is normally stopped between contacts,
 # so no data simply means the instance was not running — not drift.
 ###############################################################################

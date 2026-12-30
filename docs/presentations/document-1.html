@@ -375,6 +375,68 @@
       <tr><th scope="row">Contenu des trames de commande (TC)</th><td>CCSDS au choix du client</td><td>Client <span class="tag t-ded">[déduction]</span></td></tr>
     </tbody>
   </table>
+
+  <h4 id="uplink-qui-fait-quoi">Préparer son uplink : qui fait quoi</h4>
+  <p>Le nœud montant convertit en signal analogique le signal numérisé fourni par le client et l'émet. Les données envoyées au nœud doivent être des paquets <strong>VITA 49 Signal Data/IP</strong> ; les détails de format (taux d'échantillonnage, format des échantillons, paquétisation, synchronisation) sont communiqués à l'onboarding et ne sont pas publiés. <span class="tag t-pub">[AWS]</span></p>
+  <p><strong>AWS ne module ni ne construit les trames de commande pour vous côté montant, et n'authentifie ni ne chiffre les commandes</strong> (niveau client ; voir document 2). <span class="tag t-ded">[déduction]</span></p>
+  <table>
+    <caption>Étapes de préparation d'une transmission montante <span class="tag t-pub">[AWS]</span> <span class="tag t-ded">[déduction]</span></caption>
+    <thead>
+      <tr>
+        <th scope="col">Étape</th>
+        <th scope="col">Qui</th>
+        <th scope="col">Format ou standard</th>
+        <th scope="col">Source</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">1 — Commande métier</th>
+        <td>Client</td>
+        <td>Au choix de l'opérateur (protocole de télécommande interne)</td>
+        <td><span class="tag t-ded">[déduction]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">2 — Trame de télécommande (TC)</th>
+        <td>Client</td>
+        <td>Contenu et protocole au choix du client (CCSDS TC, PUS, propriétaire, etc.)</td>
+        <td><span class="tag t-ded">[déduction]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">3 — Codage et modulation (modem logiciel SDR)</th>
+        <td>Client</td>
+        <td>Modèle SDR fourni par AWS ou disponible sur le Marketplace AWS</td>
+        <td><span class="tag t-pub">[AWS]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">4 — Mise en paquets VITA 49</th>
+        <td>Client</td>
+        <td>VITA 49 Signal Data/IP ; détails de format et de timing communiqués à l'onboarding</td>
+        <td><span class="tag t-pub">[AWS]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">5 — Transport vers l'antenne (DDX ou Agent)</th>
+        <td>AWS fournit le logiciel ; client l'exploite</td>
+        <td>DTLS sur IP (encapsulation par DDX ou Agent V2)</td>
+        <td><span class="tag t-pub">[AWS]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">6 — Conversion N/A, transposition, amplification, pointage, PIRE</th>
+        <td>AWS</td>
+        <td>Bande S 2 025–2 110 MHz, ≤ 40 MHz, PIRE 20 à 50 dBW ; fréquence, polarisation et PIRE cible configurés par la config antenne montante</td>
+        <td><span class="tag t-pub">[AWS]</span></td>
+      </tr>
+      <tr>
+        <th scope="row">7 — Écho de montée (vérification)</th>
+        <td>AWS renvoie ; client compare</td>
+        <td>VITA 49 Signal Data/IP ; largeur 2 MHz</td>
+        <td><span class="tag t-pub">[AWS]</span></td>
+      </tr>
+    </tbody>
+  </table>
+  <p>La sélection, l'installation et l'exploitation du modem logiciel (SDR) et de l'application DDX sont à la charge du client ; les images AMI du SDR et du DDX sont disponibles après l'onboarding. <span class="tag t-pub">[AWS]</span> Le format exact des paquets VITA 49 (taux d'échantillonnage, format, paquétisation, synchronisation) n'est pas publié. <span class="tag t-pub">[AWS]</span> Le tableau « Standards et logiciels côté montant » ci-dessus récapitule les standards par interface.</p>
+  <p class="src">Sources (étapes 4–7) : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">interfaces du plan de données</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/how-it-works.config.html">config antenne montante</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2 et uplink</a>.</p>
+
   <h3>Respect des standards</h3>
   <table>
     <caption>Standards par interface</caption>
@@ -628,6 +690,28 @@
 
   <h3>Schéma d'architecture recommandé</h3>
   <p>Pour un opérateur de constellation LEO, le schéma recommandé combine AWS Ground Station pour le TT&amp;C et le LEOP avec un réseau d'antennes spécialisé (propre ou partenaire comme KSAT) pour les liaisons de raccordement feeder link. Cette architecture hybride tire parti du démarrage rapide et du CAPEX nul d'AWS pour la phase initiale, tout en conservant des capacités feeder link adaptées aux bandes Ka/Ku/V. <span class="tag t-ded">[déduction]</span></p>
+
+  <h3>Sous-cas : constellation souveraine européenne multi-orbite (LEO et MEO), opérée par un consortium privé-public</h3>
+  <p>Une initiative publique européenne envisage le déploiement d'une constellation de plusieurs centaines de satellites en orbite basse et moyenne (LEO et MEO), pour des services gouvernementaux et commerciaux avec un segment sol souverain et sécurisé ; entrée en service visée aux alentours de 2030. <span class="tag t-pub">[tiers]</span></p>
+  <p>Aucun lien public entre ce type de programme et AWS Ground Station n'a été trouvé. La suite est une hypothèse de lecture. <span class="tag t-ded">[déduction]</span></p>
+  <table>
+    <caption>Adéquation d'AWS Ground Station pour une constellation souveraine européenne — hypothèse de lecture <span class="tag t-ded">[déduction]</span></caption>
+    <thead><tr><th scope="col">Catégorie</th><th scope="col">Éléments</th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">Possible</th>
+        <td>TT&amp;C et phase de lancement et de première orbite (LEOP) pendant la constitution de la constellation ; capacité de débordement pour les contacts de supervision ; tests de la chaîne d'automatisation via le jumeau numérique avant le premier satellite réel.</td>
+      </tr>
+      <tr>
+        <th scope="row">Hors périmètre</th>
+        <td>Liaisons de raccordement (gateways et feeder links), comme pour toute constellation Internet ; trafic utilisateurs.</td>
+      </tr>
+      <tr>
+        <th scope="row">À vérifier</th>
+        <td>Exigences d'accréditation souveraineté et sécurité vis-à-vis d'un fournisseur américain <span class="tag t-nv">[non vérifié]</span> ; disponibilité du service Ground Station dans l'AWS European Sovereign Cloud <span class="tag t-nv">[non vérifié]</span> ; coût à la minute croissant avec le nombre de satellites × passes (voir SWOT ci-dessus) ; sites européens disponibles : Stockholm et Irlande figurent dans le tableau des sites. <span class="tag t-ded">[déduction]</span></td>
+      </tr>
+    </tbody>
+  </table>
   <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/locations.capabilities.html">capacités des sites AWS</a> ; <a href="https://aws.amazon.com/ground-station/faqs/">FAQ</a> ; <a href="https://aws.amazon.com/blogs/publicsector/extending-operational-ground-networks-for-in-orbit-satellites/">EnduroSat et Skynopy</a> ; <a href="https://www.aboutamazon.com/news/amazon-leo/project-kuiper-becomes-amazon-leo">Amazon Leo</a>. Les points <span class="tag t-ded">[déduction]</span> sont des raisonnements de l'auteur à partir des faits publics ci-dessus.</p>
 </section>
 

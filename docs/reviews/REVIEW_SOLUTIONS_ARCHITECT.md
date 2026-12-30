@@ -160,7 +160,7 @@ instance start (which precedes every contact) so drift surfaces before AOS, and 
 `OptDriftDetected` to a CloudWatch alarm. The gap is that detection is not repair -- a
 detected-missing `/opt/*` still needs weeks-of-manual-work restoration, deliberately
 DEFERRED because "re-encoding it blind risks silent wrongness that only surfaces during
-a pass." That reasoning is sound for a demonstrator and explicit in the code comment. Alarm status (2026-12-22): the zero-products and render-failed alarms passed a data-path test and a live firing test; the two `OptDriftDetected` alarms passed the data-path test only (period 86400 s, so drift shows at the next daily window). None of these alarms has an OK action, and the hourly alarms detect with a delay of up to about 60 min.
+a pass." That reasoning is sound for a demonstrator and explicit in the code comment. Alarm status (2026-12-29): the zero-products and render-failed alarms were re-tested after a period change (3600 -> 300 s) and OK actions were added; they fire in under 1 min and carry recovery emails. The sync receiver `OptDriftDetected` alarm passed a first successful end-to-end drift check on 2026-12-29 (previous six runs failed silently: IMDSv2 token missing, metric never published). The aggregation `OptDriftDetected` alarm has not yet been proven end-to-end on a live cold start (instance not started for the 2026-12-29 test).
 
 **Security -- Strong.** `batch_compute/iam.tf` is the standout: eight roles, each
 scoped to exactly what its entrypoint calls, with the chunk job able to write only

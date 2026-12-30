@@ -1,0 +1,104 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: "https://raw.githubusercontent.com/awslabs/diagram-as-code/main/definitions/definition-for-aws-icons-light.yaml"
+
+  # Chaine montante : telecommande du client vers le satellite.
+  # awsdac docs/presentations/diagrams/logiciels-montant-fr.yaml -o docs/presentations/assets/logiciels-montant-fr.png -f
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Direction: vertical
+      Children:
+        - Title
+        - Body
+    Title:
+      Type: AWS::Diagram::Resource
+      Title: "Chaîne montante : de la télécommande au satellite (bande S)"
+      Align: center
+    Body:
+      Type: AWS::Diagram::HorizontalStack
+      Children:
+        - Sat
+        - GS
+        - Cloud
+    Sat:
+      Type: AWS::Diagram::Resource
+      Preset: "Satellite"
+      Title: "Satellite du client (onboardé et licencié)"
+      Align: center
+    GS:
+      Type: AWS::Diagram::Resource
+      Preset: "AWS Ground Station"
+      Title: "Antenne AWS (émission S, 2025-2110 MHz)"
+      Align: center
+    Cloud:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: horizontal
+      Children:
+        - Aws
+        - Mine
+    Mine:
+      Type: AWS::Region
+      Title: "Logiciels du client"
+      Direction: vertical
+      Children:
+        - MCS
+        - Modem
+    MCS:
+      Type: AWS::EC2::Instance
+      Title: "Contrôle de mission : génère les télécommandes"
+      Align: center
+    Modem:
+      Type: AWS::EC2::Instance
+      Title: "Modem logiciel SDR : module les trames"
+      Align: center
+    Aws:
+      Type: AWS::Region
+      Title: "Fourni par AWS"
+      Direction: vertical
+      Children:
+        - DDX
+    DDX:
+      Type: AWS::EC2::Instance
+      Title: "DDX ou Agent : transport vers l'antenne"
+      Align: center
+  Links:
+    - Source: MCS
+      SourcePosition: S
+      Target: Modem
+      TargetPosition: N
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceRight:
+          Title: "Trames de commande"
+    - Source: Modem
+      SourcePosition: E
+      Target: DDX
+      TargetPosition: W
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceLeft:
+          Title: "Échantillons VITA 49"
+    - Source: DDX
+      SourcePosition: W
+      Target: GS
+      TargetPosition: E
+      LineStyle: dashed
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceLeft:
+          Title: "DTLS"
+    - Source: GS
+      SourcePosition: W
+      Target: Sat
+      TargetPosition: E
+      TargetArrowHead:
+        Type: Open
+      Labels:
+        SourceLeft:
+          Title: "RF montée"

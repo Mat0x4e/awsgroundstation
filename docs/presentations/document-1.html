@@ -625,6 +625,25 @@
     <figcaption>Figure 6 : Chaîne logicielle de référence pour la réception numérisée — de l'antenne aux produits. <span class="tag t-pub">[AWS]</span> <span class="tag t-ded">[déduction]</span> Le choix Agent/DDX dépend du mode (voir tableau des modes) ; RT-STPS et IPOPP s'appliquent aux missions CCSDS compatibles NASA/NOAA uniquement.</figcaption>
   </figure>
   <p>Logiciels métier cités dans les exemples AWS : RT-STPS et IPOPP (NASA Direct Readout Labs) pour passer des trames au niveau 0 puis aux produits. <span class="tag t-pub">[AWS]</span></p>
+  <h3>Côté montant (commande du satellite)</h3>
+  <p>Le schéma suivant illustre la chaîne logicielle côté montant, du système de contrôle de mission au satellite. Il est symétrique du schéma de réception : les briques AWS (DDX ou Agent, modem SDR) restent dans la zone « Fourni par AWS » ; le contrôle de mission et la génération des télécommandes restent chez le client. <span class="tag t-ded">[déduction]</span></p>
+  <figure>
+    <img src="assets/logiciels-montant-fr.png" alt="Chaîne montante (bande S, 2025–2110 MHz) : côté « Logiciels du client » (zone client dans le nuage AWS), le contrôle de mission génère les trames de commande, puis un modem logiciel SDR les module en échantillons VITA 49. Côté « Fourni par AWS » (nuage AWS), le DDX ou l'Agent transporte les échantillons vers l'antenne via DTLS. L'antenne AWS émet le signal RF montant S (2025–2110 MHz) vers le satellite du client (onboardé et licencié).">
+    <figcaption>Figure 7 : Chaîne logicielle de référence pour la montée en bande S — du contrôle de mission au satellite. <span class="tag t-pub">[AWS]</span> <span class="tag t-ded">[déduction]</span></figcaption>
+  </figure>
+  <p><strong>Ce qu'AWS fournit :</strong> l'antenne RF côté sol (émission S, 2 025–2 110 MHz, EIRP 20 à 50 dBW <span class="tag t-pub">[AWS]</span>), le transport DDX/Agent jusqu'à l'antenne (DTLS sur IP <span class="tag t-pub">[AWS]</span>), et la capacité modem logiciel — le modem AWS Ground Station ou des modems tiers disponibles sur le Marketplace AWS <span class="tag t-pub">[AWS]</span>. L'écho de montée (retransmission du signal émis vers l'instance EC2) permet de vérifier ce qui est effectivement transmis. <span class="tag t-pub">[AWS]</span></p>
+  <p><strong>Ce que le client fournit :</strong> le système de contrôle de mission et la génération des télécommandes <span class="tag t-ded">[déduction]</span> ; l'authentification et le chiffrement des commandes à son niveau (protocoles CCSDS au choix du client <span class="tag t-ded">[déduction]</span>) ; l'onboarding du satellite auprès d'AWS et les licences de spectre par site (UIT, FCC selon le pays). <span class="tag t-pub">[AWS]</span> Voir le document 2 pour la sécurité de la commande.</p>
+  <p><strong>Limites à connaître :</strong> montée disponible uniquement en bande S (2 025–2 110 MHz) et pour une largeur de bande ≤ 40 MHz <span class="tag t-pub">[AWS]</span> ; impossible vers les satellites à diffusion publique (PBS) <span class="tag t-pub">[AWS]</span>. Le masque de montée ne réduit pas les plages proposées à la réservation : si une partie du passage tombe sous le masque, le temps total du contact est quand même facturé. <span class="tag t-pub">[AWS]</span> <a href="https://docs.aws.amazon.com/ground-station/latest/ug/site-masks.html">Masques de site</a></p>
+  <table>
+    <caption>Standards et logiciels côté montant</caption>
+    <thead><tr><th scope="col">Interface</th><th scope="col">Standard ou format</th><th scope="col">Qui fournit</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Montée (commande numérisée, sortie du modem)</th><td>VITA 49 (signal data)</td><td>AWS <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Écho de montée</th><td>VITA 49 (signal data)</td><td>AWS <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Transport DDX/Agent → antenne</th><td>DTLS sur IP</td><td>AWS <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Contenu des trames de commande (TC)</th><td>CCSDS au choix du client</td><td>Client <span class="tag t-ded">[déduction]</span></td></tr>
+    </tbody>
+  </table>
   <h3>Respect des standards</h3>
   <table>
     <caption>Standards par interface</caption>
@@ -644,7 +663,7 @@
     </tfoot>
   </table>
   <div class="gloss" role="note"><strong class="t">En clair : VITA 49</strong> est un standard de transport de signaux radio numérisés (échantillons et métadonnées) sur réseau IP, issu du monde de la défense et du radio-logiciel.</div>
-  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/gs-agent-ug/overview.html">guide de l'Agent</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/examples.pbs-dataflow-endpoint-demod-decode.html">exemple demod/decode</a> ; <a href="https://public.ccsds.org/Pubs/355x1b1.pdf">CCSDS 355.1-B-1</a> (existence seulement).</p>
+  <p class="src">Sources : <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.ec2-configuration.html">configuration EC2</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/dataflows.html">dataflows</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/gs-agent-ug/overview.html">guide de l'Agent</a> ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/examples.pbs-dataflow-endpoint-demod-decode.html">exemple demod/decode</a> ; <a href="https://public.ccsds.org/Pubs/355x1b1.pdf">CCSDS 355.1-B-1</a> (existence seulement) ; <a href="https://docs.aws.amazon.com/ground-station/latest/ug/site-masks.html">masques de site</a>.</p>
 </section>
 
 <section class="block" id="concurrents" aria-labelledby="h-conc">
@@ -778,6 +797,7 @@
       <tr><th scope="row">CloudWatch</th><td>Service AWS de métriques, alarmes et logs ; émet des métriques de contact dans la région du site. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Config</th><td>Paramètres d'une fonction de l'antenne ou d'une destination des données (suivi, descente, montée, écho, S3, endpoint, télémétrie) au sein d'un mission profile. <span class="tag t-pub">[AWS]</span></td></tr>
       <tr><th scope="row">Contact</th><td>Réservation d'une antenne pour communiquer avec un satellite entre deux instants définis ; unité de facturation d'AWS Ground Station. <span class="tag t-pub">[AWS]</span></td></tr>
+      <tr><th scope="row">Contrôle de mission (système de)</th><td>Ensemble logiciel exploité par l'opérateur du satellite pour générer, planifier et envoyer les télécommandes ; il produit les trames de commande que le modem SDR module avant envoi à l'antenne. AWS Ground Station ne fournit pas de système de contrôle de mission. <span class="tag t-ded">[déduction]</span></td></tr>
       <tr><th scope="row">CSRF (Cross-Site Request Forgery)</th><td>Attaque web qui exploite la session authentifiée d'un utilisateur pour lui faire exécuter des requêtes non souhaitées ; l'interface AIT-GUI en était dépourvue. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">CVE (Common Vulnerabilities and Exposures)</th><td>Identifiant standard d'une faille de sécurité informatique. <span class="tag t-pub">[tiers]</span></td></tr>
       <tr><th scope="row">CVSS (Common Vulnerability Scoring System)</th><td>Échelle de gravité des failles de sécurité (0 à 10). <span class="tag t-pub">[tiers]</span></td></tr>
